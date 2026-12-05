@@ -14,7 +14,7 @@ import httpx
 
 from research_panel import __version__
 from research_panel.core.logging import get_logger
-from research_panel.providers.base import ProviderError, ProviderKind
+from research_panel.providers.base import CreditMeter, ProviderError, ProviderKind
 from research_panel.providers.cache import Cache, build_cache_key
 from research_panel.providers.redaction import redact_text
 
@@ -79,6 +79,8 @@ class HttpTransport:
         max_attempts: int = MAX_ATTEMPTS,
         limiter: RateLimiter | None = None,
         concurrency: ConcurrencyLimiter | None = None,
+        meter: CreditMeter | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._client = client
         self._provider = provider
@@ -89,6 +91,8 @@ class HttpTransport:
         self._max_attempts = max_attempts
         self._limiter = limiter
         self._concurrency = concurrency
+        self._meter = meter
+        self._project_id = project_id
 
     async def get(
         self,
@@ -171,10 +175,13 @@ class HttpTransport:
             if cached is not None:
                 return httpx.Response(200, text=cached)
 
+        operation = operation_for_path(self._provider, endpoint, params)
         started = time.monotonic()
         attempt = 1
         while True:
             response: httpx.Response | None = None
+            if self._meter is not None:
+                await self._meter.check(self._provider, operation)
             if self._limiter is not None:
                 await self._limiter.acquire()
             if self._concurrency is not None:
@@ -220,6 +227,8 @@ class HttpTransport:
                 if self._concurrency is not None:
                     self._concurrency.release()
 
+            if self._meter is not None and response.status_code not in {401, 403}:
+                await self._meter.charge(self._provider, operation, credits=0.0)
             if response.status_code in empty_statuses:
                 return response
 
@@ -275,6 +284,39 @@ class HttpTransport:
         except ValueError:
             return None
         return min(max(delay, 0.0), MAX_RETRY_AFTER)
+
+
+def operation_for_path(provider: str, path: str, params: Mapping[str, Any] | None = None) -> str:
+    """Map a provider endpoint to the spend accounting operation name."""
+    values = params or {}
+    normalized = path.rstrip("/") or "/"
+    if provider == "serpapi":
+        if normalized == "/search.json":
+            engine = str(values.get("engine") or "")
+            return "autocomplete" if "autocomplete" in engine else "search"
+        if normalized == "/account.json":
+            return "account"
+    if provider == "keysso":
+        mapping = {
+            "/report/simple/organic/keywords": "organic",
+            "/report/simple/organic/concurents": "organic_concurents",
+            "/report/simple/keyword_dashboard": "dashboard",
+            "/report/simple/similarkeys": "similar",
+            "/limits/all": "limits",
+        }
+        return mapping.get(normalized, "request")
+    if provider == "semrush":
+        if normalized == "/users/countapiunits.html":
+            return "check"
+        return str(values.get("type") or "request")
+    if provider == "llm":
+        if normalized.endswith("/chat/completions"):
+            return "chat"
+        if normalized.endswith("/models"):
+            return "models"
+        if normalized.endswith("/usage"):
+            return "usage"
+    return "request"
 
 
 def _error_message(provider: str, error: httpx.HTTPError) -> str:

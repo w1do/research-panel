@@ -20,6 +20,7 @@ from research_panel.services.research import ResearchService
 from research_panel.services.run import RunService
 from research_panel.services.service_config import ServiceConfigService
 from research_panel.services.settings import SettingsService
+from research_panel.services.spend import SpendService
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Services:
     settings: SettingsService
     briefs: BriefService
     discoveries: CompetitorDiscoveryService
+    spend: SpendService
 
 
 def build_services(
@@ -74,4 +76,5 @@ def build_services(
             dispatcher=dispatcher,
             provider_factory=provider_factory,
         ),
+        spend=SpendService(session),
     )

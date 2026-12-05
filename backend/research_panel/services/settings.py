@@ -20,6 +20,9 @@ from research_panel.models.app_settings import (
     DEFAULT_COMPETITOR_PORTAL_PAGESININDEX,
     DEFAULT_COMPETITOR_PORTAL_VIS,
     DEFAULT_COMPETITOR_SERP_KEYWORDS,
+    DEFAULT_PROVIDER_SPEND_LIMITS,
+    DEFAULT_PROVIDER_SPEND_RATES,
+    DEFAULT_PROVIDER_SPEND_WARN_PERCENT,
     DEFAULT_RETENTION_DAYS,
     AppSettings,
 )
@@ -42,6 +45,7 @@ from research_panel.schemas.settings import (
 )
 from research_panel.services.audit import AuditService
 from research_panel.services.service_config import DEFAULT_BASE_URLS, ServiceConfig, ServiceConfigService
+from research_panel.services.spend import SpendMeter
 
 logger = get_logger(__name__)
 
@@ -238,7 +242,13 @@ class SettingsService:
                 else "LLM не настроен — добавьте ключ OpenCode Go"
             )
             raise ValidationFailed(message, code="llm_not_configured")
-        provider = build_check_provider(ServiceName.LLM, config)
+        meter = SpendMeter(self._settings.database_url, project_id=0)
+        provider = build_check_provider(
+            ServiceName.LLM,
+            config,
+            meter=meter,
+            project_id=0,
+        )
         if not isinstance(provider, LlmProvider):  # pragma: no cover - guarded above
             message = "LLM не настроен — добавьте ключ OpenCode Go"
             raise ValidationFailed(message, code="llm_not_configured")
@@ -251,6 +261,7 @@ class SettingsService:
             raise UpstreamError(error.message) from error
         finally:
             await provider.aclose()
+            await meter.aclose()
         return [LlmModelRead(id=item["id"], name=item["name"]) for item in models]
 
     async def get_app(self) -> AppSettingsRead:
@@ -285,6 +296,11 @@ class SettingsService:
             competitor_portal_vis=(
                 row.competitor_portal_vis if row is not None else DEFAULT_COMPETITOR_PORTAL_VIS
             ),
+            provider_spend_limits=_spend_limits(row),
+            provider_spend_rates=_spend_rates(row),
+            provider_spend_warn_percent=(
+                row.provider_spend_warn_percent if row is not None else DEFAULT_PROVIDER_SPEND_WARN_PERCENT
+            ),
             updated_at=row.updated_at if row is not None else None,
         )
 
@@ -313,6 +329,12 @@ class SettingsService:
             row.competitor_portal_pagesinindex = payload.competitor_portal_pagesinindex
         if "competitor_portal_vis" in fields and payload.competitor_portal_vis is not None:
             row.competitor_portal_vis = payload.competitor_portal_vis
+        if "provider_spend_limits" in fields and payload.provider_spend_limits is not None:
+            row.provider_spend_limits = payload.provider_spend_limits
+        if "provider_spend_rates" in fields and payload.provider_spend_rates is not None:
+            row.provider_spend_rates = payload.provider_spend_rates
+        if "provider_spend_warn_percent" in fields and payload.provider_spend_warn_percent is not None:
+            row.provider_spend_warn_percent = payload.provider_spend_warn_percent
         markers: dict[str, str] = {}
         if "pages_proxy_url" in fields:
             if payload.pages_proxy_url is None:
@@ -336,8 +358,15 @@ class SettingsService:
         return await self.get_app()
 
     async def _run_check(self, config: ServiceConfig) -> CheckResult:
-        provider = build_check_provider(config.service, config)
+        meter = SpendMeter(self._settings.database_url, project_id=0)
+        provider = build_check_provider(
+            config.service,
+            config,
+            meter=meter,
+            project_id=0,
+        )
         if provider is None:  # pragma: no cover - guarded by caller
+            await meter.aclose()
             return CheckResult(status="warning", message="Ключ не задан", code="not_configured")
         try:
             return await asyncio.wait_for(provider.check_connection(), timeout=CHECK_TIMEOUT)
@@ -352,6 +381,7 @@ class SettingsService:
             )
         finally:
             await provider.aclose()
+            await meter.aclose()
 
     def _pages_proxy(self, row: AppSettings | None) -> str | None:
         if row is None or not row.pages_proxy_url_encrypted:
@@ -409,3 +439,22 @@ def _last_check(config: ServiceConfig, service: ServiceName) -> ServiceCheckRead
         )
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def _spend_limits(row: Any) -> dict[str, float]:
+    if row is None:
+        return dict(DEFAULT_PROVIDER_SPEND_LIMITS)
+    raw = row.provider_spend_limits
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _spend_rates(row: Any) -> dict[str, dict[str, float]]:
+    rates = {key: dict(value) for key, value in DEFAULT_PROVIDER_SPEND_RATES.items()}
+    raw = row.provider_spend_rates if row is not None else None
+    if isinstance(raw, dict):
+        for provider, values in raw.items():
+            if isinstance(values, dict):
+                rates.setdefault(str(provider), {}).update(
+                    {str(operation): float(rate) for operation, rate in values.items()}
+                )
+    return rates

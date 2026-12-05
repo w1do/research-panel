@@ -242,6 +242,18 @@ class SemrushProviderProtocol(Protocol):
     async def check_connection(self) -> CheckResult: ...
 
 
+class CreditMeter(Protocol):
+    """Accounts for one provider request.
+
+    Implementations must not hold the caller's database transaction and should
+    open a short-lived session of their own.
+    """
+
+    async def check(self, provider: str, operation: str) -> None: ...
+
+    async def charge(self, provider: str, operation: str, *, credits: float) -> None: ...
+
+
 class PageFetcherProtocol(Protocol):
     """Competitor page fetcher."""
 

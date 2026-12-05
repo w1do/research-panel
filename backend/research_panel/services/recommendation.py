@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
-from research_panel.core.exceptions import Conflict, NotFound, ValidationFailed
+from research_panel.core.exceptions import Conflict, DomainError, NotFound, ValidationFailed
 from research_panel.core.logging import get_logger
 from research_panel.models.enums import RecommendationStatus, ServiceName
 from research_panel.models.project import Project
@@ -144,6 +144,11 @@ class RecommendationService:
             request_prompt = prompt if attempt == 1 else build_repair_prompt(prompt, raw, validation_error)
             try:
                 raw = await client.complete(request_prompt, model=model)
+            except DomainError as error:
+                recommendation.error = error.message
+                recommendation.error_code = error.code
+                recommendation.payload = {"raw": _raw_text(raw)}
+                break
             except ProviderError as error:
                 recommendation.error = format_provider_error(error)
                 recommendation.error_code = provider_error_code(error)

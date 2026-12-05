@@ -15,6 +15,7 @@ from research_panel.core.logging import get_logger
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
+    CreditMeter,
     DemandKeyword,
     DomainKeyword,
     ProviderError,
@@ -82,6 +83,8 @@ class SemRushProvider:
         use_cache: bool = True,
         sleep: Sleep = asyncio.sleep,
         limiter: Any = None,
+        meter: CreditMeter | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -95,6 +98,8 @@ class SemRushProvider:
             use_cache=use_cache,
             sleep=sleep,
             limiter=limiter,
+            meter=meter,
+            project_id=project_id,
         )
 
     async def aclose(self) -> None:

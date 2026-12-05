@@ -596,6 +596,9 @@ export interface AppSettings {
   competitor_min_sources: number;
   competitor_portal_pagesinindex: number;
   competitor_portal_vis: number;
+  provider_spend_limits?: Record<string, number>;
+  provider_spend_rates?: Record<string, Record<string, number>>;
+  provider_spend_warn_percent?: number;
   timezone: string;
   monitoring_schedule: string;
   updated_at: string | null;
@@ -610,6 +613,38 @@ export interface AppSettingsUpdate {
   competitor_min_sources?: number;
   competitor_portal_pagesinindex?: number;
   competitor_portal_vis?: number;
+  provider_spend_limits?: Record<string, number>;
+  provider_spend_rates?: Record<string, Record<string, number>>;
+  provider_spend_warn_percent?: number;
+}
+
+export type SpendState = "ok" | "warning" | "blocked" | "unlimited";
+
+export interface SpendBreakdown {
+  project_id: number | null;
+  operation: string | null;
+  requests: number;
+  credits: number;
+  limit?: number | null;
+  percent?: number | null;
+  state?: SpendState;
+}
+
+export interface ProviderSpend {
+  provider: string;
+  requests: number;
+  credits: number;
+  limit: number | null;
+  percent: number | null;
+  state: SpendState;
+  by_project: SpendBreakdown[];
+  by_operation: SpendBreakdown[];
+}
+
+export interface SpendSummary {
+  period: string;
+  warn_percent: number;
+  providers: ProviderSpend[];
 }
 
 export interface ValidationIssue {

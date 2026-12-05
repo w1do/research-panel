@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
-from research_panel.core.exceptions import Conflict, LimitExceeded, NotFound, ValidationFailed
+from research_panel.core.exceptions import Conflict, DomainError, LimitExceeded, NotFound, ValidationFailed
 from research_panel.core.logging import get_logger
 from research_panel.models.app_settings import (
     DEFAULT_COMPETITOR_AUTOADD_THRESHOLD,
@@ -282,6 +282,11 @@ class CompetitorDiscoveryService:
         await self._session.commit()
         try:
             await self._execute(discovery, project)
+        except DomainError as error:
+            discovery.status = DiscoveryStatus.ERROR
+            discovery.error = error.message
+            discovery.finished_at = datetime.now(tz=UTC)
+            await self._session.commit()
         except Exception as error:  # noqa: BLE001 - task must persist a terminal state
             logger.exception("competitor discovery %s failed", discovery.id)
             discovery.status = DiscoveryStatus.ERROR
@@ -303,7 +308,7 @@ class CompetitorDiscoveryService:
             raise ValidationFailed("Не удалось выбрать ключевые запросы для поиска конкурентов")
         excluded = _excluded_domains(row, project)
         provider_factory = self._provider_factory or ConfiguredProviderFactory(self._configs, self._settings)
-        providers = await provider_factory.build(use_cache=True)
+        providers = await provider_factory.build(use_cache=True, project_id=project.id)
         source_statuses: dict[str, Any] = {}
         serp_hits: list[SerpHit] = []
         serp_errors: list[str] = []

@@ -126,6 +126,7 @@ run_in_progress: По запросу уже идёт прогон | details: {"r
 | `limit_exceeded` | Превышен лимит (например, конкурентов больше 30, запросов больше 200). |
 | `confirmation_required` | `delete_project` вызван без `confirm=true`. |
 | `provider_error` | Сбой внешнего сервиса (например, `list_llm_models`). |
+| `spend_limit_exceeded` | Исчерпан месячный лимит расходов провайдера или проекта (HTTP 429). Внешний вызов не выполняется. Подробности — `docs/operations.md`, раздел «Расходы провайдеров и лимиты». |
 | `not_configured` | `test_service_connection` без ключа (статус `warning`, сетевого вызова нет). |
 
 ## Инструменты
@@ -254,8 +255,33 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 - `update_service_settings(service, api_key=None, clear_api_key=False, base_url=None, reset_base_url=False, model=None, reset_model=False, proxy_url=None, clear_proxy_url=False, enabled=None)` — частичное обновление. Значение и флаг сброса одного поля вместе — `validation_failed`. `model` доступна только для `llm`.
 - `test_service_connection(service, api_key=None, base_url=None, model=None, proxy_url=None)` — проверка с сохранёнными или переданными (не сохраняемыми) параметрами. Без ключа — статус `warning` с кодом `not_configured` без сетевого вызова. Статусы: `ok`; `warning` (`not_configured`, `model_not_found`); `error` (`auth_failed`, `quota_exceeded`, `unavailable`, `geo_blocked`, `invalid_response`, `forbidden`).
 - `list_llm_models()` — модели LLM-сервиса. Без ключа — `llm_not_configured`; при сбое апстрима — `provider_error`.
-- `get_app_settings()` — `retention_days`, часовой пояс, расписание мониторинга, маска прокси страниц.
-- `update_app_settings(retention_days=None, pages_proxy_url=None, clear_pages_proxy_url=False)` — `retention_days` 1..3650.
+- `get_app_settings()` — `retention_days`, часовой пояс, расписание мониторинга, маска прокси страниц, а также поля расходов: `provider_spend_limits`, `provider_spend_rates`, `provider_spend_warn_percent`.
+- `update_app_settings(retention_days=None, pages_proxy_url=None, clear_pages_proxy_url=False, competitor_exclude_domains=None, competitor_autoadd_threshold=None, competitor_serp_keywords=None, competitor_min_sources=None, competitor_portal_pagesinindex=None, competitor_portal_vis=None, provider_spend_limits=None, provider_spend_rates=None, provider_spend_warn_percent=None)` — `retention_days` 1..3650.
+  - `provider_spend_limits` — `{"serpapi": 5000, ...}`: месячный лимит кредитов на провайдера.
+  - `provider_spend_rates` — `{"serpapi": {"search": 1.0}, ...}`: переопределение ставок кредитов за операцию поверх значений по умолчанию.
+  - `provider_spend_warn_percent` — порог предупреждения 1..99%, по умолчанию 80.
+
+Пример: лимит SerpAPI и порог предупреждения.
+
+```text
+update_app_settings(provider_spend_limits={"serpapi": 3000}, provider_spend_warn_percent=75)
+```
+
+### Расходы (`tools/spend.py`)
+
+- `get_spend_summary(period=None)` — расход за месяц. `period` в формате `YYYY-MM`; без значения — текущий календарный месяц UTC. Неверный формат — `validation_failed`.
+
+Ответ:
+
+- `period` — месяц в формате `YYYY-MM`;
+- `warn_percent` — порог предупреждения;
+- `providers` — список по провайдерам (`serpapi`, `keysso`, `semrush`, `llm`), каждый содержит `provider`, `requests`, `credits`, `limit`, `percent`, `state` (`ok`, `warning`, `blocked`, `unlimited`), `by_project` и `by_operation`. Элементы разбивок содержат `requests` и `credits`; в `by_project` — `project_id` и лимит проекта (`limit`, `percent`, `state`), в `by_operation` — `operation`. Поля лимита в разбивке могут быть `null`.
+
+Пример: проверка перед тяжёлым ресерчем.
+
+```text
+get_spend_summary()
+```
 
 Пример: проверка LLM перед запуском.
 

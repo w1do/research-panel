@@ -51,7 +51,7 @@ def install_fake(
 ) -> list[tuple[ServiceName, object]]:
     captured: list[tuple[ServiceName, object]] = []
 
-    def factory(service: ServiceName, config: object) -> FakeCheckProvider:
+    def factory(service: ServiceName, config: object, **kwargs: object) -> FakeCheckProvider:
         captured.append((service, config))
         return fake
 
@@ -481,7 +481,7 @@ async def test_list_llm_models(
     provider = LlmProvider("llm-key-1234", base_url="https://llm.test/v1", client=client)
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: provider,
+        lambda service, config, **kwargs: provider,
     )
     async with database.session() as session:
         models = await SettingsService(session, settings).list_llm_models()
@@ -508,7 +508,7 @@ async def test_list_llm_models_maps_provider_errors(
     provider = LlmProvider("llm-key-1234", base_url="https://llm.test/v1", client=client)
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: provider,
+        lambda service, config, **kwargs: provider,
     )
     async with database.session() as session:
         with pytest.raises(UpstreamError):
@@ -614,7 +614,7 @@ async def test_list_llm_models_works_for_disabled_service_with_key(
     provider = LlmProvider("llm-key-1234", base_url="https://llm.test/v1", client=client)
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: provider,
+        lambda service, config, **kwargs: provider,
     )
     async with database.session() as session:
         models = await SettingsService(session, settings).list_llm_models()

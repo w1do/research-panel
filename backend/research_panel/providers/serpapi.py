@@ -12,6 +12,7 @@ import httpx
 from research_panel.models.enums import Device, SearchEngine
 from research_panel.providers.base import (
     CheckResult,
+    CreditMeter,
     ProviderError,
     ProviderKind,
     SerpItem,
@@ -53,6 +54,8 @@ class SerpApiProvider:
         sleep: Sleep = asyncio.sleep,
         limiter: RateLimiter | None = None,
         concurrency: ConcurrencyLimiter | None = None,
+        meter: CreditMeter | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -66,6 +69,8 @@ class SerpApiProvider:
             sleep=sleep,
             limiter=limiter,
             concurrency=concurrency,
+            meter=meter,
+            project_id=project_id,
         )
 
     async def aclose(self) -> None:

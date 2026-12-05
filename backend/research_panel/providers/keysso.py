@@ -12,6 +12,7 @@ import httpx
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
+    CreditMeter,
     DashboardItem,
     DemandKeyword,
     DomainKeyword,
@@ -57,6 +58,8 @@ class KeysSoProvider:
         use_cache: bool = True,
         sleep: Sleep = asyncio.sleep,
         limiter: RateLimiter | None = None,
+        meter: CreditMeter | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -71,6 +74,8 @@ class KeysSoProvider:
             limiter=limiter
             if limiter is not None
             else RateLimiter(self.rate_limit_calls, self.rate_limit_period),
+            meter=meter,
+            project_id=project_id,
         )
 
     async def aclose(self) -> None:

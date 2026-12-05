@@ -142,7 +142,7 @@ async def test_test_service_uses_fake_provider(
     fake = FakeCheckProvider(result=CheckResult(status="ok", message="Ключ принят"))
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: fake,
+        lambda service, config, **kwargs: fake,
     )
     await auth_client.patch("/api/settings/services/serpapi", json={"api_key": "secret-key-1234"})
 
@@ -178,7 +178,7 @@ async def test_llm_models_list(
     provider = LlmProvider("llm-key-1234", base_url="https://llm.test/v1", client=client)
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: provider,
+        lambda service, config, **kwargs: provider,
     )
     await auth_client.patch(
         "/api/settings/services/llm",
@@ -211,9 +211,15 @@ async def test_app_settings_contract(auth_client: AsyncClient) -> None:
         "competitor_min_sources",
         "competitor_portal_pagesinindex",
         "competitor_portal_vis",
+        "provider_spend_limits",
+        "provider_spend_rates",
+        "provider_spend_warn_percent",
         "updated_at",
     }
     assert body["retention_days"] == 365
+    assert body["provider_spend_limits"]["serpapi"] == 5000
+    assert body["provider_spend_warn_percent"] == 80
+    assert body["provider_spend_rates"]["serpapi"]["search"] == 1.0
     assert body["timezone"] == "Europe/Moscow"
     assert body["monitoring_schedule"] == "00:00"
 
@@ -279,7 +285,7 @@ async def test_llm_models_work_for_disabled_service_with_key(
     provider = LlmProvider("llm-key-1234", base_url="https://llm.test/v1", client=client)
     monkeypatch.setattr(
         "research_panel.services.settings.build_check_provider",
-        lambda service, config: provider,
+        lambda service, config, **kwargs: provider,
     )
     await auth_client.patch(
         "/api/settings/services/llm",
@@ -322,4 +328,24 @@ async def test_app_settings_competitor_discovery_contract(auth_client: AsyncClie
     assert body["competitor_portal_vis"] == 10000
 
     invalid = await auth_client.patch("/api/settings/app", json={"competitor_autoadd_threshold": 1.5})
+    assert invalid.status_code == 422
+
+
+async def test_app_settings_spend_fields(auth_client: AsyncClient) -> None:
+    updated = await auth_client.patch(
+        "/api/settings/app",
+        json={
+            "provider_spend_limits": {"serpapi": 100, "keysso": 50},
+            "provider_spend_rates": {"serpapi": {"search": 2.5}},
+            "provider_spend_warn_percent": 75,
+        },
+    )
+
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["provider_spend_limits"] == {"serpapi": 100, "keysso": 50}
+    assert body["provider_spend_rates"]["serpapi"]["search"] == 2.5
+    assert body["provider_spend_warn_percent"] == 75
+
+    invalid = await auth_client.patch("/api/settings/app", json={"provider_spend_warn_percent": 100})
     assert invalid.status_code == 422

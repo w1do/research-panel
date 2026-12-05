@@ -164,4 +164,13 @@ update_service_settings(service="llm", model="<модель из списка>")
 - `Retry-After` учитывается, но не больше 30 секунд (`MAX_RETRY_AFTER`). У Keys.so без заголовка пауза при 429 — 10 секунд (`RATE_LIMIT_PERIOD`).
 - Ответы кэшируются на `PROVIDER_CACHE_TTL_SECONDS` (по умолчанию 21600 с, см. `infra/dokploy/docker-compose.yml`). Проверки соединения кэш не используют.
 
+## Учёт расходов и лимиты
+
+- Все внешние запросы через `HttpTransport.request` (`backend/research_panel/providers/http.py`) учитываются в месячном расходе провайдера. Перед запросом проверяется лимит. Если лимит исчерпан, запрос не выполняется и возвращается `spend_limit_exceeded`.
+- Списание происходит после ответа, кроме статусов 401 и 403.
+- Ответы из кэша (`providers/cache.py`) не учитываются и лимит не проверяют.
+- Загрузка страниц (`PageMetaProvider`, `providers/page_meta.py`) в учёт не входит.
+
+Настройки, формат периода и ответ `get_spend_summary` — в [operations.md](operations.md#расходы-провайдеров-и-лимиты) и [mcp.md](mcp.md).
+
 Подробнее о лимитах и эксплуатации: [docs/operations.md](operations.md).

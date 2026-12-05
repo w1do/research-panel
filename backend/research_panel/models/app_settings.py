@@ -11,6 +11,33 @@ from sqlalchemy.orm import Mapped, mapped_column
 from research_panel.models.base import Base, IntIdMixin
 
 DEFAULT_RETENTION_DAYS = 365
+DEFAULT_PROVIDER_SPEND_LIMITS: dict[str, float] = {
+    "serpapi": 5000,
+    "keysso": 5000,
+    "semrush": 5000,
+    "llm": 5000,
+}
+DEFAULT_PROVIDER_SPEND_RATES: dict[str, dict[str, float]] = {
+    "serpapi": {"search": 1.0, "autocomplete": 1.0, "account": 1.0},
+    "keysso": {
+        "organic": 1.0,
+        "organic_concurents": 1.0,
+        "dashboard": 1.0,
+        "similar": 1.0,
+        "limits": 1.0,
+    },
+    "semrush": {
+        "domain_organic": 1.0,
+        "domain_organic_organic": 1.0,
+        "phrase_fullsearch": 1.0,
+        "phrase_related": 1.0,
+        "phrase_questions": 1.0,
+        "phrase_this": 1.0,
+        "check": 1.0,
+    },
+    "llm": {"chat": 1.0, "models": 1.0, "usage": 1.0},
+}
+DEFAULT_PROVIDER_SPEND_WARN_PERCENT = 80
 DEFAULT_COMPETITOR_AUTOADD_THRESHOLD = 0.5
 DEFAULT_COMPETITOR_SERP_KEYWORDS = 20
 DEFAULT_COMPETITOR_MIN_SOURCES = 2
@@ -111,6 +138,14 @@ class AppSettings(Base, IntIdMixin):
         nullable=False,
         default=DEFAULT_COMPETITOR_PORTAL_VIS,
         server_default=str(DEFAULT_COMPETITOR_PORTAL_VIS),
+    )
+    provider_spend_limits: Mapped[dict[str, float] | None] = mapped_column(JSONB)
+    provider_spend_rates: Mapped[dict[str, dict[str, float]] | None] = mapped_column(JSONB)
+    provider_spend_warn_percent: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=DEFAULT_PROVIDER_SPEND_WARN_PERCENT,
+        server_default=str(DEFAULT_PROVIDER_SPEND_WARN_PERCENT),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

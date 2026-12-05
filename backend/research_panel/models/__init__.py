@@ -8,6 +8,7 @@ from research_panel.models.competitor_discovery import CompetitorCandidate, Comp
 from research_panel.models.content_brief import ContentBrief
 from research_panel.models.metric import Metric
 from research_panel.models.project import Project
+from research_panel.models.provider_spend import ProviderSpend
 from research_panel.models.query import KeyQuery
 from research_panel.models.recommendation import Recommendation
 from research_panel.models.run import Run
@@ -25,6 +26,7 @@ __all__ = [
     "KeyQuery",
     "Metric",
     "Project",
+    "ProviderSpend",
     "Recommendation",
     "Run",
     "ServiceSetting",

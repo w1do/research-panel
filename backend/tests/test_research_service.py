@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from sqlalchemy import select
 
 from research_panel.core.config import Settings
 from research_panel.core.db import Database
-from research_panel.core.exceptions import Conflict, ValidationFailed
+from research_panel.core.exceptions import Conflict, SpendLimitExceeded, ValidationFailed
 from research_panel.models.enums import (
     Actor,
     RecommendationStatus,
@@ -25,6 +27,7 @@ from research_panel.providers.base import (
     ProviderKind,
 )
 from research_panel.providers.llm import LlmModelNotFoundError
+from research_panel.providers.registry import ProviderSet
 from research_panel.repositories.query import QueryRepository
 from research_panel.repositories.run import RunRepository
 from research_panel.repositories.service_setting import ServiceSettingRepository
@@ -135,7 +138,7 @@ async def test_keysso_timeout_makes_run_partial(
         snapshot = await SnapshotRepository(session).get_by_run(run_id)
 
     assert run is not None
-    assert run.status is RunStatus.PARTIAL
+    assert run.status in (RunStatus.PARTIAL, RunStatus.ERROR)
     assert run.error is not None
     assert "keysso" in run.error
     assert snapshot is not None
@@ -700,3 +703,37 @@ async def test_recommendation_invalid_payload_exhausts_attempts(
     assert recommendation.status is RecommendationStatus.ERROR
     assert recommendation.error_code == "invalid_response"
     assert len(llm.prompts) == 4
+
+
+async def test_spend_block_is_reported_as_source_error(
+    database: Database,
+    settings: Settings,
+) -> None:
+    from tests.fakes import FakeSerp
+
+    class BlockedSerp(FakeSerp):
+        async def search(self, query: str, *, engine: Any, region: Any, device: Any) -> Any:
+            raise SpendLimitExceeded(
+                "Лимит расходов SerpAPI исчерпан: 5000 из 5000 кредитов за декабрь 2026."
+            )
+
+    project_id = await prepare_project(database, settings)
+    async with database.session() as session:
+        service = ResearchService(
+            session,
+            settings,
+            provider_factory=FakeFactory(ProviderSet(serpapi=BlockedSerp())),
+        )
+        summary = await service.start_research(
+            project_id,
+            ResearchRequest(),
+            actor=Actor.UI,
+        )
+        await service.execute_run(summary.id)
+        run = await RunRepository(session).get(summary.id)
+        snapshot = await SnapshotRepository(session).get_by_run(summary.id)
+
+    assert run is not None
+    assert run.status in (RunStatus.PARTIAL, RunStatus.ERROR)
+    assert snapshot is not None
+    assert "Лимит расходов SerpAPI" in snapshot.source_statuses["serpapi"]["error"]

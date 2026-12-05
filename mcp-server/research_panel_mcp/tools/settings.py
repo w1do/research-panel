@@ -179,6 +179,18 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             int | None,
             Field(ge=0, description="Порог vis, выше которого домен считается порталом."),
         ] = None,
+        provider_spend_limits: Annotated[
+            dict[str, float] | None,
+            Field(description="Месячные лимиты кредитов по провайдерам; JSON-объект."),
+        ] = None,
+        provider_spend_rates: Annotated[
+            dict[str, dict[str, float]] | None,
+            Field(description="Переопределения ставок кредитов поверх defaults."),
+        ] = None,
+        provider_spend_warn_percent: Annotated[
+            int | None,
+            Field(ge=1, le=99, description="Порог предупреждения о расходах 1..99%."),
+        ] = None,
     ) -> dict[str, Any]:
         """Изменить настройки приложения.
 
@@ -188,7 +200,9 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         конкурентов (пустой список очищает), competitor_autoadd_threshold задаёт
         порог авто-добавления, competitor_serp_keywords — число ключей для
         SERP-сигнала, competitor_min_sources — минимум источников,
-        competitor_portal_pagesinindex и competitor_portal_vis — пороги порталов.
+        competitor_portal_pagesinindex и competitor_portal_vis — пороги порталов;
+        provider_spend_limits — лимиты кредитов, provider_spend_rates — ставки,
+        provider_spend_warn_percent — порог предупреждения 1..99%.
         Прокси write-only: в ответе только маска. Передавай только те поля,
         которые нужно изменить.
         """
@@ -210,6 +224,12 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             "competitor_portal_vis": competitor_portal_vis,
         }
         values.update({key: value for key, value in competitor_values.items() if value is not None})
+        if provider_spend_limits is not None:
+            values["provider_spend_limits"] = provider_spend_limits
+        if provider_spend_rates is not None:
+            values["provider_spend_rates"] = provider_spend_rates
+        if provider_spend_warn_percent is not None:
+            values["provider_spend_warn_percent"] = provider_spend_warn_percent
         payload = AppSettingsUpdate(**values)
         with domain_errors():
             async with runtime.services() as services:

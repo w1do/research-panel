@@ -18,6 +18,7 @@ EXPECTED_TABLES = {
     "key_queries",
     "metrics",
     "projects",
+    "provider_spend",
     "recommendations",
     "runs",
     "service_settings",
@@ -342,6 +343,54 @@ def test_migration_0007_downgrade_and_upgrade() -> None:
         command.downgrade(config, "0006")
         with psycopg.connect(dsn) as connection:
             assert _has_column(connection, "competitor_discoveries", "calibration") is False
+        command.upgrade(config, "head")
+    finally:
+        with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def test_migration_0008_provider_spend(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        }
+        app_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'app_settings'"
+            )
+        }
+
+    assert "provider_spend" in tables
+    assert {
+        "provider_spend_limits",
+        "provider_spend_rates",
+        "provider_spend_warn_percent",
+    } <= app_columns
+
+
+def test_migration_0008_downgrade_and_upgrade() -> None:
+    from sqlalchemy.engine import make_url
+
+    database_name = "research_panel_migration_0008"
+    url = make_url(TEST_DATABASE_URL).set(database=database_name)
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{database_name}"')
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+    dsn = libpq_dsn(url.render_as_string(hide_password=False))
+    try:
+        from alembic import command
+
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "app_settings", "provider_spend_limits") is True
+        command.downgrade(config, "0007")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "app_settings", "provider_spend_limits") is False
         command.upgrade(config, "head")
     finally:
         with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:

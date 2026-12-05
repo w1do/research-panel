@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
-from research_panel.core.exceptions import Conflict, NotFound, ValidationFailed
+from research_panel.core.exceptions import Conflict, DomainError, NotFound, ValidationFailed
 from research_panel.core.logging import get_logger
 from research_panel.models.content_brief import ContentBrief
 from research_panel.models.enums import Actor, ContentBriefStatus, ServiceName
@@ -197,6 +197,13 @@ class BriefService:
             )
             try:
                 raw = await client.complete(request_prompt, model=brief.model)
+            except DomainError as error:
+                brief.status = ContentBriefStatus.ERROR
+                brief.error = error.message
+                brief.error_code = error.code
+                brief.payload = {"raw": _raw_text(raw)}
+                await self._session.commit()
+                return
             except ProviderError as error:
                 brief.status = ContentBriefStatus.ERROR
                 brief.error = format_provider_error(error)

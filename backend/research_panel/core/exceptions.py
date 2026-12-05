@@ -53,6 +53,13 @@ class Conflict(DomainError):
     http_status = 409
 
 
+class SpendLimitExceeded(DomainError):
+    """Monthly provider spend limit is exhausted."""
+
+    code = "spend_limit_exceeded"
+    http_status = 429
+
+
 class UpstreamError(DomainError):
     """External service failed to answer a synchronous request."""
 

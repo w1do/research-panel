@@ -12,7 +12,7 @@ from typing import Any, TypeVar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
-from research_panel.core.exceptions import Conflict, NotFound, ValidationFailed
+from research_panel.core.exceptions import Conflict, DomainError, NotFound, ValidationFailed
 from research_panel.core.logging import get_logger
 from research_panel.models.enums import (
     Actor,
@@ -341,9 +341,17 @@ class ResearchService:
         await self._session.commit()
 
         factory = self._provider_factory or ConfiguredProviderFactory(self._configs, self._settings)
-        providers = await factory.build(use_cache=not run.force_refresh)
+        providers = await factory.build(
+            use_cache=not run.force_refresh,
+            project_id=run.project_id,
+        )
         try:
             await self._collect(run, project, query_text, providers)
+        except DomainError as error:
+            run.status = RunStatus.ERROR
+            run.error = error.message
+            run.finished_at = datetime.now(tz=UTC)
+            await self._session.commit()
         except Exception as error:  # noqa: BLE001 - a run must never crash the worker
             logger.exception("research run %s failed", run.id)
             run.status = RunStatus.ERROR
@@ -580,6 +588,8 @@ class ResearchService:
                 run.id,
                 llm=llm,
             )
+        except DomainError as error:
+            llm_status = {"status": "error", "error": error.message, "items": 0}
         except ProviderError as error:
             llm_status = {"status": "error", "error": error.message, "items": 0}
         except Exception:  # noqa: BLE001 - recommendations must not fail the run
@@ -600,10 +610,12 @@ class ResearchService:
         semrush_database: str,
     ) -> tuple[
         dict[str, dict[str, DomainKeyword]],
-        dict[str, list[ProviderError]],
+        dict[str, list[ProviderError | DomainError]],
         dict[str, int],
     ]:
-        tasks: list[Awaitable[tuple[str, str, list[DomainKeyword] | None, ProviderError | None]]] = []
+        tasks: list[
+            Awaitable[tuple[str, str, list[DomainKeyword] | None, ProviderError | DomainError | None]]
+        ] = []
         keysso = providers.keysso
         semrush = providers.semrush
         for domain in domains:
@@ -614,7 +626,7 @@ class ResearchService:
         results = await asyncio.gather(*tasks) if tasks else []
         keysso_map: dict[str, list[DomainKeyword]] = {}
         semrush_map: dict[str, list[DomainKeyword]] = {}
-        errors: dict[str, list[ProviderError]] = {"keysso": [], "semrush": []}
+        errors: dict[str, list[ProviderError | DomainError]] = {"keysso": [], "semrush": []}
         for source, domain, keywords, error in results:
             if error is not None:
                 errors[source].append(error)
@@ -640,13 +652,15 @@ class ResearchService:
         provider: KeysProviderProtocol,
         domain: str,
         region: Region,
-    ) -> tuple[str, str, list[DomainKeyword] | None, ProviderError | None]:
+    ) -> tuple[str, str, list[DomainKeyword] | None, ProviderError | DomainError | None]:
         try:
             keywords = await provider.organic_keywords(
                 domain,
                 base=region.keysso_base,
                 limit=self._settings.keywords_per_domain,
             )
+        except DomainError as error:
+            return "keysso", domain, None, error
         except ProviderError as error:
             return "keysso", domain, None, error
         return "keysso", domain, keywords, None
@@ -656,13 +670,15 @@ class ResearchService:
         provider: SemrushProviderProtocol,
         domain: str,
         database: str,
-    ) -> tuple[str, str, list[DomainKeyword] | None, ProviderError | None]:
+    ) -> tuple[str, str, list[DomainKeyword] | None, ProviderError | DomainError | None]:
         try:
             keywords = await provider.domain_organic(
                 domain,
                 database=database,
                 limit=min(SEMRUSH_KEYWORDS_LIMIT, self._settings.keywords_per_domain),
             )
+        except DomainError as error:
+            return "semrush", domain, None, error
         except ProviderError as error:
             return "semrush", domain, None, error
         return "semrush", domain, keywords, None
@@ -927,6 +943,8 @@ class ResearchService:
         started = time.monotonic()
         try:
             data, items = await asyncio.wait_for(action(provider), timeout=budget)
+        except DomainError as error:
+            return SourceStatus("error", error.message, 0, _elapsed_ms(started)), None
         except ProviderError as error:
             return SourceStatus("error", error.message, 0, _elapsed_ms(started)), None
         except TimeoutError:
@@ -1052,9 +1070,11 @@ class ResearchService:
             raise ValidationFailed(message, code="sources_not_configured")
 
 
-async def _safe[T](awaitable: Awaitable[T]) -> tuple[T | None, ProviderError | None]:
+async def _safe[T](awaitable: Awaitable[T]) -> tuple[T | None, ProviderError | DomainError | None]:
     try:
         return await awaitable, None
+    except DomainError as error:
+        return None, error
     except ProviderError as error:
         return None, error
 

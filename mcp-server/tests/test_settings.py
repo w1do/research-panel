@@ -53,7 +53,7 @@ class _FakeLlmProvider:
 
 def _patch_check_provider(monkeypatch: Any, result: CheckResult) -> None:
     provider = _FakeCheckProvider(result)
-    monkeypatch.setattr(settings_service, "build_check_provider", lambda service, config: provider)
+    monkeypatch.setattr(settings_service, "build_check_provider", lambda service, config, **kwargs: provider)
 
 
 def _forbid_provider(monkeypatch: Any) -> None:
@@ -65,7 +65,9 @@ def _forbid_provider(monkeypatch: Any) -> None:
 
 def _patch_llm(monkeypatch: Any) -> None:
     monkeypatch.setattr(settings_service, "LlmProvider", _FakeLlmProvider)
-    monkeypatch.setattr(settings_service, "build_check_provider", lambda service, config: _FakeLlmProvider())
+    monkeypatch.setattr(
+        settings_service, "build_check_provider", lambda service, config, **kwargs: _FakeLlmProvider()
+    )
 
 
 def _call_records(caplog: Any, tool: str) -> list[logging.LogRecord]:

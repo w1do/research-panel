@@ -13,7 +13,13 @@ from urllib.parse import urlparse
 
 import httpx
 
-from research_panel.providers.base import CheckResult, ProviderError, ProviderKind, code_for_provider_error
+from research_panel.providers.base import (
+    CheckResult,
+    CreditMeter,
+    ProviderError,
+    ProviderKind,
+    code_for_provider_error,
+)
 from research_panel.providers.http import USER_AGENT, HttpTransport, Sleep, create_http_client
 from research_panel.providers.redaction import redact_text
 
@@ -72,6 +78,8 @@ class LlmProvider:
         proxy_url: str | None = None,
         client: httpx.AsyncClient | None = None,
         sleep: Sleep = asyncio.sleep,
+        meter: CreditMeter | None = None,
+        project_id: int | None = None,
     ) -> None:
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -83,6 +91,8 @@ class LlmProvider:
             use_cache=False,
             sleep=sleep,
             max_attempts=MAX_ATTEMPTS,
+            meter=meter,
+            project_id=project_id,
         )
 
     async def aclose(self) -> None:

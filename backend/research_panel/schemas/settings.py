@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
@@ -14,6 +14,9 @@ from research_panel.models.app_settings import (
     DEFAULT_COMPETITOR_PORTAL_PAGESININDEX,
     DEFAULT_COMPETITOR_PORTAL_VIS,
     DEFAULT_COMPETITOR_SERP_KEYWORDS,
+    DEFAULT_PROVIDER_SPEND_LIMITS,
+    DEFAULT_PROVIDER_SPEND_RATES,
+    DEFAULT_PROVIDER_SPEND_WARN_PERCENT,
 )
 from research_panel.models.enums import ServiceName
 from research_panel.providers.base import CheckCode, extract_domain
@@ -336,6 +339,20 @@ class AppSettingsRead(BaseModel):
         description="Порог vis, выше которого кандидат считается порталом.",
         examples=[50000],
     )
+    provider_spend_limits: dict[str, float] = Field(
+        default_factory=lambda: dict(DEFAULT_PROVIDER_SPEND_LIMITS),
+        description="Месячные лимиты кредитов по сервисам; отсутствующий сервис — без лимита.",
+        examples=[{"serpapi": 5000, "keysso": 5000}],
+    )
+    provider_spend_rates: dict[str, dict[str, float]] = Field(
+        default_factory=lambda: {key: dict(value) for key, value in DEFAULT_PROVIDER_SPEND_RATES.items()},
+        description="Действующие ставки кредитов по сервисам и операциям.",
+    )
+    provider_spend_warn_percent: int = Field(
+        default=DEFAULT_PROVIDER_SPEND_WARN_PERCENT,
+        description="Порог предупреждения о расходах в процентах от лимита.",
+        examples=[80],
+    )
     timezone: str = Field(
         description="Часовой пояс, в котором считаются расписания.",
         examples=["Europe/Moscow"],
@@ -402,6 +419,22 @@ class AppSettingsUpdate(BaseModel):
         description="Порог pagesinindex для эвристики порталов; null — не менять.",
         examples=[100000],
     )
+    provider_spend_limits: dict[str, float] | None = Field(
+        default=None,
+        description="Новые месячные лимиты по сервисам; null — не менять, пустой объект — без лимитов.",
+        examples=[{"serpapi": 5000}],
+    )
+    provider_spend_rates: dict[str, dict[str, float]] | None = Field(
+        default=None,
+        description="Переопределения ставок кредитов поверх defaults; null — не менять.",
+    )
+    provider_spend_warn_percent: int | None = Field(
+        default=None,
+        ge=1,
+        le=99,
+        description="Новый порог предупреждения 1..99%; null — не менять.",
+        examples=[80],
+    )
     competitor_portal_vis: int | None = Field(
         default=None,
         ge=0,
@@ -431,6 +464,25 @@ class AppSettingsUpdate(BaseModel):
             if domain not in normalized:
                 normalized.append(domain)
         return normalized
+
+    @field_validator("provider_spend_limits", "provider_spend_rates")
+    @classmethod
+    def _validate_spend_values(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        for name, amount in value.items():
+            if name not in {"serpapi", "keysso", "semrush", "llm"}:
+                message = f"Неизвестный сервис в настройках расходов: {name}"
+                raise ValueError(message)
+            if isinstance(amount, dict):
+                for operation, rate in amount.items():
+                    if float(rate) < 0:
+                        message = f"Ставка не может быть отрицательной: {operation}"
+                        raise ValueError(message)
+            elif float(amount) < 0:
+                message = f"Лимит не может быть отрицательным: {name}"
+                raise ValueError(message)
+        return value
 
     @model_validator(mode="after")
     def _validate_fields(self) -> AppSettingsUpdate:

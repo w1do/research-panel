@@ -52,6 +52,7 @@ TRUNCATE_TABLES = (
     "projects",
     "service_settings",
     "app_settings",
+    "provider_spend",
 )
 
 

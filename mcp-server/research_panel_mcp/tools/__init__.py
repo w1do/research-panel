@@ -25,6 +25,7 @@ from research_panel_mcp.tools import (
     research,
     runs,
     settings,
+    spend,
 )
 
 Registrar = Callable[[FastMCP, ToolRuntime], None]
@@ -43,6 +44,7 @@ REGISTRARS: tuple[Registrar, ...] = (
     reports.register,
     regions.register,
     settings.register,
+    spend.register,
 )
 
 

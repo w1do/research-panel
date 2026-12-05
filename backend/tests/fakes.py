@@ -240,7 +240,7 @@ class FakeFactory:
         )
         self.use_cache_flags: list[bool] = []
 
-    async def build(self, *, use_cache: bool = True) -> ProviderSet:
+    async def build(self, *, use_cache: bool = True, project_id: int | None = None) -> ProviderSet:
         self.use_cache_flags.append(use_cache)
         return self.provider_set
 
