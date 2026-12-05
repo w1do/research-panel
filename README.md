@@ -2,6 +2,8 @@
 
 SEO-панель для ресерча: проекты, ключевые запросы, конкуренты, прогоны по SerpAPI, Keys.so и SemRush, LLM-рекомендации, мониторинг и MCP-сервер для внешних агентов.
 
+**Права на использование:** код и документация проекта защищены авторским правом; использовать, копировать, изменять, развёртывать или распространять их без письменного разрешения правообладателя нельзя. Подробности — в [LICENSE](LICENSE).
+
 Подробности по MCP: [docs/mcp.md](docs/mcp.md). Провайдеры данных и LLM: [docs/providers.md](docs/providers.md). Архитектура и решения: `openspec/changes/seo-panel-resercha-workspace-konkurenty-poisk-monitoring-mcp-8/design.md`.
 
 ## Состав стека
@@ -108,5 +110,11 @@ pnpm test         # vitest
 - [docs/providers.md](docs/providers.md) — провайдеры SerpAPI, Keys.so, SemRush и LLM: настройки, проверка, коды ошибок.
 - [docs/operations.md](docs/operations.md) — эксплуатация: ретраи, rate limiting, хранение снимков, расписание Celery beat.
 - [docs/deploy-dokploy.md](docs/deploy-dokploy.md) — деплой через Dokploy.
+- [docs/roadmap.md](docs/roadmap.md) — что реализовано и что запланировано (статус, без описания поведения).
+- `docs/reference/keysso-openapi.json` — OpenAPI-справочник Keys.so.
 - `.env.example` — все переменные окружения.
 - `openspec/changes/…/` — спецификация и задачи изменения.
+
+## Лицензия
+
+Собственническая лицензия, все права защищены. Любое использование, копирование, изменение, развёртывание и распространение без предварительного письменного разрешения правообладателя запрещены. Разрешение запрашивается у правообладателя `w1do` через https://github.com/w1do. Полный текст — [LICENSE](LICENSE).

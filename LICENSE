@@ -1,0 +1,75 @@
+Лицензия на программное обеспечение и документацию research-panel
+
+Copyright (c) 2026 w1do. Все права защищены.
+
+Запрос письменного разрешения: https://github.com/w1do
+
+1. Предмет
+Настоящая лицензия распространяется на исходный код и документацию, созданные в этом репозитории. Компоненты третьих сторон и вендорные ресурсы остаются под собственными лицензиями (см. пункт 9).
+
+2. Отсутствие прав
+Никаких прав на использование, копирование, изменение, перевод, распространение, сублицензирование, продажу, размещение (хостинг), развёртывание, интеграцию в другие продукты или обучение моделей машинного обучения не предоставляется без предварительного письменного разрешения правообладателя. Это касается и использования внутри компании, и использования через SaaS или API.
+
+3. Оценка и тестирование
+Оценка, тестирование, демонстрация и академическое использование также запрещены без письменного разрешения правообладателя.
+
+4. Просмотр кода
+Просмотр исходного кода на хостинг-сервисе (включая GitHub) не является предоставлением лицензии и не даёт никаких прав на использование.
+
+5. Письменное разрешение
+Разрешение действует только как отдельное письменное соглашение с правообладателем. Без такого разрешения любое использование запрещено.
+
+6. Нарушение
+Нарушение условий автоматически прекращает все права, если они были получены. Нарушитель обязан немедленно прекратить использование и уничтожить все копии.
+
+7. Отказ от гарантий
+Программное обеспечение и документация предоставляются «как есть» (as is), без каких-либо гарантий, явных или подразумеваемых, включая гарантии товарной пригодности, пригодности для определённой цели и отсутствия нарушений прав. Правообладатель не несёт ответственности за любые убытки, возникшие в связи с использованием или невозможностью использования.
+
+8. Право и юрисдикция
+Настоящая лицензия регулируется законодательством Российской Федерации.
+
+9. Сторонние компоненты
+Зависимости и вендорные ресурсы сохраняют собственные лицензии. Настоящая лицензия их не изменяет и на них не распространяется.
+
+10. Делимость
+Если какое-либо положение настоящей лицензии окажется недействительным или не подлежащим исполнению, остальные положения остаются в силе.
+
+---
+
+English translation (informative)
+
+License for the research-panel software and documentation
+
+Copyright (c) 2026 w1do. All rights reserved.
+
+Request written permission: https://github.com/w1do
+
+1. Scope
+This license covers the source code and documentation authored in this repository. Third-party components and vendored assets remain under their own licenses (see clause 9).
+
+2. No rights granted
+No right to use, copy, modify, translate, distribute, sublicense, sell, host, deploy, integrate into other products, or use for training machine learning models is granted without prior written permission from the copyright holder. This applies to internal corporate use and to use via SaaS or API.
+
+3. Evaluation and testing
+Evaluation, testing, demonstration and academic use are also prohibited without written permission from the copyright holder.
+
+4. Viewing the code
+Viewing the source code on a hosting service (including GitHub) does not constitute a grant of license and confers no rights of use.
+
+5. Written permission
+Permission exists only as a separate written agreement with the copyright holder. Absent such permission, any use is prohibited.
+
+6. Violation
+Violation of these terms automatically terminates all rights, if any were obtained. The violator must immediately cease use and destroy all copies.
+
+7. Disclaimer
+The software and documentation are provided "as is", without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose and non-infringement. The copyright holder is not liable for any damages arising from use or inability to use.
+
+8. Governing law
+This license is governed by the law of the Russian Federation.
+
+9. Third-party components
+Dependencies and vendored assets retain their own licenses. This license does not modify them and does not apply to them.
+
+10. Severability
+If any provision of this license is held invalid or unenforceable, the remaining provisions remain in effect.
