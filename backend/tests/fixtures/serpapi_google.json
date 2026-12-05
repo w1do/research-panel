@@ -1,0 +1,50 @@
+{
+ "search_metadata": {
+  "status": "Success"
+ },
+ "search_parameters": {
+  "engine": "google",
+  "q": "pizza",
+  "google_domain": "google.com",
+  "device": "desktop"
+ },
+ "organic_results": [
+  {
+   "position": 1,
+   "title": "THE BEST Pizza Places Delivery in Round Rock",
+   "link": "https://www.tripadvisor.com/Restaurants-g56584-c31-zfp19-Round_Rock_Texas.html",
+   "displayed_link": "https://www.tripadvisor.com › ... › Round Rock",
+   "snippet": "Pizza in Round Rock · 1. Pinthouse Pizza. 4.4. 4.4 of 5 bubbles. (45 reviews) · 2. Pizza Delight. 4.1. 4.1 of 5 bubbles. (18 reviews) · 3. The ..."
+  },
+  {
+   "position": 2,
+   "title": "THE BEST 10 PIZZA PLACES NEAR SAINT AMANT, LA ...",
+   "link": "https://www.yelp.com/search?cflt=pizza&find_loc=Saint+Amant%2C+LA+70774",
+   "displayed_link": "https://www.yelp.com › Restaurants › Pizza",
+   "snippet": "The Best 10 Pizza Places near Saint Amant, LA 70774 · 1. Diversion Pizza · 2. Johnny's Pizza House · 3. Nick's Pizza & Subs · 4. Marlin's Pizza Plus · 5. Jabbys ..."
+  },
+  {
+   "position": 3,
+   "title": "TOP 10 BEST Pizza in Hutchinson, KS - (2026 Guide)",
+   "link": "https://www.yelp.com/search?find_desc=Pizza&find_loc=Hutchinson%2C+KS",
+   "displayed_link": "https://www.yelp.com › Restaurants",
+   "snippet": "Top 10 Best Pizza Near Hutchinson, Kansas (Updated 2026) · 1. Ken's Pizza · 2. Old Chicago Pizza + Taproom · 3. Papa Johns Pizza · 4. Roma's Italian Restaurant."
+  }
+ ],
+ "related_questions": [
+  {
+   "question": "Какая пицца самая популярная?"
+  },
+  {
+   "question": "Сколько калорий в пицце?"
+  }
+ ],
+ "related_searches": [
+  {
+   "query": "пицца на дом"
+  },
+  {
+   "query": "пицца меню"
+  }
+ ]
+}

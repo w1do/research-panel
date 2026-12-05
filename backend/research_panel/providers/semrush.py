@@ -1,0 +1,495 @@
+"""SemRush adapter: CSV reports for domain and phrase analytics."""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import json
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+
+from research_panel.core.logging import get_logger
+from research_panel.providers.base import (
+    CheckResult,
+    DemandKeyword,
+    DomainKeyword,
+    ProviderError,
+    ProviderKind,
+    code_for_provider_error,
+)
+from research_panel.providers.cache import Cache
+from research_panel.providers.http import (
+    HttpTransport,
+    Sleep,
+    create_http_client,
+)
+
+logger = get_logger(__name__)
+
+NAME = "semrush"
+TIMEOUT = 30.0
+GEO_BLOCKED_MESSAGE = "SemRush блокирует запросы с IP РФ — укажите proxy_url в настройках SemRush"
+RETRY_STATUSES = frozenset({429, 500, 501, 502, 503, 504, 505})
+MAX_DEMAND_LIMIT = 500
+DEMAND_EXPORT_COLUMNS = "Ph,Nq,Cp,Kd,Co,Nr,In"
+DEMAND_SORT = "nq_desc"
+_EMPTY_STATUSES: frozenset[int] = frozenset()
+_AUTH_ERRORS = frozenset({120, 121, 122})
+_QUOTA_ERRORS = frozenset({130, 131, 132, 133, 134})
+_KNOWN_COLUMNS = frozenset({"Ph", "Po", "Nq", "Cp", "Ur", "Tr", "Tc", "Co", "Nr", "Td", "Kd", "In", "Sf"})
+
+
+class SemRushProvider:
+    """SemRush API client."""
+
+    name = NAME
+
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        base_url: str = "https://api.semrush.com",
+        check_url: str = "https://www.semrush.com/users/countapiunits.html",
+        proxy_url: str | None = None,
+        client: httpx.AsyncClient | None = None,
+        cache: Cache | None = None,
+        cache_ttl: int = 0,
+        use_cache: bool = True,
+        sleep: Sleep = asyncio.sleep,
+        limiter: Any = None,
+    ) -> None:
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
+        self._check_url = check_url
+        self._client = client or create_http_client(timeout=TIMEOUT, proxy_url=proxy_url)
+        self._transport = HttpTransport(
+            self._client,
+            provider=NAME,
+            cache=cache,
+            cache_ttl=cache_ttl,
+            use_cache=use_cache,
+            sleep=sleep,
+            limiter=limiter,
+        )
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
+        """Return organic keywords of a domain."""
+        text = await self._get(
+            self._params(
+                type_="domain_organic",
+                database=database,
+                extra={"domain": domain, "export_columns": "Ph,Po,Nq,Ur,Tr,Cp", "display_limit": limit},
+            )
+        )
+        rows = _parse_csv(text)
+        keywords: list[DomainKeyword] = []
+        for row in rows:
+            phrase = (row.get("Ph") or "").strip()
+            if not phrase:
+                continue
+            keywords.append(
+                DomainKeyword(
+                    keyword=phrase,
+                    position=_as_int(row.get("Po")),
+                    volume=_as_int(row.get("Nq")),
+                    volume_source="google",
+                    url=_as_str(row.get("Ur")),
+                    traffic=_as_float(row.get("Tr")),
+                    traffic_source=NAME,
+                    source=NAME,
+                )
+            )
+        return keywords
+
+    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        """Return related keywords for a phrase."""
+        return await self._demand(
+            "phrase_related",
+            phrase,
+            database=database,
+            limit=limit,
+        )
+
+    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        """Return broad-match keywords for a phrase, most popular first."""
+        return await self._demand(
+            "phrase_fullsearch",
+            phrase,
+            database=database,
+            limit=limit,
+            sort=DEMAND_SORT,
+        )
+
+    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        """Return question keywords containing a phrase."""
+        return await self._demand(
+            "phrase_questions",
+            phrase,
+            database=database,
+            limit=limit,
+        )
+
+    async def phrase_this(self, phrase: str, *, database: str) -> DemandKeyword | None:
+        """Return volume information for a single phrase."""
+        text = await self._get(
+            self._params(
+                type_="phrase_this",
+                database=database,
+                extra={"phrase": phrase, "export_columns": DEMAND_EXPORT_COLUMNS, "display_limit": 1},
+            )
+        )
+        rows = _parse_csv(text)
+        if not rows:
+            logger.info(
+                "semrush: phrase_this returned no keyword for %r (nothing_found=%s)",
+                phrase,
+                _is_nothing_found(text),
+            )
+            return None
+        return _demand_keyword(rows[0], fallback=phrase)
+
+    async def check_connection(self) -> CheckResult:
+        """Check the API key and report the remaining API units."""
+        try:
+            response = await self._transport.get(
+                self._check_url,
+                params={"key": self._api_key},
+                request_timeout=TIMEOUT,
+                retry_statuses=frozenset(),
+                empty_statuses=_EMPTY_STATUSES,
+                use_cache=False,
+            )
+        except ProviderError as error:
+            return CheckResult(
+                status="error",
+                message=error.message,
+                code=code_for_provider_error(error.kind),
+            )
+        text = response.text.strip()
+        if response.status_code == 448 or _looks_blocked(text):
+            return CheckResult(status="error", message=GEO_BLOCKED_MESSAGE, code="geo_blocked")
+        error_code = _error_code(text) if text.upper().startswith("ERROR") else None
+        if error_code in _AUTH_ERRORS:
+            return CheckResult(status="error", message="Неверный ключ SemRush", code="auth_failed")
+        if error_code in _QUOTA_ERRORS:
+            return CheckResult(
+                status="error",
+                message="Закончились лимиты SemRush",
+                code="quota_exceeded",
+            )
+        if _has_invalid_key_json(text):
+            return CheckResult(status="error", message="Неверный ключ SemRush", code="auth_failed")
+        if response.status_code in {401, 403}:
+            return CheckResult(status="error", message="Неверный ключ SemRush", code="auth_failed")
+        if response.status_code == 402:
+            return CheckResult(
+                status="error",
+                message="Закончились лимиты SemRush",
+                code="quota_exceeded",
+            )
+        if response.status_code == 429:
+            return CheckResult(
+                status="error",
+                message="SemRush ограничил частоту запросов",
+                code="unavailable",
+            )
+        if response.status_code != 200:
+            return CheckResult(
+                status="error",
+                message=f"SemRush недоступен (HTTP {response.status_code})",
+                code="unavailable",
+            )
+        if error_code is not None:
+            return CheckResult(
+                status="error",
+                message="SemRush вернул ошибку проверки ключа",
+                code="invalid_response",
+            )
+        try:
+            units = int(float(text))
+        except ValueError:
+            return CheckResult(
+                status="error",
+                message="SemRush вернул некорректный ответ",
+                code="invalid_response",
+            )
+        return CheckResult(status="ok", message=f"Доступно API units: {units}")
+
+    async def _demand(
+        self,
+        type_: str,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        sort: str | None = None,
+    ) -> list[DemandKeyword]:
+        text = await self._get(
+            self._params(
+                type_=type_,
+                database=database,
+                extra={
+                    "phrase": phrase,
+                    "export_columns": DEMAND_EXPORT_COLUMNS,
+                    "display_limit": _clamp_limit(limit),
+                    **({"display_sort": sort} if sort is not None else {}),
+                },
+            )
+        )
+        keywords: list[DemandKeyword] = []
+        for row in _parse_csv(text):
+            keyword = (row.get("Ph") or "").strip()
+            if not keyword:
+                continue
+            keywords.append(_demand_keyword(row))
+        if not keywords:
+            logger.info(
+                "semrush: %s returned no rows for %r (nothing_found=%s)",
+                type_,
+                phrase,
+                _is_nothing_found(text),
+            )
+        return keywords
+
+    def _params(self, *, type_: str, database: str, extra: dict[str, Any]) -> dict[str, Any]:
+        return {"type": type_, "key": self._api_key, "database": database, **extra}
+
+    async def _get(self, params: dict[str, Any]) -> str:
+        response = await self._transport.get(
+            self._base_url,
+            params=params,
+            request_timeout=TIMEOUT,
+            retry_statuses=RETRY_STATUSES,
+            cache_validator=_is_report_text,
+        )
+        self._raise_for_text(response)
+        return response.text
+
+    def _raise_for_text(self, response: httpx.Response) -> None:
+        text = response.text.strip()
+        if response.status_code == 448 or _looks_blocked(text):
+            raise ProviderError(
+                ProviderKind.GEO_BLOCKED,
+                GEO_BLOCKED_MESSAGE,
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        error_code = _error_code(text) if text.upper().startswith("ERROR") else None
+        if _is_nothing_found(text):
+            return
+        if error_code in _AUTH_ERRORS:
+            raise ProviderError(
+                ProviderKind.AUTH,
+                "Неверный ключ SemRush",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if error_code in _QUOTA_ERRORS:
+            raise ProviderError(
+                ProviderKind.QUOTA,
+                "Закончились лимиты SemRush",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if error_code is not None:
+            raise ProviderError(
+                ProviderKind.BAD_REQUEST,
+                f"SemRush вернул ошибку (код {error_code})",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if _has_invalid_key_json(text):
+            raise ProviderError(
+                ProviderKind.AUTH,
+                "Неверный ключ SemRush",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if response.status_code in {401, 403}:
+            raise ProviderError(
+                ProviderKind.AUTH,
+                "Неверный ключ SemRush",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if response.status_code == 402:
+            raise ProviderError(
+                ProviderKind.QUOTA,
+                "Закончились лимиты SemRush",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if response.status_code == 429:
+            raise ProviderError(
+                ProviderKind.RATE_LIMIT,
+                "SemRush ограничил частоту запросов, попробуйте позже",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if response.status_code >= 500:
+            raise ProviderError(
+                ProviderKind.UNAVAILABLE,
+                f"SemRush недоступен (HTTP {response.status_code})",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if response.status_code != 200:
+            raise ProviderError(
+                ProviderKind.UNAVAILABLE,
+                f"SemRush вернул неожиданный статус {response.status_code}",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if not text:
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул пустой ответ",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+        if not _looks_like_report(text):
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул неожиданный формат отчёта",
+                provider=NAME,
+                status_code=response.status_code,
+            )
+
+
+def _has_invalid_key_json(text: str) -> bool:
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    errors = data.get("errors")
+    if not isinstance(errors, list):
+        return False
+    for item in errors:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("field", "")).casefold() == "key":
+            return True
+        if "invalid api key" in str(item.get("message", "")).casefold():
+            return True
+    return False
+
+
+def _looks_blocked(text: str) -> bool:
+    lowered = text.casefold()
+    return "blocked request" in lowered or "attention required" in lowered
+
+
+def _error_code(text: str) -> int | None:
+    try:
+        return int(text.split()[1])
+    except (IndexError, ValueError):
+        return None
+
+
+def _is_nothing_found(text: str) -> bool:
+    return "NOTHING FOUND" in text.upper()
+
+
+_COLUMN_ALIASES: dict[str, str] = {
+    "keyword": "Ph",
+    "position": "Po",
+    "search volume": "Nq",
+    "cpc": "Cp",
+    "url": "Ur",
+    "traffic (%)": "Tr",
+    "traffic": "Tr",
+    "traffic cost (%)": "Tc",
+    "competition": "Co",
+    "number of results": "Nr",
+    "trends": "Td",
+    "keyword difficulty": "Kd",
+    "keyword difficulty index": "Kd",
+    "intent": "In",
+    "serp features": "Sf",
+}
+
+
+def _column_code(header: str) -> str:
+    normalized = " ".join(header.replace("\ufeff", "").strip().casefold().split())
+    return _COLUMN_ALIASES.get(normalized, header.strip())
+
+
+def _looks_like_report(text: str) -> bool:
+    header = text.lstrip("\ufeff").splitlines()[0]
+    return any(_column_code(name) in _KNOWN_COLUMNS for name in header.split(";"))
+
+
+def _parse_csv(text: str) -> list[dict[str, str]]:
+    """Parse a SemRush ``;``-separated report into rows keyed by column codes."""
+    body = text.lstrip("\ufeff").strip()
+    if not body or body.upper().startswith("ERROR"):
+        return []
+    reader = csv.DictReader(io.StringIO(body), delimiter=";")
+    rows: list[dict[str, str]] = []
+    for raw in reader:
+        row: dict[str, str] = {}
+        for header, value in raw.items():
+            if header is None:
+                continue
+            row.setdefault(_column_code(header), (value or "").strip())
+        rows.append(row)
+    return rows
+
+
+def _demand_keyword(row: Mapping[str, str], *, fallback: str = "") -> DemandKeyword:
+    return DemandKeyword(
+        keyword=(row.get("Ph") or fallback).strip(),
+        volume=_as_int(row.get("Nq")),
+        source=NAME,
+        difficulty=_as_int(row.get("Kd")),
+        cpc=_as_float(row.get("Cp")),
+        competition=_as_float(row.get("Co")),
+        results=_as_int(row.get("Nr")),
+        serp_intent=_as_str(row.get("In")),
+    )
+
+
+def _clamp_limit(limit: int) -> int:
+    return max(1, min(limit, MAX_DEMAND_LIMIT))
+
+
+def _as_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _is_report_text(response: httpx.Response) -> bool:
+    text = response.text.strip()
+    if not text:
+        return False
+    if text.upper().startswith("ERROR"):
+        return False
+    return not _looks_blocked(text)

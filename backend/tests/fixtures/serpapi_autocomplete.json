@@ -1,0 +1,31 @@
+{
+ "search_metadata": {
+  "status": "Success"
+ },
+ "search_parameters": {
+  "engine": "google_autocomplete",
+  "q": "pizza",
+  "gl": "us",
+  "hl": "en"
+ },
+ "suggestions": [
+  {
+   "value": "pizza hut",
+   "relevance": 951,
+   "type": "QUERY",
+   "serpapi_link": "https://serpapi.com/search.json?engine=google_autocomplete&gl=us&hl=en&q=pizza+hut"
+  },
+  {
+   "value": "pizza near me",
+   "relevance": 950,
+   "type": "QUERY",
+   "serpapi_link": "https://serpapi.com/search.json?engine=google_autocomplete&gl=us&hl=en&q=pizza+near+me"
+  },
+  {
+   "value": "pizza hut near me",
+   "relevance": 601,
+   "type": "QUERY",
+   "serpapi_link": "https://serpapi.com/search.json?engine=google_autocomplete&gl=us&hl=en&q=pizza+hut+near+me"
+  }
+ ]
+}

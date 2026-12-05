@@ -1,0 +1,225 @@
+"""Contracts and data types of external SEO data providers."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Literal, Protocol
+from urllib.parse import urlparse
+
+
+def extract_domain(url: str) -> str:
+    """Return a lowercase host without the ``www.`` prefix."""
+    host = (urlparse(url).hostname or "").lower().rstrip(".")
+    return host.removeprefix("www.")
+
+
+class ProviderKind(StrEnum):
+    """Classification of provider failures."""
+
+    AUTH = "auth"
+    QUOTA = "quota"
+    RATE_LIMIT = "rate_limit"
+    TIMEOUT = "timeout"
+    UNAVAILABLE = "unavailable"
+    GEO_BLOCKED = "geo_blocked"
+    BAD_REQUEST = "bad_request"
+    INVALID_RESPONSE = "invalid_response"
+
+
+CheckCode = Literal[
+    "auth_failed",
+    "forbidden",
+    "geo_blocked",
+    "quota_exceeded",
+    "unavailable",
+    "invalid_response",
+    "not_configured",
+    "model_not_found",
+]
+
+
+class ProviderError(Exception):
+    """Provider request failed in a way the user must know about."""
+
+    def __init__(
+        self,
+        kind: ProviderKind,
+        message: str,
+        *,
+        provider: str,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
+        self.provider = provider
+        self.status_code = status_code
+
+
+@dataclass(frozen=True, slots=True)
+class SerpItem:
+    """One organic SERP result."""
+
+    position: int
+    url: str
+    domain: str
+    title: str
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class SerpResult:
+    """Organic SERP plus people-also-ask and related searches."""
+
+    organic: list[SerpItem] = field(default_factory=list)
+    paa: list[str] = field(default_factory=list)
+    related_searches: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class DomainKeyword:
+    """Keyword ranking for one domain."""
+
+    keyword: str
+    position: int | None
+    volume: int | None
+    volume_source: str | None
+    url: str | None
+    traffic: float | None
+    traffic_source: str | None
+    source: str
+
+
+@dataclass(frozen=True, slots=True)
+class DemandKeyword:
+    """Keyword from a demand source with optional SemRush metrics."""
+
+    keyword: str
+    volume: int | None
+    source: str
+    difficulty: int | None = None
+    cpc: float | None = None
+    competition: float | None = None
+    results: int | None = None
+    serp_intent: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardItem:
+    """Domain position in the Keys.so keyword dashboard."""
+
+    domain: str
+    position: int | None
+    url: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class KeywordDashboard:
+    """Keys.so keyword dashboard payload."""
+
+    keyword: str
+    volume: int | None
+    top: list[DashboardItem] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class PageMeta:
+    """Meta tags of a page; ``error`` is set instead of raising."""
+
+    url: str
+    title: str | None = None
+    description: str | None = None
+    h1: str | None = None
+    canonical: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CheckResult:
+    """Outcome of a service connection check."""
+
+    status: Literal["ok", "warning", "error"]
+    message: str
+    code: CheckCode | None = None
+
+
+def code_for_provider_error(kind: ProviderKind) -> CheckCode:
+    """Map a provider failure kind to a public check code."""
+    mapping: dict[ProviderKind, CheckCode] = {
+        ProviderKind.AUTH: "auth_failed",
+        ProviderKind.QUOTA: "quota_exceeded",
+        ProviderKind.RATE_LIMIT: "unavailable",
+        ProviderKind.TIMEOUT: "unavailable",
+        ProviderKind.UNAVAILABLE: "unavailable",
+        ProviderKind.GEO_BLOCKED: "geo_blocked",
+        ProviderKind.BAD_REQUEST: "invalid_response",
+        ProviderKind.INVALID_RESPONSE: "invalid_response",
+    }
+    return mapping[kind]
+
+
+class SerpProviderProtocol(Protocol):
+    """Search engine provider."""
+
+    name: str
+
+    async def search(
+        self,
+        query: str,
+        *,
+        engine: Any,
+        region: Any,
+        device: Any,
+    ) -> SerpResult: ...
+
+    async def autocomplete(self, query: str, *, region: Any, language: str) -> list[str]: ...
+
+    async def check_connection(self) -> CheckResult: ...
+
+
+class KeysProviderProtocol(Protocol):
+    """Keys.so provider."""
+
+    name: str
+
+    async def organic_keywords(self, domain: str, *, base: str, limit: int) -> list[DomainKeyword]: ...
+
+    async def keyword_dashboard(self, keyword: str, *, base: str) -> KeywordDashboard: ...
+
+    async def similar_keys(self, keyword: str, *, base: str, limit: int) -> list[DemandKeyword]: ...
+
+    async def check_connection(self) -> CheckResult: ...
+
+
+class SemrushProviderProtocol(Protocol):
+    """SemRush provider."""
+
+    name: str
+
+    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]: ...
+
+    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+
+    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+
+    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+
+    async def check_connection(self) -> CheckResult: ...
+
+
+class PageFetcherProtocol(Protocol):
+    """Competitor page fetcher."""
+
+    async def fetch_many(self, urls: Iterable[str]) -> dict[str, PageMeta]: ...
+
+
+class LlmClientProtocol(Protocol):
+    """OpenAI-compatible LLM client."""
+
+    name: str
+
+    async def complete(self, prompt: str, *, model: str) -> dict[str, Any]: ...
+
+    async def check_connection(self) -> CheckResult: ...

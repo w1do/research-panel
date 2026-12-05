@@ -1,0 +1,50 @@
+{
+ "current_page": 1,
+ "per_page": 3,
+ "last_page": 85,
+ "total": 2124,
+ "data": [
+  {
+   "word": "ecco remote отзывы",
+   "url": "/catalog/464638/detail.aspx",
+   "ws": 14791338,
+   "wsk": 86990,
+   "superwsk": 3,
+   "kei": 49,
+   "pos": 0,
+   "numwords": 5,
+   "adscnt": 16075,
+   "docs": 732392,
+   "avbid": 5,
+   "isgeo": 0,
+   "isquest": 0,
+   "nw": 0,
+   "delta": 0,
+   "churl": 0,
+   "wizardscount": 0,
+   "wizards": {
+    "43": "карта"
+   },
+   "kid": 572850182,
+   "id": 572850182,
+   "did": 261720522,
+   "serpf": "10.06.2024"
+  },
+  {
+   "word": "пластиковые окна",
+   "url": "/windows/",
+   "ws": 31497995,
+   "wsk": 185018,
+   "pos": 3,
+   "serpf": "10.06.2024"
+  },
+  {
+   "word": "монтаж окон",
+   "url": "/montage/",
+   "ws": 15000,
+   "wsk": 700,
+   "pos": 12,
+   "serpf": "10.06.2024"
+  }
+ ]
+}

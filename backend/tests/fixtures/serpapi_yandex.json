@@ -1,0 +1,33 @@
+{
+ "search_metadata": {
+  "status": "Success"
+ },
+ "search_parameters": {
+  "text": "pizza",
+  "engine": "yandex",
+  "lang": "ru",
+  "lr": "213",
+  "yandex_domain": "yandex.ru",
+  "device": "desktop"
+ },
+ "organic_results": [
+  {
+   "position": 1,
+   "title": "Быстрая и удобная доставка пиццы в городе Москва",
+   "link": "https://yabs.yandex.ru/count/WpCejI_zOoVX2LbY0oqP0DEihDxPE9r2KK1zK4Xn5T9xwlFisI004euPc3b6mNW1JAcx834fG4phO2XBNSJNN5zh_Lc1HkOXcfw0EO4gFW6kDqn0RuxllayGy9O0GWjzFfSxUxRVkVDTNpjVl-FrXZjS-ywVKoWKlwDvDB-T-Gsrepz6LXb9rY3gqD5Fa10HjUX6zKSfwIY7yqS9ASZv_9bnb6EQuzBe5BUXqgSqn-teSsh_LAavxgWTjQ7EPmxzgGh9oF6CEgVF76fBS-Iu8fKWGh8g_GGH_G1PRVmWMOkAg418r1f6Ia54zezIaP0Deo0SE8IEZAf6LHqxOCecDGrA1ES0fR99TYDx4yEWusW2aO-FZuzFYGwJiW3okOJpkO0cDAg85Q2bKIMi02sDAc05Q6bK-If0IwFANe0s139W0TeGo4mAq8P0_Yj06mBPhm1j26Hn0TeGo4iAq8P0xYj0AyFRbFCrKKvCmk74XLTEbsRIruJmG_X_y7eFt3m5xiGbWE151ZmkAgY0W_M5JhZ4bhW1CN9uuzq_Q30pZd4-tp01RW3FRE1whHvTrAPm-HlFiNarxFHKJLdcp2oiIutOqspd3jXoLzK10W5yEQ1hlM0hsKCiKXJ9JoniJIHQPU6GekN8mWuwh48vHTYYZ7vp1Kp1x02DzDb14oq7K2ZIvA57OUifw30Jod-Bbos6tDInO2OTkyU8VOpkOSmmto2lmn0W4PjacAwBG1qDaZYy6ZJrAZI_77Qg7_vP0tym3ZVl_wQWS_hU57HEd_l24FptfI6uyMlf7c5VFqlt2FjYccalJCoojoB77E-whkkqUOPiQqI9Z28PaTvb5Cc8z9Rky-KFTZYrvyc_h0dTb1_J7gn0MYCGAF-5okbWqcAjgdozzayIOaapae4ENndCbKgbaWQ6BWri9f3o4v05X8uIRgvy42ByRFU9z1Qv2cmh3Wmrv5iKsSFGaED_bfqavZfE1De9l6Rv7wKcyvnM21W5N8tR4xukbeLCD6MqKEM9OrRHzhkyDqGi9XXFcCJoHFx68VfNGcwQBTV2DEnOnabG4LKlO-C7ROv5mtQncrnX9QbNCW40~2",
+   "snippet": "Заказать горячую и ароматную пиццу с доставкой в офис или на дом онлайн в городе Москва. Натуральные ингредиенты, хрустящее тесто...Доставка 0 ₽ при мин. заказеПиццы от 289 ₽Выгодное комбоДодстер от 185 ₽"
+  },
+  {
+   "position": 2,
+   "title": "группа pizza",
+   "link": "https://www.pizzamusic.ru/",
+   "snippet": "Файлы cookie, необходимые для корректной работы сайта, всегда включены. Другие файлы cookie можно настраивать."
+  },
+  {
+   "position": 3,
+   "title": "Заказать пиццу с доставкой в Москве - Купить пиццу...",
+   "link": "https://yabs.yandex.ru/count/Wh8ejI_zOoVX2Lbg0YKL04FcbDxPY4852YUk8Wh5VKuyer8LA3O8W8HZ1cQEKJ1U05FgBaXC2X3JEXZAKXVnDTUV5MZqJL26961Ee8etJ41lZk--Jn3mbW122tq-bpjxjj-vyuOxNx_ZzOOxN2Wq6dNY-HHgvyzx-enAeyyILQ6Xe1i_D73W43eYiOGqWeQH3Q4PIKj9L1muX8x0b4rg6fG8pW5APPFiHlOcXa77qGHPMG3vNCBvN40J6bN42j3Ig19MW9P65R02j3IgV1MWfL5bBq0R0Xcm06q8P2O5Q4CW_nMW3O7iLu0s1BAu06q8v2K5Q4CWznMWbU5jolcQSEp9CynOaPRJfVlelC3bAN0dBW44BpBWSL511HoiBtJ29RR43OYHmnkljq8bYMBU56FJa9iTnCvDLGT6Py0Du9aDNDz5ok4KBd_ZEJOlhUlwhjVedcOxTy2MkweE40ZWYmQpQRzq-i_i-6U-O7PX9Nk8HOeY-Oc5hOc_eAGcPWi8MjX1XrKekn1ZbD5lhe0fc4sSVSorGBl2Hg68ayBMRekL6386A5q7C-dOFKRiOtGFOmxoEWm14h59Xkcw2DJH88d3gq5JhqBpkw7Ax8StCEluOBl9sVyIa2N9znAG9Sdd8c1svU_U21gIh_LFGh9-rZy9oMAQbsPUp38jw6FNTLsdpJDaMoDAw4QQ7dkuCK97AuZVmoqDpd2s4aZl6SvM0kajZYzJGCiwUl87ifVv_9ZsO0Ik68aCz5_ed2IGhFwdj-MrNecWa-4Hd_KPwF2LmLofL2ffOEZIm5w6eFnqb1G8IhYvya4O_6dtAUHiWf5kuL3s1Tap1OvdlhyDk3uH3Volis4yiK6cXzxJiatRYFzzZEh9mqAG8EKl7RXQFYWbBH4r5h_yPdZjJzMHrzY5bNG6iGO0~2",
+   "snippet": "Заказать пиццу в Москве с доставкой рядом. Круглосуточная доставка пиццы в Москве на дом по цене от 399 руб  от ПиццаСушиВок.Бесплатная доставка (от 1 000)Пиццы от 329 р.Роллы от 229 р.WOK от 329 р."
+  }
+ ]
+}

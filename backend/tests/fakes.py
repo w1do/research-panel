@@ -1,0 +1,211 @@
+"""Fake providers and dispatchers for service and API tests."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+from research_panel.providers.base import (
+    CheckResult,
+    DemandKeyword,
+    DomainKeyword,
+    KeywordDashboard,
+    PageMeta,
+    ProviderError,
+    SerpResult,
+)
+from research_panel.providers.registry import ProviderSet
+
+
+class RecordingDispatcher:
+    """Collects dispatched run identifiers instead of executing work."""
+
+    def __init__(self) -> None:
+        self.runs: list[int] = []
+        self.recommendations: list[int] = []
+        self.briefs: list[int] = []
+
+    async def dispatch_run(self, run_id: int) -> None:
+        self.runs.append(run_id)
+
+    async def dispatch_recommendation(self, run_id: int) -> None:
+        self.recommendations.append(run_id)
+
+    async def dispatch_brief(self, brief_id: int) -> None:
+        self.briefs.append(brief_id)
+
+
+@dataclass
+class FakeSerp:
+    result: SerpResult = field(default_factory=SerpResult)
+    suggestions: list[str] = field(default_factory=list)
+    error: ProviderError | None = None
+    name: str = "serpapi"
+    calls: int = 0
+    queries: list[str] = field(default_factory=list)
+
+    async def search(self, query: str, *, engine: Any, region: Any, device: Any) -> SerpResult:
+        self.calls += 1
+        self.queries.append(query)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+    async def autocomplete(self, query: str, *, region: Any, language: str) -> list[str]:
+        if self.error is not None:
+            raise self.error
+        return self.suggestions
+
+    async def check_connection(self) -> CheckResult:
+        return CheckResult(status="ok", message="ok")
+
+
+@dataclass
+class FakeKeys:
+    organic: dict[str, list[DomainKeyword]] = field(default_factory=dict)
+    dashboard: KeywordDashboard | None = None
+    similar: list[DemandKeyword] = field(default_factory=list)
+    error: ProviderError | None = None
+    domain_errors: dict[str, ProviderError] = field(default_factory=dict)
+    name: str = "keysso"
+    calls: int = 0
+
+    async def organic_keywords(self, domain: str, *, base: str, limit: int) -> list[DomainKeyword]:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        if domain in self.domain_errors:
+            raise self.domain_errors[domain]
+        return self.organic.get(domain, [])
+
+    async def keyword_dashboard(self, keyword: str, *, base: str) -> KeywordDashboard:
+        if self.error is not None:
+            raise self.error
+        if self.dashboard is None:
+            return KeywordDashboard(keyword=keyword, volume=None)
+        return self.dashboard
+
+    async def similar_keys(self, keyword: str, *, base: str, limit: int) -> list[DemandKeyword]:
+        if self.error is not None:
+            raise self.error
+        return self.similar
+
+    async def check_connection(self) -> CheckResult:
+        return CheckResult(status="ok", message="ok")
+
+
+@dataclass
+class FakeSemrush:
+    domain: dict[str, list[DomainKeyword]] = field(default_factory=dict)
+    related: list[DemandKeyword] = field(default_factory=list)
+    questions: list[DemandKeyword] = field(default_factory=list)
+    fullsearch: list[DemandKeyword] = field(default_factory=list)
+    error: ProviderError | None = None
+    name: str = "semrush"
+    calls: int = 0
+    databases: list[str] = field(default_factory=list)
+    phrases: list[str] = field(default_factory=list)
+    limits: list[int] = field(default_factory=list)
+
+    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
+        self.calls += 1
+        self.databases.append(database)
+        if self.error is not None:
+            raise self.error
+        return self.domain.get(domain, [])
+
+    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        self.databases.append(database)
+        self.phrases.append(phrase)
+        self.limits.append(limit)
+        if self.error is not None:
+            raise self.error
+        return self.fullsearch
+
+    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        self.databases.append(database)
+        self.limits.append(limit)
+        if self.error is not None:
+            raise self.error
+        return self.related
+
+    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+        self.databases.append(database)
+        self.limits.append(limit)
+        if self.error is not None:
+            raise self.error
+        return self.questions
+
+    async def check_connection(self) -> CheckResult:
+        return CheckResult(status="ok", message="ok")
+
+
+@dataclass
+class FakePages:
+    metas: dict[str, PageMeta] = field(default_factory=dict)
+
+    async def fetch_many(self, urls: Iterable[str]) -> dict[str, PageMeta]:
+        return {url: self.metas.get(url, PageMeta(url=url, error="not found")) for url in urls}
+
+
+@dataclass
+class FakeLlm:
+    payload: dict[str, Any] | None = None
+    error: ProviderError | None = None
+    name: str = "llm"
+    models: list[str] = field(default_factory=list)
+    prompts: list[str] = field(default_factory=list)
+    payloads: list[dict[str, Any]] = field(default_factory=list)
+
+    async def complete(self, prompt: str, *, model: str) -> dict[str, Any]:
+        self.models.append(model)
+        self.prompts.append(prompt)
+        if self.error is not None:
+            raise self.error
+        if self.payloads:
+            return self.payloads.pop(0)
+        return self.payload or {}
+
+    async def check_connection(self) -> CheckResult:
+        return CheckResult(status="ok", message="ok")
+
+
+@dataclass
+class FakeCheckProvider:
+    """Provider double for settings connection checks."""
+
+    result: CheckResult = field(default_factory=lambda: CheckResult(status="ok", message="ok"))
+    error: ProviderError | None = None
+    delay: float = 0.0
+    models: list[dict[str, str]] = field(default_factory=list)
+    closed: bool = False
+
+    async def check_connection(self) -> CheckResult:
+        if self.delay:
+            import asyncio
+
+            await asyncio.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+    async def list_models(self) -> list[dict[str, str]]:
+        if self.error is not None:
+            raise self.error
+        return self.models
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class FakeFactory:
+    """Provider factory returning preconfigured fakes."""
+
+    def __init__(self, provider_set: ProviderSet) -> None:
+        self.provider_set = provider_set
+        self.use_cache_flags: list[bool] = []
+
+    async def build(self, *, use_cache: bool = True) -> ProviderSet:
+        self.use_cache_flags.append(use_cache)
+        return self.provider_set

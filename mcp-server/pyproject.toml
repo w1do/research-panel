@@ -1,0 +1,56 @@
+[project]
+name = "research-panel-mcp"
+version = "0.1.0"
+description = "MCP server exposing the research-panel SEO workspace to agents"
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=1.30,<2",
+    "research-panel",
+]
+
+[project.scripts]
+research-panel-mcp = "research_panel_mcp.main:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.14",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = true
+
+[tool.uv.sources]
+research-panel = { path = "../backend", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["research_panel_mcp"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["research_panel_mcp", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B", "ASYNC", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["research_panel_mcp"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["research_panel_mcp"]
+warn_unreachable = true
+pretty = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

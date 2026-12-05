@@ -1,0 +1,35 @@
+{
+ "analysis": {
+  "limit": 3000,
+  "usedLimit": 1
+ },
+ "apiRequest": {
+  "limit": 25000,
+  "usedLimit": 0
+ },
+ "users": {
+  "limit": 10,
+  "usedLimit": 0
+ },
+ "keysReportLimit": {
+  "limit": 15000000
+ },
+ "recordsPerReport": {
+  "limit": 300000
+ },
+ "projects": {
+  "limit": 100,
+  "usedLimit": 1
+ },
+ "searchKeys": {
+  "perDay": {
+   "limit": 300,
+   "usedLimit": 0
+  },
+  "perMonth": {
+   "limit": 1000,
+   "usedLimit": 0
+  },
+  "requestLinesLimit": 3000
+ }
+}

@@ -1,0 +1,173 @@
+# Анализ ключевых запросов
+
+Анализ строится по снимку прогона (`GET /api/runs/{id}/analysis`, MCP `get_run_analysis`) и не вызывает LLM. Все пороги ниже — из пакета `backend/research_panel/services/keyword_analysis/` (константы — в `constants.py`); при изменении кода сверяйте значения с ними.
+
+## Структура пакета
+
+`services/keyword_analysis.py` преобразован в пакет `services/keyword_analysis/`. Публичный API реэкспортируется из `__init__.py` (`build_analysis`, `to_analysis_payload`, `build_clusters`, `build_gaps`, `build_coverage_matrix`, `build_serp_patterns`, `detect_intent`, `keyword_priority`, `EXCLUDED_LIMIT` и др.), импортируйте из пакета.
+
+| Модуль | Назначение |
+|---|---|
+| `constants.py` | Все пороги, лимиты и типы (`ExcludedReason`, `Priority`, `TopicFit` и др.) |
+| `markers.py` | Словари маркеров интента, стоп-слов, суффиксов и причин исключения |
+| `text.py` | Стемминг, токенизация, `is_long_tail`, нормализация чисел |
+| `snapshot.py` | Чтение входного снимка прогона (приведение типов, домены конкурентов, запрос) |
+| `models.py` | Датаклассы результата (`AnalysisKeyword`, `ExcludedKeyword`, `AnalysisResult` и др.) |
+| `scoring.py` | Приоритет ключа (`keyword_priority`) и текст причины приоритета |
+| `intent.py` | Определение интента, группы интента, бренды и тип страницы |
+| `topic.py` | Лексикон темы: сильные и неоднозначные стемы, релевантность, `topic_fit` |
+| `selection.py` | Отбор строк спроса и объединение источников (`_select_rows`) |
+| `gaps.py` | Разрывы с собственным сайтом (`build_gaps`) |
+| `clusters.py` | Кластеры ключей (`build_clusters`) |
+| `coverage.py` | Матрица покрытия доменов и паттерны выдачи (`build_coverage_matrix`, `build_serp_patterns`) |
+| `opportunities.py` | Свободный спрос без известной частотности (`_build_opportunities`) |
+| `excluded.py` | Причины исключения и выборка исключённых (`_sample_excluded`) |
+| `summary.py` | Сводка и инсайты (`_build_summary`) |
+| `build.py` | Оркестрация: `build_analysis` собирает всё вместе из снимка |
+
+`build_analysis` не обращается к базе и внешним сервисам: вход — словарь снимка прогона.
+
+## Что система делает
+
+1. **Собирает ключи** из выдачи конкурентов и ключевых запросов прогона. Спрос берётся из строк SemRush/Keys.so; пул спроса (`DEMAND_SOURCES`) резервируется первым и ограничен `DEMAND_ROWS_LIMIT = 1200`, общий объём набора — `ANALYSIS_KEYWORD_LIMIT = 1500` (`services/keyword_analysis/selection.py`, `_select_rows`). Остальные строки добираются по покрытию и объёму уже после резерва спроса.
+
+### Источники ключей (`UnionKeyword.sources`)
+
+Каждый ключ помечается источниками, которые его дали. Метки конкурентов — `COMPETITOR_SOURCE_LABELS` (`services/keyword_analysis/constants.py`): `keysso_competitor` (выдача конкурента по Keys.so) и `semrush_competitor` (выдача конкурента по SemRush). Остальные метки относятся к спросу (SemRush/Keys.so) и собственной выдаче.
+
+### Сильные стемы темы и неоднозначные стемы
+
+- **Сильные стемы** (`_strong_stems`, `services/keyword_analysis/topic.py`) — отличительные основы темы прогона, которые берутся из запросов проекта и `query`. Общие и стоп-слова отбрасываются. Эквиваленты расширяются через `services/topic_lexicon.py` (`equivalents`, `TOPIC_SYNONYMS`) и пользовательские добавки `research_topic_synonyms_extra`.
+- **Неоднозначные стемы** (`_ambiguous_stems`) — сильный стем, который в пуле спроса почти всегда встречается без остальных слов темы. Порог: `AMBIGUOUS_STEM_SHARE = 0.4` — стем считается неоднозначным, если доля строк спроса, где он единственный сильный стем, больше 0.4 от всего пула. Неоднозначные стемы не используются как признак принадлежности теме; при `strong_stems < 2` список пуст.
+- Причина исключения для таких ключей — `ambiguous_stem` (текст причины — `services/keyword_analysis/markers.py`; схема — `schemas/analysis.py`).
+
+### Синонимы для спроса
+
+- Seed-запросы расширения спроса: `research_demand_synonym_seed_count` (по умолчанию 2, диапазон 0–3) добавляет синонимы к головным запросам (`research_demand_head_count`, по умолчанию 2) — `backend/research_panel/services/research.py`, `_synonym_seeds`.
+- Лимит полного поиска по расширению спроса: `research_demand_expansion_fullsearch_limit` (по умолчанию 100, диапазон 1–500) — `core/config.py`; в SemRush такие запросы идут как `broad match` (`DEMAND_SOURCE_FULLSEARCH`, `services/research.py`).
+- Добавки к лексикону: `research_topic_synonyms_extra` (`core/config.py`) — словарь «токен → список формулировок», передаётся в анализ как `topic_synonyms` (`services/research.py`).
+
+### Свободный спрос без известной частотности
+
+`_build_opportunities` (`services/keyword_analysis/opportunities.py`) принимает ключ без частотности, если он подтверждён спросом (`DEMAND_SOURCES`). Ключ с частотностью ниже `UNTAPPED_MIN_VOLUME = 50` отбрасывается. Ключ без `volume` попадает в список с `volume = null`; его причина — текст ветки `volume is None` в `_opportunity_reason(volume)`, сортировка — после ключей с частотностью.
+2. **Оценивает релевантность** каждого ключа теме проекта.
+3. **Отбрасывает** нерелевантные и помещает их в список исключённых (`excluded_keywords`, до `EXCLUDED_LIMIT = 100` строк). Выборка держит минимум `min(количество, EXCLUDED_PER_REASON_MIN = 10)` строк на каждую причину (`services/keyword_analysis/excluded.py`, `_sample_excluded`), остаток заполняется по объёму. В `summary.excluded_by_reason` — количество исключённых по каждой причине по всему набору, а не только по выборке.
+4. **Определяет интент** и группу интента.
+5. **Считает приоритет** и тип разрыва с вашим сайтом.
+6. **Группирует ключи в кластеры** — одна будущая страница на кластер.
+
+## Релевантность
+
+Оценка `relevance` (0–1) строится из пересечения ключа с ключами темы (стемы, кластер «тема», число конкурентов, которые его покрывают).
+
+- `RELEVANCE_THRESHOLD = 0.40` — порог «ядра» темы.
+- `ADJACENT_RELEVANCE_FLOOR = 0.30` — нижняя граница «смежных» ключей.
+- `topic_fit` принимает значения:
+  - `core` — релевантность ≥ 0.40;
+  - `adjacent` — 0.30–0.40 при наличии концептов темы (`_TOPIC_CONCEPTS`: ai, агент, бот, ассистент, помощник, автоматизация), либо ключ с маркерами ПО (`SOFTWARE_MARKERS`: «скачать», «приложение», «софт») и релевантностью ≥ 0.30;
+  - `off` — всё остальное.
+- Брендовые запросы конкурентов (`_is_brand_navigation`) сразу получают `off`; `BRAND_RELEVANCE_KEEP = 0.50` задаёт, когда бренд всё же сохраняется.
+
+### Причины исключения
+
+Исключённые ключи (`topic_fit = off`) получают одну из причин (`ExcludedReason`):
+
+| Причина | Значение |
+|---|---|
+| `off_topic` | Ключ не относится к теме проекта. |
+| `navigational_brand` | Навигационный запрос на бренд конкурента. |
+| `single_competitor_noise` | Ключ встречается только у одного конкурента и не набирает релевантности — вероятный шум. |
+
+Список исключённых можно посмотреть в анализе, чтобы проверить, что система не выбросила нужное.
+
+## Интент
+
+Интент — одно из `commercial`, `transactional`, `informational`, `navigational`. Определяется по маркерам в тексте ключа в таком порядке: вопросительное слово в начале ключа (`_QUESTION_PREFIXES`) → `informational`; `TRANSACTIONAL_MARKERS`, `PRICE_MARKERS`, `COMMERCIAL_MARKERS` → `commercial`/`transactional`; маркеры самостоятельного создания (`DIY_MARKERS`: «создать», «сделать», «собрать») → `informational`; `INFORMATIONAL_MARKERS` → `informational`. Если маркеров нет, интент — `informational` (`DEFAULT_INTENT`).
+
+- Выдача SERP может уточнить интент: если ключ без маркеров, ему присваивается `commercial`, когда доля коммерческих результатов в топе ≥ `SERP_COMMERCIAL_SHARE = 0.5` (расчёт в `_topic_context`, подсказки — в `_serp_intent_hint`), иначе `DEFAULT_INTENT`. Ключи с маркерами выдача не переопределяет.
+- **Группа интента** (`commercial`, `informational`, `navigational`) — граница кластера: ключи разных групп не объединяются в один кластер. `transactional` входит в группу `commercial`.
+
+## Приоритет
+
+Приоритет (0–100) — взвешенная сумма четырёх факторов:
+
+- объём (`VOLUME_SCORE_SCALE = 3000`);
+- конкуренция (`OPPORTUNITY_COMPETITION_WEIGHT = 0.35`);
+- релевантность теме (`OPPORTUNITY_TOPIC_WEIGHT = 0.20`);
+- разрыв с вашим сайтом (`OWN_GAP_SPAN = 30`; множитель `GAP_FACTOR_BASE = 0.7` + `GAP_FACTOR_WEIGHT = 0.3` × нормированный разрыв).
+
+Группы:
+
+- `high` — приоритет ≥ `PRIORITY_HIGH = 30`;
+- `medium` — ≥ `PRIORITY_MEDIUM = 18`;
+- `low` — остальное.
+
+`_priority_reason` объясняет, из чего складывается оценка, — смотрите поле причины в ключе.
+
+## Тип разрыва (gap)
+
+Сравнение позиции вашего сайта с лидером (`_gap_type`):
+
+- `missing` — сайта нет в выдаче по ключу;
+- `weak` — сайт ниже топ-10;
+- `strong` — сайт в топ-10, но ниже лидера.
+
+Если конкурент не найден, оценка разрыва — `GAP_SCORE_NO_COMPETITOR = 0.6`.
+
+## Кластеры
+
+- Ключи объединяются по общему «голове» (`_cluster_head`); головной ключ даёт название кластера.
+- Варианты написания канонизируются: `ии`, `ai`, `искусственный интеллект`, `нейросеть` приводятся к одной форме `ai`, поэтому «нейросети для …» и «ai для …» попадают в один кластер.
+- Кластер больше `MAX_CLUSTER_KEYWORDS = 25` делится (`_split_oversized`) по самому частому специфичному стему, пока не станет меньше порога; если такого стема нет — режется по 25 ключей.
+- Коммерческие кластеры (группа `commercial`) дополнительно делятся по сервисному модификатору (`SERVICE_MODIFIERS`, `_split_by_service_modifier`): только если кластер содержит не меньше `SERVICE_SPLIT_MIN_CLUSTER = 8` ключей и в нём не меньше `SERVICE_SPLIT_MIN_GROUP = 3` ключей с модификатором.
+- Для оценки релевантности ключ считается «консенсусным», если его покрывают не меньше `CONSENSUS_MIN_COMPETITORS = 2` конкурентов (`consensus` в `keyword_relevance`); эти ключи и их стемы также входят в опорные стемы темы.
+- Всего кластеров не больше `MAX_CLUSTERS = 100`.
+- Каждый кластер получает `page_type` — тип страницы (`landing`, `service`, `category`, `article`, `faq`), по которому выбирается формат брифа.
+
+## Как читать вкладку «Анализ»
+
+Вкладка показывает те же данные, что API:
+
+1. **Сводка** (`summary`) — число ключей, покрытие, число разрывов.
+2. **Разрывы** — сначала `high`, затем `missing`: это ключи, по которым конкуренты есть, а вашего сайта нет.
+3. **Кластеры** — кандидаты на страницы. Бриф строится по кластеру (см. `docs/mcp.md`, раздел «Контент-брифы»).
+4. **Матрица покрытия** (`coverage_matrix`) — ключи × домены; ограничена `COVERAGE_MATRIX_LIMIT = 20` ключами и `MATRIX_DOMAIN_LIMIT = 10` доменами.
+5. **Исключённые** — проверьте, если пропали нужные ключи.
+
+Ключи с `topic_fit = core` — основа; `adjacent` стоит проверить вручную.
+
+## Свободный спрос (opportunities)
+
+Свободный спрос — ключи с частотностью, которые не закрыты выдачей: ни вашим сайтом, ни конкурентами в собранных SERP. Блок строится детерминированно, без LLM.
+
+- `opportunities` — список `AnalysisOpportunity`: `keyword`, `volume`, `difficulty`, `cpc`, `competition`, `relevance`, источники (`sources`).
+- `summary.untapped_count` — число свободных ключей в сводке (`backend/research_panel/schemas/analysis.py`, поле `AnalysisSummary.untapped_count`).
+- `pipeline` — список `AnalysisPipelineStage` с этапами, из которых собран результат, и их статусом.
+- Сложность `difficulty` (Kd, SemRush) учитывается в приоритете: сложность ≥ 70 понижает фактор на 0.25, сложность ≤ 30 повышает на 0.15 (`DIFFICULTY_HARD_THRESHOLD`, `DIFFICULTY_EASY_THRESHOLD`, `DIFFICULTY_HARD_PENALTY`, `DIFFICULTY_EASY_BONUS` в `services/keyword_analysis/constants.py`).
+- Если Kd неизвестен, `difficulty` и `cpc` равны `null`. Поле не заменяется нулём.
+
+Эндпоинт и MCP:
+
+- MCP: `get_run_opportunities(run_id, limit=30, min_volume=0, intent=None)` (`mcp-server/research_panel_mcp/tools/analysis.py`). `limit` — 1..200 (сколько запросов вернуть); `min_volume` ≥ 0 отбрасывает ключи с частотностью ниже порога; `intent` — `commercial`, `transactional`, `informational`, `navigational`. Сортировка — по `priority_score`; `total` — сколько запросов прошло фильтры до обрезки по `limit`.
+- `get_run_analysis(run_id, sections=...)` возвращает `opportunities` и `pipeline` в составе результата; параметр `sections` выбирает разделы из `keywords`, `gaps`, `clusters`, `opportunities`, `pipeline`, `coverage_matrix`, `serp_patterns`, `summary` (`ANALYSIS_SECTIONS`, `mcp-server/research_panel_mcp/tools/analysis.py`); неизвестное имя даёт ошибку, по умолчанию возвращаются все разделы.
+
+## От конкурентов к контенту
+
+Сквозной путь от данных до текста страницы:
+
+1. **Анализ** (`snapshot.data["analysis"]`) — разрывы относительно `site_url` (`missing`, `weak`, `strong`) и кластеры с `page_type`.
+2. **Свободный спрос** (`opportunities`) — ключи, которые не закрыты выдачей; для них задаётся `OpportunityPlanItem`.
+3. **Рекомендация** — LLM получает анализ и формирует `RecommendationPayload` (`backend/research_panel/schemas/recommendation.py`):
+   - `keyword_strategy`, `competitor_insights`, `cluster_plan`, `quick_wins`;
+   - `opportunity_plan` — для каждого ключа свободного спроса: `action` (`new_page`, `extend_page`, `faq_block`, `skip`), `target_cluster_id` (или `null` для новой страницы), `rationale`.
+4. **Бриф** — по кластеру или ключу (`POST /api/runs/{run_id}/briefs`). Без настроенного LLM-ключа ошибка проявляется двумя способами:
+   - синхронно, при создании брифа — API отвечает **422** с кодом `llm_not_configured` (`services/brief.py`);
+   - в фоновой задаче генерации — запись брифа получает статус `error` и `error_code="not_configured"` (`services/brief.py`, `generate`). Этот код читается через `GET /api/briefs/{id}`. Состав — `BriefPayload` (`backend/research_panel/schemas/brief.py`): `target_keyword`, `outline` с объёмом, `faq`, `competitor_analysis`, `checklist`.
+5. **Markdown** — бриф сохраняется как структурированные данные; текст в Markdown формируется на клиенте (`frontend/src/components/research/brief-markdown.ts`).
+
+LLM не считает ключи и не меняет их частотность: все числа берутся из анализа, а текст плана и брифа пишет модель.
+
+## Эндпоинт и MCP
+
+- `GET /api/runs/{run_id}/analysis` — `backend/research_panel/api/runs.py`, схемы в `backend/research_panel/schemas/analysis.py`.
+- MCP: `get_run_analysis`, `get_run_opportunities`, `list_keyword_gaps`, `list_keyword_clusters` (`mcp-server/research_panel_mcp/tools/analysis.py`).

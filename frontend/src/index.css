@@ -1,0 +1,156 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --background: 224 47% 4%;
+    --foreground: 210 40% 96%;
+    --card: 222 40% 7%;
+    --card-foreground: 210 40% 96%;
+    --popover: 222 45% 6%;
+    --popover-foreground: 210 40% 96%;
+    --primary: 187 92% 58%;
+    --primary-foreground: 224 47% 5%;
+    --secondary: 222 30% 12%;
+    --secondary-foreground: 210 40% 92%;
+    --muted: 222 28% 13%;
+    --muted-foreground: 215 18% 64%;
+    --accent: 262 83% 66%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 78% 60%;
+    --destructive-foreground: 210 40% 98%;
+    --success: 160 72% 45%;
+    --warning: 38 92% 58%;
+    --info: 199 89% 60%;
+    --border: 215 30% 18%;
+    --input: 215 30% 18%;
+    --ring: 187 92% 58%;
+    --radius: 0.9rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    min-height: 100dvh;
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(1100px 720px at 8% -12%, hsl(187 92% 58% / 0.11), transparent 62%),
+      radial-gradient(900px 620px at 98% -4%, hsl(262 83% 66% / 0.13), transparent 58%),
+      radial-gradient(760px 540px at 55% 118%, hsl(220 80% 42% / 0.1), transparent 62%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(215 25% 24%) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: hsl(215 25% 24%);
+    border-radius: 999px;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply rounded-2xl border border-white/[0.07] bg-white/[0.025] backdrop-blur-xl;
+    box-shadow: 0 24px 80px -56px hsl(222 90% 2% / 0.95);
+  }
+
+  .glass-panel-strong {
+    @apply rounded-2xl border border-white/[0.09] bg-[#080d17]/85 backdrop-blur-2xl;
+    box-shadow: 0 24px 80px -44px hsl(222 90% 2% / 1);
+  }
+
+  .text-gradient {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--foreground)) 10%,
+      hsl(187 92% 70%) 55%,
+      hsl(262 83% 74%) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .page-title {
+    @apply font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-[28px];
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground;
+  }
+
+  .surface {
+    @apply rounded-xl border border-white/[0.06] bg-white/[0.02];
+  }
+}
+
+@layer utilities {
+  .noise {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  }
+
+  .grid-lines {
+    background-image:
+      linear-gradient(to right, hsl(215 30% 30% / 0.09) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(215 30% 30% / 0.09) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, black 20%, transparent 78%);
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.24s ease-out both;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.recharts-cartesian-axis-tick text {
+  fill: hsl(215 18% 58%);
+  font-size: 11px;
+}
+
+.recharts-cartesian-grid line {
+  stroke: hsl(215 30% 30% / 0.22);
+}
+
+.recharts-tooltip-wrapper {
+  outline: none;
+}

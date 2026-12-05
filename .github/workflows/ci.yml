@@ -1,0 +1,222 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.10"
+  PNPM_VERSION: "12.25.1"
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+
+jobs:
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/research_panel_test
+      TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Sync dependencies
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        working-directory: backend
+        run: uv run ruff check .
+
+      - name: Ruff format
+        working-directory: backend
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        working-directory: backend
+        run: uv run mypy research_panel
+
+      - name: Pytest
+        working-directory: backend
+        run: uv run pytest -q
+
+  mcp:
+    name: mcp-server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MCP_TEST_DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/research_panel_mcp_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: |
+            mcp-server/uv.lock
+            backend/uv.lock
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Sync dependencies
+        working-directory: mcp-server
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        working-directory: mcp-server
+        run: uv run ruff check .
+
+      - name: Ruff format
+        working-directory: mcp-server
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        working-directory: mcp-server
+        run: uv run mypy research_panel_mcp
+
+      - name: Pytest
+        working-directory: mcp-server
+        run: uv run pytest -q -W error::DeprecationWarning
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: ESLint
+        working-directory: frontend
+        run: pnpm lint
+
+      - name: Typecheck
+        working-directory: frontend
+        run: pnpm typecheck
+
+      - name: Unit tests
+        working-directory: frontend
+        run: pnpm test --run
+
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./backend/Dockerfile
+          push: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build mcp-server image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./mcp-server/Dockerfile
+          push: false
+          cache-from: type=gha,scope=mcp
+          cache-to: type=gha,mode=max,scope=mcp
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Validate compose files
+        run: |
+          printf '%s\n' \
+            'POSTGRES_USER=research_panel' \
+            'POSTGRES_PASSWORD=testpassword' \
+            'POSTGRES_DB=research_panel' \
+            'ADMIN_EMAIL=admin@example.com' \
+            'ADMIN_PASSWORD=testadminpassword' \
+            'MCP_TOKEN=testmcptoken0123456789' \
+            'SECRET_KEY=testsecretkey0123456789abcdef0123456789' \
+            'CORS_ORIGINS=http://localhost:5180' \
+            'MCP_ALLOWED_HOSTS=localhost,127.0.0.1,mcp-server' \
+            > .env.ci
+          docker compose --env-file .env.ci config -q
+          docker compose --env-file .env.ci -f infra/dokploy/docker-compose.yml config -q

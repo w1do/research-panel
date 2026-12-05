@@ -1,0 +1,39 @@
+# Контекст сборки backend и mcp-server — корень репозитория.
+.git
+.github
+.gitignore
+*.log
+
+# Секреты и локальное окружение
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Python
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+**/*.egg-info
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.coverage
+**/htmlcov
+
+# Node / frontend
+**/node_modules
+**/dist
+**/build
+**/.vite
+**/*.tsbuildinfo
+**/pnpm-debug.log*
+
+# Репозиторий, инструменты и данные
+.memory
+openspec
+infra
+docker-compose.yml
+.pre-commit-config.yaml
+**/tests

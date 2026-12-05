@@ -1,0 +1,29 @@
+# frontend — локальные артефакты не нужны в образе
+node_modules
+dist
+build
+.vite
+*.tsbuildinfo
+pnpm-debug.log*
+npm-debug.log*
+
+# секреты и локальное окружение
+.env
+.env.*
+**/.env
+**/.env.*
+
+# кэши инструментов
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+coverage
+htmlcov
+
+# служебное
+.git
+.github
+.idea
+.vscode
+.DS_Store

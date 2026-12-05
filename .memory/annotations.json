@@ -1,0 +1,370 @@
+[
+  {
+    "relativePath": "README.md",
+    "summary": "Корневой README: запуск через docker compose, переменные и ограничения, подключение MCP, сценарий инструментов, ссылки на docs/mcp.md и OpenSpec.",
+    "role": "doc",
+    "contentHash": "fde7638cc40494aa246dac5c4a9e445fc6bb8dab66105c516fd6df8aca5e08ff",
+    "author": "agent",
+    "updatedAt": "2026-12-03T14:29:43.026Z"
+  },
+  {
+    "relativePath": "backend/research_panel/providers/base.py",
+    "summary": "Контракты провайдеров: DemandKeyword с опциональными difficulty/cpc/competition/results/serp_intent; в SemrushProviderProtocol добавлен phrase_fullsearch.",
+    "role": "module",
+    "contentHash": "bb150b89398d0a4f94962df4bcc373907539ece5c7074b0d181e327da9b128dd",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:24:38.655Z"
+  },
+  {
+    "relativePath": "backend/research_panel/providers/http.py",
+    "summary": "HTTP-транспорт провайдеров: ретраи, Retry-After с кэпом 30 с, rate_limit_retry_delay для 429 без заголовка, кэш GET-ответов, лимитеры частоты и конкурентности.",
+    "role": "module",
+    "contentHash": "f8d091afbe4bca58eb0e8b77b76b2e15c9ec46beb8d6220d0015cd6bf94090fb",
+    "author": "agent",
+    "updatedAt": "2026-12-03T14:44:06.614Z"
+  },
+  {
+    "relativePath": "backend/research_panel/providers/keysso.py",
+    "summary": "Keys.so клиент: organic_keywords, similar_keys, keyword_dashboard, check_connection (/limits/all); X-Keyso-TOKEN; троттлинг 10/10 с, ретрай 429 с окном 10 с; 404 → пусто, 202 → отчёт готовится.",
+    "role": "module",
+    "contentHash": "c462e23c92655ff564723c690319d1e992066d9dad58b86e95d96638bd02782b",
+    "author": "agent",
+    "updatedAt": "2026-12-03T14:44:09.925Z"
+  },
+  {
+    "relativePath": "backend/research_panel/providers/semrush.py",
+    "summary": "SemRush CSV-адаптер: маппинг заголовков, phrase_fullsearch (≤500, nq_desc), NOTHING FOUND → [] с INFO-логом, не-CSV 200 → INVALID_RESPONSE, разбор кодов auth/quota/bad_request/timeout/5xx.",
+    "role": "module",
+    "contentHash": "182ab256eea16e1fb518264ffcf1124bac3807e75dd11047c2118c46d1115bfb",
+    "author": "agent",
+    "updatedAt": "2026-12-04T21:48:02.050Z"
+  },
+  {
+    "relativePath": "backend/research_panel/services/research.py",
+    "summary": "ResearchService: стадии demand/serp/competitors/final; заметки demand теперь содержат счётчики SemRush по отчётам (broad match/related/questions) и метки «пусто»/«ошибка».",
+    "role": "module",
+    "contentHash": "2d99f69f010e586ca30a851318beb39026e5e7d7c752671ded84055cb425e71b",
+    "author": "agent",
+    "updatedAt": "2026-12-04T21:48:02.058Z"
+  },
+  {
+    "relativePath": "backend/tests/test_keysso_contract.py",
+    "summary": "Контракт адаптера Keys.so по docs/reference/keysso-openapi.json: путь/метод, query-параметры, auth-заголовок, поля 200, статусы, base регионов, лимит частоты; без сети.",
+    "role": "test",
+    "contentHash": "3ac0d0b3cf88cb8e1d178188da176d110fa2eae02065c9417815f4cb8ee76d31",
+    "author": "agent",
+    "updatedAt": "2026-12-03T14:44:06.624Z"
+  },
+  {
+    "relativePath": "docs/deploy-dokploy.md",
+    "summary": "Деплой в Dokploy: сервисы compose, обязательные и необязательные переменные, домены Traefik, порядок первого запуска, проверки и CI-валидация compose.",
+    "role": "doc",
+    "contentHash": "1d96ad8be1f91fb2fd29fd17b8634117cb5aad50f982b578a092e089bad466f9",
+    "author": "agent",
+    "updatedAt": "2026-12-03T14:56:38.425Z"
+  },
+  {
+    "relativePath": "docs/mcp.md",
+    "summary": "Документация MCP-сервера: транспорт, Bearer-аутентификация, конфигурация MCP_*, логирование, коды ошибок и каталог инструментов по модулям tools/.",
+    "role": "doc",
+    "contentHash": "083eea65701b01bfa2a7907872a914092ade3b809e9948ac424483fa33470ae9",
+    "author": "agent",
+    "updatedAt": "2026-12-03T08:49:56.190Z"
+  },
+  {
+    "relativePath": "docs/roadmap.md",
+    "summary": "Статус развития: реализованное (#8) и план проекта #11 (данные сайта, Вебмастер/Метрика/GSC), не реализовано.",
+    "role": "doc",
+    "contentHash": "d6299bb040f57034c9cb23414bba9ecdd0f258d048a2dac8190b5a9a000961a0",
+    "author": "agent",
+    "updatedAt": "2026-12-04T21:16:56.136Z"
+  },
+  {
+    "relativePath": "frontend/src/api/hooks/use-briefs.ts",
+    "summary": "Хуки брифов: список/деталь с polling 3 с до финального статуса, создание POST /runs/{id}/briefs и инвалидация кэша.",
+    "role": "module",
+    "contentHash": "615503bbe8c16084cca117b9cdfcb6c1f2e053f8982a1c6731586457e428fbf8",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:53:21.984Z"
+  },
+  {
+    "relativePath": "frontend/src/api/hooks/use-research.ts",
+    "summary": "Хуки прогонов; useRunAnalysis загружает детерминированный анализ через GET /runs/{id}/analysis с ключом runAnalysis.",
+    "role": "module",
+    "contentHash": "0ec554f9366fb28fcbf8d94dd2c243d1c830c91f9c8df27567f235721c2cfd8e",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:16:40.733Z"
+  },
+  {
+    "relativePath": "frontend/src/components/common/data-table.tsx",
+    "summary": "Общая таблица TanStack с сортировкой; поддерживает getRowId и раскрывающуюся строку для покрытия ключей.",
+    "role": "module",
+    "contentHash": "b3bbf80430ace8656d135cf02358a7540eccbd8eff26d44a95614bef36e8ecd5",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:16:40.752Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/analysis-opportunities.tsx",
+    "summary": "Свободный спрос: фильтры по интенту и объёму, Kd/CPC, источники и кнопка брифа по ключу.",
+    "role": "module",
+    "contentHash": "8338a01561a19e01ff3883a4d381885f5562e58f7f19dc78a35ecb4f2afb3964",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:55:38.487Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/analysis-pipeline.tsx",
+    "summary": "Компактный «Путь данных»: 4 этапа сбора со статусом, источниками, числом записей, временем и notes.",
+    "role": "module",
+    "contentHash": "a023918eb99a898ae5d1ad05eb8d493bd275281ca99a35a5530daa903f356e44",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:55:38.478Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/analysis-sources.ts",
+    "summary": "Человеческие подписи источников спроса и формат CPC для таблиц анализа.",
+    "role": "module",
+    "contentHash": "521a20e0acd802727f6506ce71c0071a5a562cfbc369ba1e3c9a900645d9a992",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:55:38.495Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/analysis-tab.test.tsx",
+    "summary": "Тесты вкладки анализа: сводка, фильтры gaps, матрица, релевантность/отсеянные и раскрытие покрытия.",
+    "role": "test",
+    "contentHash": "1ac6b237d6a03acfe412b432037ca5f98ec6192d6b7671cb6e0380309491fc41",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:16:40.814Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/analysis-tab.tsx",
+    "summary": "Вкладка «Анализ»: сводка RunAnalysis, KPI, выводы, инструкция по контенту и секции gaps, ключей, кластеров, матрицы, SERP и отсеянных.",
+    "role": "module",
+    "contentHash": "d57a2efb42882436a82928eeaaf4752b23cad4f8b8ca4484cc797414f49d7e38",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:16:40.701Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/brief-view.tsx",
+    "summary": "Документ брифа для копирайтера: мета, структура, FAQ, конкуренты, E-E-A-T, чек-лист, Markdown и ошибки LLM.",
+    "role": "module",
+    "contentHash": "28c8a603ece65ec3ab1ae317f9305c4ca8419b9e06d2b945873bef26a01a06a4",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:53:22.064Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/briefs-tab.tsx",
+    "summary": "Вкладка «Брифы»: список со статусами, viewer с polling, повтор ошибки и создание брифа по произвольному ключу.",
+    "role": "module",
+    "contentHash": "d413cf5a5596523c221000db8e544a8fe07eebca8ffb094010ffc63464b17eff",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:03:16.106Z"
+  },
+  {
+    "relativePath": "frontend/src/components/research/recommendation-tab.tsx",
+    "summary": "Рекомендация LLM: стратегия ключей, план кластеров с брифом, инсайты «взять/избегать», quick wins и ошибки по коду.",
+    "role": "module",
+    "contentHash": "0b184a1f4bf4702adc2468ef3267816ca048f95c07fc2b10b2415d708684cc04",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:03:16.095Z"
+  },
+  {
+    "relativePath": "frontend/src/lib/llm-errors.ts",
+    "summary": "Человекочитаемые LLM-ошибки: настройки, повтор, raw-ответ для invalid_response, snapshot/validation.",
+    "role": "module",
+    "contentHash": "3adfa5640bcb90e07ad714620313f8bfda011e36182f4e4b35399bf89c9f58d7",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:53:22.114Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/auth.py",
+    "summary": "ASGI-middleware: Bearer-токен сравнивается с MCP_TOKEN через hmac.compare_digest до MCP-транспорта; 401 + WWW-Authenticate, публичные пути пропускаются.",
+    "role": "module",
+    "contentHash": "90cbc43a9a4ee4f811ceec5c50d39992ef715c33cec65917e1e85575f2c8a2ad",
+    "author": "agent",
+    "updatedAt": "2026-12-02T23:23:26.619Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/calls.py",
+    "summary": "LoggedFastMCP + log_tool_call: одна строка на вызов (tool, call_id, duration_ms, outcome, error_code, arg_keys), безопасные id значениями, query/urls/секреты — длина/факт; internal без деталей.",
+    "role": "module",
+    "contentHash": "e17bce6faa3c5c3f4d8c96facf0c3f9b89406455d89526decf0fef15a712ecea",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:23:51.657Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/config.py",
+    "summary": "McpConfig: MCP_HOST (0.0.0.0), MCP_PORT (8091), MCP_ALLOWED_HOSTS (localhost,127.0.0.1,mcp-server; * отключает проверку); токен и DATABASE_URL из настроек бэкенда.",
+    "role": "module",
+    "contentHash": "eb8ff3edb261aeeabf0fb013bef0dcb9b6d09e03a8dbde4c7d1134e347af9bcd",
+    "author": "agent",
+    "updatedAt": "2026-12-02T23:23:26.634Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/runtime.py",
+    "summary": "ToolRuntime: DatabaseProvider, backend Settings и RunDispatcher; services() отдаёт build_services(session, settings, dispatcher) для инструментов.",
+    "role": "module",
+    "contentHash": "ca2c8a49398348c4f9e6eec2ef0273ba16d1faaa21f308c6afcc17b2300cf5ae",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:03:21.853Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/server.py",
+    "summary": "Собирает ASGI: FastMCP stateless /mcp, bearer-middleware, публичный /health; Database в lifespan, tools регистрируются из tools.REGISTRARS.",
+    "role": "module",
+    "contentHash": "461206c779ce577d2fbfd536bc4040736a429845aff6f58e895994acd85333b2",
+    "author": "agent",
+    "updatedAt": "2026-12-02T23:23:26.607Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/analysis.py",
+    "summary": "MCP-анализ прогона: секции keywords/gaps/clusters/opportunities/pipeline/coverage/serp/summary с лимитом и truncated; get_run_opportunities фильтрует свободный спрос по объёму и интенту.",
+    "role": "module",
+    "contentHash": "5d7fb1f0d94ad513d9442e7691733de4fbfa3ae8ba2992d03d5b40a59188b825",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:37:30.111Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/briefs.py",
+    "summary": "MCP-инструменты контент-брифов: генерация через BriefService+диспетчер с wait, список кратких сводок, json/markdown-выдача брифа для копирайтера.",
+    "role": "module",
+    "contentHash": "04995c4c4fd9849ff7789821fddf507d8b8bb924bc4a7ec3431a91aa2521c0f0",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:35:19.778Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/competitors.py",
+    "summary": "MCP-инструменты конкурентов: список, bulk-добавление (duplicates/invalid, >30 → limit_exceeded, <10 не блокирует ресерч, только competitors_ready=false) и удаление с read-схемой.",
+    "role": "module",
+    "contentHash": "411666ee24bf8aa008ef32389482efce2e57b14ea174ccae4e4fd431c38b1c9c",
+    "author": "agent",
+    "updatedAt": "2026-12-03T18:37:35.367Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/monitoring.py",
+    "summary": "MCP-инструменты мониторинга: overview, set_monitoring через ProjectService, ручной run_monitoring со skipped, series с днями/доменами, diff снимка.",
+    "role": "module",
+    "contentHash": "3a19dc85c2eee64d973e9acb5f8ef32adc476ead1aa84b3b1d20e279841282a8",
+    "author": "agent",
+    "updatedAt": "2026-12-03T04:07:36.598Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/projects.py",
+    "summary": "Инструменты проектов: site_url, clear_fields с явным null, delete возвращает ProjectRead; конкуренты влияют на полноту анализа, а не на запуск ресерча.",
+    "role": "module",
+    "contentHash": "a835ad2211075fed6dc6c9d3c4f5447a6bb543e327ba69e2cbc0286395e7a8d4",
+    "author": "agent",
+    "updatedAt": "2026-12-03T18:37:35.376Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/recommendations.py",
+    "summary": "get_recommendation: json или markdown; markdown рендерит контент-план, стратегию ключей, план страниц, quick wins, конкурентов и opportunity_plan.",
+    "role": "module",
+    "contentHash": "ce615dd21ee7f92726c35f2ee6122d605f5be8506506036077e82ed3577f8c3d",
+    "author": "agent",
+    "updatedAt": "2026-12-04T16:37:30.121Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/reports.py",
+    "summary": "get_research_report: компактная выжимка RunDetail топ-выдача, конкуренты с ключами, union по частотности, missed/tail/gap, related, own, LLM-рекомендация.",
+    "role": "module",
+    "contentHash": "43e6cb4d3db96bd7d46eda7ef181f1f42d000d1d752eabff51c2847724dfb1be",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:03:21.894Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/research.py",
+    "summary": "Инструменты start_research, retry_run, regenerate_recommendation, research_keyword; actor/triggered_by=mcp, run_in_progress переиспользует существующий прогон.",
+    "role": "module",
+    "contentHash": "a325e0c5db6cf724d3519086d8301b57d4c18a91306f1d717d24657f377cd76e",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:03:21.866Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/runs.py",
+    "summary": "list_runs, get_run с sections и обрезкой limit (счётчики truncated), wait_run с таймаутом; polling через RunRepository.",
+    "role": "module",
+    "contentHash": "aa7b882d436edf01b45ba940e6e3b7052127ee14ca5ea48a3458c9b6ca17ab81",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:03:21.879Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/settings.py",
+    "summary": "MCP-инструменты настроек: список/чтение сервисов, update с reset/clear флагами, проверка подключения, модели LLM, app-настройки; секреты write-only.",
+    "role": "module",
+    "contentHash": "14df02d313587a38adfb53e69dd9fb93c3309c60c69bbffe96c56cc3bf1c71f5",
+    "author": "agent",
+    "updatedAt": "2026-12-03T07:53:48.649Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/conftest.py",
+    "summary": "Тестовая БД research_panel_mcp_test (create_all + truncate), uvicorn в потоке, mcp_client на streamable HTTP, помощники аудита и вызовов.",
+    "role": "test",
+    "contentHash": "88b9291628aef198e8ad7070797833a96a421b9f0a5ecb9f4d9548decf5446b6",
+    "author": "agent",
+    "updatedAt": "2026-12-02T23:23:26.654Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/records.py",
+    "summary": "Фикстуры для тестов MCP: проект с запросами, прогон со снимком и рекомендацией, сервисные ключи через модели backend.",
+    "role": "test",
+    "contentHash": "73952351fe61a568a5ac2dff5e53b2c39579d315e65b91b1dffeacd71ed95c79",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:03:21.908Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_analysis.py",
+    "summary": "Тесты анализа: секции и лимиты, разрывы, кластеры, opportunities/pipeline, отсев ключей с excluded_by_reason (включая ambiguous_stem).",
+    "role": "test",
+    "contentHash": "017431b2ee7f26b45908e738b7d8419f72ab9fb811b8b53edce6320bd3e5706f",
+    "author": "agent",
+    "updatedAt": "2026-12-04T22:26:43.089Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_audit.py",
+    "summary": "audit_log по всем write-инструментам MCP: actor=mcp и верные action/entity для проекта, запросов, конкурентов, старта, повтора и регенерации.",
+    "role": "test",
+    "contentHash": "db63e51a162e8170fd5a29fa66e5a3c70cd6709dc13660f3187a17a1271dc919",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:23:51.678Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_briefs.py",
+    "summary": "Тесты брифов: pending+dispatch+аудит, keyword/page_type/model, неизвестный кластер, нет снимка/LLM, wait success/timeout, список, markdown, расширенная рекомендация.",
+    "role": "test",
+    "contentHash": "515a68db7d38b2c214305cf5c1921ea82c732248fb8d4b6a42b03995931d50f7",
+    "author": "agent",
+    "updatedAt": "2026-12-04T15:35:19.787Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_calls.py",
+    "summary": "Тесты лога вызовов: поля успеха/ошибки домена, internal с call_id, отсутствие query/urls/секретов, RedactionFilter и LOG_LEVEL.",
+    "role": "test",
+    "contentHash": "c1bdfe99d980866ffc165eb4b45fab0e3d947a5480ccacb2a4435daa71031864",
+    "author": "agent",
+    "updatedAt": "2026-12-03T03:23:51.667Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_monitoring.py",
+    "summary": "Тесты мониторинга: overview, set_monitoring с аудитом, skip активного запроса, series с границами days, diff baseline/изменения, not_found.",
+    "role": "test",
+    "contentHash": "4ac07434972954a66a1670f9afcb0562b1162211effc32d1696bf922bf893995",
+    "author": "agent",
+    "updatedAt": "2026-12-03T04:07:36.640Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_settings.py",
+    "summary": "Тесты настроек MCP: маски ключей без утечки в caplog, clear/reset, конфликты флагов, проверка без сети, LLM-модели, app-настройки и аудит.",
+    "role": "test",
+    "contentHash": "cb02160b8ce9568588718f62031af248fde5c467934eae8b8be71cc681ca644e",
+    "author": "agent",
+    "updatedAt": "2026-12-03T07:53:48.660Z"
+  },
+  {
+    "relativePath": "openspec/changes/site-data-growth-webmaster-metrika-gsc-11/design.md",
+    "summary": "План проекта 11 (не реализовано): интеграции Вебмастер/Метрика/GSC, данные по страницам, ROI, оценка черновика, измерение брифа, нейросети; API, MCP, UI, алгоритмы, риски.",
+    "role": "doc",
+    "contentHash": "872d28840509d0931417f89ac1283585b75c62ada628bd0619258fd80e1aad0e",
+    "author": "agent",
+    "updatedAt": "2026-12-04T21:31:08.813Z"
+  }
+]

@@ -1,0 +1,166 @@
+# Провайдеры
+
+Панель использует четыре внешних сервиса: SerpAPI (выдача поиска), Keys.so (частотность и позиции), SemRush (аналитика) и LLM (OpenAI-совместимый API). Ключи и параметры хранятся в настройках сервисов (`update_service_settings` в MCP или UI). Секреты принимаются только на запись и возвращаются масками.
+
+Реализация провайдеров: `backend/research_panel/providers/` (`serpapi.py`, `keysso.py`, `semrush.py`, `llm.py`), общий HTTP-транспорт и ретраи — `providers/http.py`.
+
+## Сводка
+
+| Сервис | Назначение | Base URL по умолчанию | Проверка соединения |
+|---|---|---|---|
+| `serpapi` | органическая выдача, автодополнение | `https://serpapi.com` | `GET {base}/account.json` |
+| `keysso` | частотность, позиции | `https://api.keys.so` | `GET {base}/limits/all` |
+| `semrush` | аналитика | `https://api.semrush.com` | `GET https://www.semrush.com/users/countapiunits.html?key=…` — остаток API units (`providers/semrush.py`). HTTP 448 или признаки блокировки → `geo_blocked`; ответ `ERROR 120/122` → `auth_failed`, `ERROR 130–135` → `quota_exceeded` |
+| `llm` | генерация рекомендаций | `https://opencode.ai/inference/go/openai/v1` | для хоста `opencode.ai` — фиксированный `GET https://opencode.ai/inference/go/v1/usage`; для остальных хостов — `GET {base}/models` (`providers/llm.py`) |
+
+Base URL переопределяется параметром `base_url` в `update_service_settings`; `reset_base_url=true` возвращает значение по умолчанию.
+
+## Настройка
+
+Через MCP (см. [docs/mcp.md](mcp.md)):
+
+```text
+update_service_settings(service="serpapi", api_key="<ключ>")
+update_service_settings(service="llm", api_key="<ключ>", model="<модель>")
+test_service_connection(service="serpapi")
+```
+
+Прокси для запросов провайдеров задаётся `proxy_url`; `clear_proxy_url=true` его удаляет. Прокси для загрузки страниц — отдельная настройка приложения `pages_proxy_url` (`update_app_settings`).
+
+`enabled=false` отключает сервис без удаления ключа.
+
+## Проверка соединения
+
+`test_service_connection(service, ...)` возвращает `ok`, `warning` или `error` с кодом. Переданные в вызове `api_key`, `base_url`, `model`, `proxy_url` используются только для этой проверки и не сохраняются. Проверка обрывается по таймауту 20 секунд.
+
+Коды (`CheckCode` в `backend/research_panel/providers/base.py`):
+
+| Код | Статус | Значение |
+|---|---|---|
+| `not_configured` | `warning` | Ключ не задан; сетевой вызов не выполняется |
+| `model_not_found` | `warning` | Модель LLM отсутствует в списке моделей сервиса |
+| `auth_failed` | `error` | Ключ отклонён: HTTP 401 у всех; HTTP 403 у Keys.so (`providers/keysso.py`) и SemRush (`providers/semrush.py`) |
+| `forbidden` | `error` | Доступ запрещён: у LLM HTTP 403 без признаков Cloudflare — «Нужна подписка OpenCode Go» (`providers/llm.py`) |
+| `unavailable` (LLM) | `error` | HTTP 403 при блокировке Cloudflare (`providers/llm.py`) |
+| `quota_exceeded` | `error` | Закончились запросы или лимит (SerpAPI: 402/429) |
+| `unavailable` | `error` | Сервис недоступен, таймаут, rate limit |
+| `geo_blocked` | `error` | Запрос заблокирован по географии |
+| `invalid_response` | `error` | Неожиданный ответ сервиса |
+
+Соответствие ошибок провайдера кодам — `code_for_provider_error` в `providers/base.py`.
+
+Типовая последовательность после добавления ключа:
+
+```text
+test_service_connection(service="keysso")
+list_llm_models()
+update_service_settings(service="llm", model="<модель из списка>")
+```
+
+`list_llm_models()` работает только с настроенным ключом LLM: без него — `llm_not_configured`, при сбое апстрима — `provider_error`.
+
+## Ошибки LLM при генерации
+
+Генерация рекомендаций и брифов (`services/recommendation.py`, `services/brief.py`) вызывает `LlmProvider.complete()` (`providers/llm.py`). Сбой провайдера превращается в `ProviderError(kind, message, provider, status_code)` (`providers/base.py`) и сохраняется в записи рекомендации или брифа: `error` — текст вида `"{code}[ HTTP {status}]: {message}"`, `error_code` — код.
+
+Код ошибки в `error_code` — атрибут `code` исключения, если он задан (как у `LlmModelNotFoundError`), иначе `ProviderKind.value` (функция `provider_error_code` в `services/recommendation.py`):
+
+| HTTP-статус от OpenCode Go | `ProviderKind` → `error_code` | Сообщение |
+|---|---|---|
+| 401 | `auth` | Неверный ключ OpenCode Go |
+| 403 с признаками Cloudflare | `unavailable` | Сообщение о блокировке Cloudflare |
+| 403 без признаков Cloudflare | `auth` | Нужна подписка OpenCode Go |
+| 400 без признаков сессии | `bad_request` | OpenCode Go отклонил запрос: ... |
+| 400 с признаками отсутствия сессии | `bad_request` | Не удалось установить сессию OpenCode Go |
+| 404 или ответ «модель не найдена» | `model_not_found` (класс `LlmModelNotFoundError`, атрибут `code`) | Модель {model} не найдена — подсказка `MODEL_HINT` |
+| 429 | `rate_limit` | OpenCode Go ограничил частоту запросов, попробуйте позже |
+| 5xx | `unavailable` | OpenCode Go недоступен (HTTP {status}) |
+| Прочие статусы, отличные от 200 | `unavailable` | OpenCode Go вернул неожиданный статус {status} |
+| Пустой или невалидный JSON в ответе | `invalid_response` | — |
+| Ответ, не прошедший схему после repair-запроса | `invalid_response` (префикс `invalid_response: ...` в `error`) | — |
+
+Источник: `_raise_for_status` в `providers/llm.py` и `complete()` в том же модуле.
+
+### Повторы и repair-запрос
+
+`LlmProvider.complete()` (`providers/llm.py`) повторяет вызов в рамках двух лимитов: `MAX_ATTEMPTS = 4` попытки и `RETRY_BUDGET = 600` секунд общего бюджета.
+
+- Статусы из `RETRY_STATUSES` (408, 409, 425, 429, 500, 502, 503, 504, 529) повторяются в пределах бюджета.
+- Ответ 400, не являющийся признаком отсутствия сессии, повторяется без `response_format`.
+- `finish_reason = length` даёт компактный повтор с `COMPACT_MAX_TOKENS = 24000` и просьбой вернуть только JSON.
+- Ответ, который не разбирается как JSON-объект или не проходит схему, получает повтор с системным напоминанием `STRICT_JSON_REMINDER`. Если схема не проходит, рекомендация и бриф используют `build_repair_prompt` при `ValidationError`.
+- Исчерпание попыток или бюджета даёт `invalid_response` с текстом `Модель вернула ответ без корректного JSON (<причина>)`.
+
+### Два пространства кодов
+
+В документации и API встречаются два разных набора кодов:
+
+- **`CheckCode`** (`providers/base.py`, функция `code_for_provider_error`) — коды проверки соединения из раздела «Проверка соединения» выше: `auth_failed`, `forbidden`, `quota_exceeded`, `unavailable`, `geo_blocked`, `invalid_response` и др.
+- **`error_code` рекомендаций и брифов** — значения `ProviderKind.value`: `auth`, `quota`, `rate_limit`, `timeout`, `unavailable`, `geo_blocked`, `bad_request`, `invalid_response`, а также `model_not_found` (если сработал `LlmModelNotFoundError`).
+
+Соответствие между ними: `auth` → `auth_failed`, `quota` → `quota_exceeded`, `rate_limit` и `timeout` → `unavailable`, `bad_request` и `invalid_response` → `invalid_response`.
+
+Коды уровня API, которые возвращаются до вызова провайдера (`llm_not_configured`, `snapshot_not_found`, `not_configured` в брифе), описаны в [docs/mcp.md](mcp.md#ошибки).
+
+## Последовательность стадий ресерча
+
+Прогон выполняет стадии строго по очереди (`backend/research_panel/services/research.py`): каждый `await` ждёт завершения предыдущей стадии.
+
+1. `_stage_demand` — SemRush и Keys.so.
+2. `_stage_serp` — SerpAPI.
+3. Сборка реестра доменов.
+4. `_stage_competitors` — загрузка страниц конкурентов.
+5. Финальная стадия: анализ, рекомендация.
+
+Параллельность (`asyncio.gather`) есть только внутри стадии: вызовы SemRush в demand, запросы SerpAPI в serp, загрузка страниц через `providers.pages.fetch_many`.
+
+Значения по умолчанию (`backend/research_panel/core/config.py`):
+
+| Параметр | Значение | Что задаёт |
+|---|---|---|
+| `research_demand_fullsearch_limit` | 300 | строк `phrase_fullsearch` на сид |
+| `research_demand_related_limit` | 150 | строк `phrase_related` на сид |
+| `research_demand_questions_limit` | 50 | строк `phrase_questions` на сид |
+| `research_demand_head_count` | 2 | сколько «голов» запроса добавляется к сидам |
+| `research_serp_extra_queries` | 3 | сколько дополнительных запросов SerpAPI сверх основного |
+
+Число вызовов SemRush:
+
+- demand: до `3 × (1 + research_demand_head_count)` вызовов — на каждый сид `phrase_fullsearch`, `phrase_related`, `phrase_questions`; сиды = основной запрос + головы запроса. По умолчанию (`head_count=2`) — до 9 вызовов, при `head_count=0` — 3.
+- competitors: `domain_organic` по каждому домену, но не больше `research_max_domains` (по умолчанию 30, `_collect_domain_keywords`).
+- Итог при значениях по умолчанию — до ~39 вызовов за прогон.
+
+Расход единиц API SemRush списывается за каждую строку ответа. Главный расход — `phrase_fullsearch` (до 300 строк на сид, умножается на число сидов). Точные тарифы SemRush — по тарифу SemRush; в этом документе конкретных цифр нет. Вызов SerpAPI — один на каждый запрос выдачи: основной плюс до 3 дополнительных, итого до 4 вызовов `search`, и один `autocomplete`.
+
+Мониторинг (`run.kind is RunKind.MONITORING`): сид один (сам запрос), `phrase_fullsearch` не вызывается, дополнительные запросы SerpAPI отключены (`extra = 0`), а `related` и `questions` берут устаревшие лимиты `LEGACY_RELATED_LIMIT` и `LEGACY_QUESTIONS_LIMIT`.
+
+## SemRush: поведение
+
+- Методы стадии demand: `phrase_fullsearch` (broad match, по убыванию частотности), `phrase_related`, `phrase_questions` (`backend/research_panel/providers/semrush.py`).
+- Запрашиваемые колонки: `DEMAND_EXPORT_COLUMNS = "Ph,Nq,Cp,Kd,Co,Nr,In"` — ключ (Ph), частотность (Nq), CPC (Cp), сложность (Kd), конкуренция (Co), число результатов (Nr), интент (In). Лимит строк одного запроса — `MAX_DEMAND_LIMIT = 500`.
+- SemRush отдаёт CSV. Заголовки могут быть человекочитаемыми (`keyword difficulty`, `cpc`, `competition`, `number of results`, `intent`); их переводит в коды `_COLUMN_ALIASES`. Пустой вывод из-за заголовков раньше был именно этой проблемой, теперь исправлено.
+- `ERROR 50` и `NOTHING FOUND` — не ошибка, а пустой результат: `_parse_csv` возвращает `[]`.
+- Пустой ответ по `phrase_fullsearch`, `phrase_related`, `phrase_questions` (и по `domain_organic`) пишет INFO-запись в лог с полем `nothing_found`: `True`, если текст содержит `NOTHING FOUND` (`_is_nothing_found`, `providers/semrush.py`; запись — в методе многострочного запроса). `phrase_this` пишет то же поле. Поле `nothing_found` — только в логе; в статус прогона оно не выводится. В статусе пустой отчёт отмечается как `0 (пусто)` (`_demand_counts_note`, `services/research.py`), ошибка — как `ошибка`.
+
+Коды ошибок SemRush (`_raise_for_text`):
+
+| Условие | Код |
+|---|---|
+| `ERROR 120/121/122`, неверный ключ, HTTP 401/403 | auth |
+| `ERROR 130–134` | quota |
+| прочие `ERROR NNN` | bad_request |
+| `RATE_LIMIT` | rate_limit |
+| HTTP ≥ 500 | unavailable |
+| HTTP 448 или текст блокировки | geo_blocked |
+| таймаут стадии (`SEMRUSH_TIMEOUT`) | сообщение в `errors["semrush"]`, `timeout` не присваивается |
+| нераспознанный ответ | invalid_response |
+
+Ошибка одного вызова не останавливает стадию: она попадает в `errors["semrush"]` стадии demand.
+
+## Ретраи и кэш
+
+- Повторы выполняются для статусов 429, 500, 502, 503, 504 (`RETRY_STATUSES`). Проверка соединения для SerpAPI повторов не делает (`_NO_RETRY_429`).
+- `Retry-After` учитывается, но не больше 30 секунд (`MAX_RETRY_AFTER`). У Keys.so без заголовка пауза при 429 — 10 секунд (`RATE_LIMIT_PERIOD`).
+- Ответы кэшируются на `PROVIDER_CACHE_TTL_SECONDS` (по умолчанию 21600 с, см. `infra/dokploy/docker-compose.yml`). Проверки соединения кэш не используют.
+
+Подробнее о лимитах и эксплуатации: [docs/operations.md](operations.md).

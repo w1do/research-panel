@@ -1,0 +1,170 @@
+# Локальный стек research-panel.
+# Запуск: cp .env.example .env && docker compose up -d --build
+# Хосты: frontend 5180, backend 8090, mcp-server 8091, postgres 5433, redis 6380.
+
+name: research-panel
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-env: &backend-env
+  ADMIN_EMAIL: ${ADMIN_EMAIL:?ADMIN_EMAIL не задан в .env}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD не задан в .env}
+  MCP_TOKEN: ${MCP_TOKEN:?MCP_TOKEN не задан в .env}
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY не задан в .env}
+  # Пароль должен быть URL-safe: из него собирается DSN.
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER не задан в .env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB не задан в .env}
+  REDIS_URL: redis://redis:6379/0
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5180}
+  TZ: ${TZ:-Europe/Moscow}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  RESEARCH_MAX_DOMAINS: ${RESEARCH_MAX_DOMAINS:-30}
+  KEYWORDS_PER_DOMAIN: ${KEYWORDS_PER_DOMAIN:-100}
+  PROVIDER_CACHE_TTL_SECONDS: ${PROVIDER_CACHE_TTL_SECONDS:-21600}
+  TASK_MODE: celery
+  STALE_RUNNING_MINUTES: ${STALE_RUNNING_MINUTES:-30}
+  STALE_PENDING_MINUTES: ${STALE_PENDING_MINUTES:-60}
+
+# Общий образ backend: api, worker, beat и миграции.
+x-backend: &backend
+  image: research-panel-backend:local
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment: *backend-env
+  restart: unless-stopped
+  logging: *default-logging
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER не задан в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB не задан в .env}
+      TZ: ${TZ:-Europe/Moscow}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Одноразовый прогон миграций; остальные сервисы ждут его успешного завершения.
+  migrations:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  backend:
+    <<: *backend
+    ports:
+      - "8090:8090"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command:
+      - celery
+      - -A
+      - research_panel.tasks.celery_app:celery_app
+      - worker
+      - --loglevel=INFO
+      - --concurrency=${CELERY_CONCURRENCY:-2}
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  beat:
+    <<: *backend
+    command:
+      - celery
+      - -A
+      - research_panel.tasks.celery_app:celery_app
+      - beat
+      - --loglevel=${CELERY_BEAT_LOG_LEVEL:-INFO}
+      - --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  mcp-server:
+    image: research-panel-mcp:local
+    build:
+      context: .
+      dockerfile: mcp-server/Dockerfile
+    environment:
+      <<: *backend-env
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8091
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost,127.0.0.1,mcp-server}
+    ports:
+      - "8091:8091"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+
+  frontend:
+    image: research-panel-frontend:local
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+    environment:
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:-http://backend:8090}
+    ports:
+      - "5180:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:

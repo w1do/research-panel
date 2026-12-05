@@ -1,0 +1,240 @@
+"""Schema created by Alembic and the snapshots retention function."""
+
+from __future__ import annotations
+
+import psycopg
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+from tests.conftest import BACKEND_ROOT, TEST_DATABASE_URL, libpq_dsn
+
+EXPECTED_TABLES = {
+    "app_settings",
+    "audit_log",
+    "competitors",
+    "content_briefs",
+    "key_queries",
+    "metrics",
+    "projects",
+    "recommendations",
+    "runs",
+    "service_settings",
+    "snapshots",
+}
+
+
+def test_migration_creates_schema(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT tablename FROM pg_tables "
+                "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+            )
+        }
+        revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
+        function = connection.execute(
+            "SELECT proname FROM pg_proc WHERE proname = 'purge_expired_snapshots'"
+        ).fetchone()
+
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    script = ScriptDirectory.from_config(config)
+
+    assert tables == EXPECTED_TABLES
+    assert revision is not None
+    assert revision[0] == script.get_current_head()
+    assert function is not None
+
+
+def test_retention_function_removes_old_snapshots(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL), autocommit=True) as connection:
+        connection.execute("INSERT INTO app_settings (retention_days) VALUES (30)")
+        project_id = connection.execute(
+            "INSERT INTO projects (name) VALUES ('retention') RETURNING id"
+        ).fetchone()[0]  # type: ignore[index]
+        run_id = connection.execute(
+            "INSERT INTO runs (project_id, kind) VALUES (%s, 'research') RETURNING id",
+            (project_id,),
+        ).fetchone()[0]  # type: ignore[index]
+        connection.execute(
+            """
+            INSERT INTO snapshots (run_id, project_id, created_at)
+            VALUES
+                (%(run_id)s, %(project_id)s, now() - interval '60 days'),
+                (%(run_id)s, %(project_id)s, now())
+            """,
+            {"run_id": run_id, "project_id": project_id},
+        )
+        deleted = connection.execute("SELECT purge_expired_snapshots()").fetchone()[0]  # type: ignore[index]
+        remaining = connection.execute(
+            "SELECT count(*) FROM snapshots WHERE project_id = %s",
+            (project_id,),
+        ).fetchone()[0]  # type: ignore[index]
+
+    assert deleted == 1
+    assert remaining == 1
+
+
+def test_migration_0003_adds_diff_and_system_actor(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'snapshots'"
+            )
+        }
+        constraint = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_audit_log_audit_actor'"
+        ).fetchone()
+        indexes = {
+            row[0] for row in connection.execute("SELECT indexname FROM pg_indexes WHERE tablename = 'runs'")
+        }
+
+    assert "diff" in columns
+    assert constraint is not None
+    assert "system" in constraint[0]
+    assert "ix_runs_project_id_kind" in indexes
+
+
+def test_migration_0003_downgrade_and_upgrade() -> None:
+    from sqlalchemy.engine import make_url
+
+    database_name = "research_panel_migration_0003"
+    url = make_url(TEST_DATABASE_URL).set(database=database_name)
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{database_name}"')
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+    dsn = libpq_dsn(url.render_as_string(hide_password=False))
+    try:
+        from alembic import command
+
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_diff_column(connection) is True
+        command.downgrade(config, "0002")
+        with psycopg.connect(dsn) as connection:
+            assert _has_diff_column(connection) is False
+            constraint = connection.execute(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conname = 'ck_audit_log_audit_actor'"
+            ).fetchone()
+        assert constraint is not None
+        assert "system" not in constraint[0]
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_diff_column(connection) is True
+    finally:
+        with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def _has_diff_column(connection: psycopg.Connection) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'snapshots' AND column_name = 'diff'"
+    ).fetchone()
+    return row is not None
+
+
+def test_migration_0004_service_region_and_pages_proxy(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        service_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'service_settings'"
+            )
+        }
+        app_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'app_settings'"
+            )
+        }
+
+    assert "region" not in service_columns
+    assert "pages_proxy_url_encrypted" in app_columns
+
+
+def test_migration_0004_downgrade_and_upgrade() -> None:
+    from sqlalchemy.engine import make_url
+
+    database_name = "research_panel_migration_0004"
+    url = make_url(TEST_DATABASE_URL).set(database=database_name)
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{database_name}"')
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+    dsn = libpq_dsn(url.render_as_string(hide_password=False))
+    try:
+        from alembic import command
+
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "service_settings", "region") is False
+            assert _has_column(connection, "app_settings", "pages_proxy_url_encrypted") is True
+        command.downgrade(config, "0003")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "service_settings", "region") is True
+            assert _has_column(connection, "app_settings", "pages_proxy_url_encrypted") is False
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "service_settings", "region") is False
+            assert _has_column(connection, "app_settings", "pages_proxy_url_encrypted") is True
+    finally:
+        with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def _has_column(connection: psycopg.Connection, table: str, column: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = %s AND column_name = %s",
+        (table, column),
+    ).fetchone()
+    return row is not None
+
+
+def test_migration_0005_content_briefs_and_recommendation_error_code(
+    migrated_database: None,
+) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        brief_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'content_briefs'"
+            )
+        }
+        recommendation_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'recommendations'"
+            )
+        }
+        indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'content_briefs'"
+            )
+        }
+
+    assert {
+        "id",
+        "run_id",
+        "project_id",
+        "cluster_id",
+        "target_keyword",
+        "page_type",
+        "model",
+        "status",
+        "error",
+        "error_code",
+        "prompt",
+        "payload",
+        "created_at",
+    } <= brief_columns
+    assert "error_code" in recommendation_columns
+    assert "ix_content_briefs_run_id_created_at" in indexes
+    assert "ix_content_briefs_project_id_created_at" in indexes

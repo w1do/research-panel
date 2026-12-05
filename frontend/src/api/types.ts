@@ -1,0 +1,773 @@
+export type SearchEngine = "google" | "yandex";
+export type Device = "desktop" | "mobile";
+export type SerpType = "organic";
+export type RunKind = "research" | "monitoring";
+export type RunStatus = "pending" | "running" | "success" | "partial" | "error";
+export type SourceKey = "serpapi" | "keysso" | "semrush" | "llm";
+export type SourceRunStatus = "success" | "empty" | "error" | "disabled" | "skipped";
+export type ServiceName = SourceKey;
+export type MissedKeywordSource = "keysso" | "semrush" | "serpapi" | string;
+export type MissedKeywordKind = "missed" | "tail" | "gap";
+export type RecommendationStatus = "success" | "error";
+export type TriggeredBy = "ui" | "mcp" | "schedule";
+export type MonitoringKind = "all" | "monitoring";
+export type MetaField = "title" | "description" | "h1";
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: "bearer";
+  expires_at: string;
+}
+
+export interface Admin {
+  email: string;
+}
+
+export interface KeyQuery {
+  id: number;
+  text: string;
+  position: number;
+  is_main: boolean;
+}
+
+export interface RunSummary {
+  id: number;
+  project_id: number;
+  kind: RunKind;
+  status: RunStatus;
+  query_id: number | null;
+  query_text: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  parent_run_id: number | null;
+  triggered_by: TriggeredBy;
+}
+
+export interface Project {
+  id: number;
+  name: string;
+  description: string;
+  region: string | null;
+  city: string | null;
+  language: string;
+  serp_type: SerpType;
+  search_engine: SearchEngine;
+  device: Device;
+  competitor_criteria: string | null;
+  site_url: string | null;
+  site_domain: string | null;
+  extra_features: Record<string, unknown>;
+  main_query_id: number | null;
+  monitoring_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  queries: KeyQuery[];
+  last_run: RunSummary | null;
+  competitors_count: number;
+  competitors_ready: boolean;
+  warnings: string[];
+}
+
+export interface ProjectCreatePayload {
+  name: string;
+  description?: string;
+  queries: string[] | string;
+  region?: string | null;
+  city?: string | null;
+  language?: string;
+  serp_type?: SerpType;
+  search_engine?: SearchEngine;
+  device?: Device;
+  competitor_criteria?: string | null;
+  site_url?: string | null;
+  extra_features?: Record<string, unknown>;
+  main_query?: string | null;
+  monitoring_enabled?: boolean;
+}
+
+export interface ProjectUpdatePayload {
+  name?: string | null;
+  description?: string | null;
+  region?: string | null;
+  city?: string | null;
+  language?: string | null;
+  serp_type?: SerpType | null;
+  search_engine?: SearchEngine | null;
+  device?: Device | null;
+  competitor_criteria?: string | null;
+  site_url?: string | null;
+  extra_features?: Record<string, unknown> | null;
+  monitoring_enabled?: boolean | null;
+}
+
+export interface QueriesPayload {
+  queries: string[] | string;
+}
+
+export interface QueryBulkResult {
+  added: KeyQuery[];
+  duplicates: string[];
+  total: number;
+}
+
+export interface QueryUpdatePayload {
+  text?: string;
+  is_main?: boolean;
+}
+
+export interface Competitor {
+  id: number;
+  url: string;
+  domain: string;
+  is_valid: boolean;
+  error: string | null;
+  source: "manual" | "serp" | string;
+  created_at: string;
+}
+
+export interface CompetitorInvalid {
+  url: string;
+  error: string;
+}
+
+export interface CompetitorsPayload {
+  urls: string[] | string;
+}
+
+export interface CompetitorsAddResult {
+  added: Competitor[];
+  invalid: CompetitorInvalid[];
+  duplicates: string[];
+  total: number;
+}
+
+export interface StartResearchPayload {
+  query_id?: number | null;
+  query?: string | null;
+  force_refresh?: boolean;
+}
+
+export interface SourceStatus {
+  status: SourceRunStatus;
+  error: string | null;
+  message: string | null;
+  items: number;
+  duration_ms: number | null;
+}
+
+export type SourceStatuses = Partial<Record<SourceKey, SourceStatus>>;
+
+export interface SerpItem {
+  position: number;
+  url: string;
+  domain: string;
+  title: string;
+  description: string;
+  is_competitor: boolean;
+  is_own: boolean;
+}
+
+export interface DomainKeyword {
+  keyword: string;
+  position: number | null;
+  volume: number | null;
+  url: string | null;
+  source: string;
+}
+
+export interface CompetitorAnalysis {
+  domain: string;
+  url: string | null;
+  position: number | null;
+  in_serp: boolean;
+  is_registry: boolean;
+  title: string | null;
+  description: string | null;
+  meta_title: string | null;
+  meta_description: string | null;
+  h1: string | null;
+  meta_error: string | null;
+  title_length: number | null;
+  description_length: number | null;
+  keywords: DomainKeyword[];
+  keywords_count: number;
+  traffic: number | null;
+  title_suggestion: string | null;
+  description_suggestion: string | null;
+  insight: string | null;
+}
+
+export interface CoveredDomain {
+  domain: string;
+  position: number | null;
+}
+
+export interface KeywordUnion {
+  keyword: string;
+  volume: number | null;
+  competitors_count: number;
+  best_position: number | null;
+  covered_by: CoveredDomain[];
+}
+
+export interface MissedKeyword {
+  keyword: string;
+  volume: number | null;
+  source: MissedKeywordSource;
+  covered_by: string[];
+  kind: MissedKeywordKind;
+}
+
+export interface RelatedQueries {
+  questions: string[];
+  searches: string[];
+  suggestions: string[];
+}
+
+export interface CompetitorInsight {
+  domain: string;
+  strengths: string;
+  weaknesses: string;
+  take?: string | null;
+  avoid?: string | null;
+  title_suggestion: string | null;
+  description_suggestion: string | null;
+}
+
+export interface RecommendationExcludedKeyword {
+  keyword: string;
+  reason: string;
+}
+
+export interface RecommendationKeywordStrategy {
+  primary: string;
+  secondary: string[];
+  long_tail: string[];
+  excluded: RecommendationExcludedKeyword[];
+}
+
+export interface RecommendationClusterPlanItem {
+  cluster_id: string;
+  page_type: string;
+  target_url_hint: string;
+  priority: string;
+  rationale: string;
+}
+
+export interface ContentPlanSection {
+  h2: string;
+  points: string[];
+}
+
+export interface ContentPlan {
+  h1: string;
+  sections: ContentPlanSection[];
+  lsi: string[];
+  notes: string | null;
+}
+
+export interface Recommendation {
+  id: number;
+  status: RecommendationStatus;
+  model: string;
+  error: string | null;
+  title: string | null;
+  description: string | null;
+  h1: string | null;
+  summary: string | null;
+  content_plan: ContentPlan | null;
+  competitor_insights: CompetitorInsight[];
+  error_code?: string | null;
+  keyword_strategy?: RecommendationKeywordStrategy | null;
+  cluster_plan?: RecommendationClusterPlanItem[];
+  quick_wins?: string[];
+  opportunity_plan?: RecommendationOpportunityPlanItem[];
+  created_at: string;
+}
+
+export type RecommendationOpportunityAction = "new_page" | "extend_page" | "faq_block" | "skip";
+
+export interface RecommendationOpportunityPlanItem {
+  keyword: string;
+  volume: number | null;
+  difficulty: number | null;
+  action: RecommendationOpportunityAction;
+  target_cluster_id: string | null;
+  rationale: string;
+}
+
+export interface RunDetail extends RunSummary {
+  params: Record<string, unknown>;
+  source_statuses: SourceStatuses;
+  serp: SerpItem[];
+  competitors_analysis: CompetitorAnalysis[];
+  keywords: KeywordUnion[];
+  missed_keywords: MissedKeyword[];
+  related: RelatedQueries;
+  own: CompetitorAnalysis | null;
+  recommendation: Recommendation | null;
+  recommendations_count: number;
+}
+
+export interface RegionGoogle {
+  location: string;
+  gl: string;
+  hl: string;
+  google_domain: string;
+}
+
+export interface RegionYandex {
+  lr: number;
+  yandex_domain: string;
+  lang: string;
+}
+
+export interface Region {
+  code: string;
+  label: string;
+  country: string;
+  keysso_base: string;
+  semrush_database: string;
+  google: RegionGoogle;
+  yandex: RegionYandex;
+}
+
+export interface DiffSummary {
+  improved: number;
+  declined: number;
+  unchanged: number;
+  entered: number;
+  left: number;
+  meta_changed: number;
+  new_keywords: number;
+  lost_keywords: number;
+}
+
+export interface MonitoringQueryOverview {
+  query_id: number;
+  text: string;
+  is_main: boolean;
+  last_run: RunSummary | null;
+  own_position: number | null;
+  own_position_delta: number | null;
+  summary: DiffSummary | null;
+}
+
+export interface MonitoringOverview {
+  project_id: number;
+  enabled: boolean;
+  schedule: string;
+  timezone: string;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  queries: MonitoringQueryOverview[];
+}
+
+export interface MonitoringRunRequest {
+  query_ids?: number[] | null;
+  force_refresh?: boolean;
+}
+
+export interface MonitoringRunSkipped {
+  query_id: number;
+  reason: "run_in_progress";
+  run_id: number | null;
+}
+
+export interface MonitoringRunResult {
+  runs: RunSummary[];
+  skipped: MonitoringRunSkipped[];
+}
+
+export interface MonitoringSeriesPoint {
+  date: string;
+  domain: string;
+  avg_position: number | null;
+  best_position: number | null;
+  visibility: number;
+  keywords_count: number;
+  traffic: number | null;
+  is_own: boolean;
+}
+
+export interface MonitoringSeries {
+  project_id: number;
+  days: number;
+  query_id: number | null;
+  own_domain: string | null;
+  domains: string[];
+  points: MonitoringSeriesPoint[];
+}
+
+export interface SeriesParams {
+  days: number;
+  queryId?: number | null;
+  limitDomains?: number;
+  kind?: MonitoringKind;
+}
+
+export interface PositionDiff {
+  domain: string;
+  url: string | null;
+  before: number | null;
+  after: number | null;
+  delta: number | null;
+  is_own: boolean;
+  is_competitor: boolean;
+}
+
+export interface SerpDiffItem {
+  domain: string;
+  url: string | null;
+  position: number | null;
+  title: string | null;
+}
+
+export interface MetaChange {
+  domain: string;
+  url: string | null;
+  field: MetaField;
+  before: string | null;
+  after: string | null;
+}
+
+export interface KeywordDiff {
+  keyword: string;
+  domain: string | null;
+  volume: number | null;
+  position: number | null;
+}
+
+export interface MonitoringDiff {
+  run_id: number;
+  previous_run_id: number | null;
+  query_id: number | null;
+  query: string | null;
+  created_at: string;
+  previous_created_at: string | null;
+  baseline: boolean;
+  has_changes: boolean;
+  summary: DiffSummary;
+  positions: PositionDiff[];
+  serp_entered: SerpDiffItem[];
+  serp_left: SerpDiffItem[];
+  meta_changes: MetaChange[];
+  new_keywords: KeywordDiff[];
+  lost_keywords: KeywordDiff[];
+}
+
+export type ServiceStatus = "ok" | "warning" | "error";
+export type CheckCode =
+  | "auth_failed"
+  | "forbidden"
+  | "geo_blocked"
+  | "quota_exceeded"
+  | "unavailable"
+  | "invalid_response"
+  | "not_configured"
+  | "model_not_found";
+
+export interface ServiceCheck {
+  service: ServiceName;
+  status: ServiceStatus;
+  code: CheckCode | null;
+  message: string;
+  checked_at: string;
+  latency_ms: number;
+}
+
+export interface ServiceSetting {
+  service: ServiceName;
+  title: string;
+  enabled: boolean;
+  configured: boolean;
+  has_key: boolean;
+  api_key_masked: string | null;
+  base_url: string;
+  default_base_url: string;
+  model: string | null;
+  default_model: string | null;
+  has_proxy: boolean;
+  proxy_url_masked: string | null;
+  warning: string | null;
+  last_check: ServiceCheck | null;
+  updated_at: string | null;
+}
+
+export interface ServiceUpdatePayload {
+  api_key?: string;
+  clear_api_key?: boolean;
+  base_url?: string | null;
+  model?: string | null;
+  proxy_url?: string | null;
+  enabled?: boolean;
+}
+
+export interface LlmModel {
+  id: string;
+  name: string;
+}
+
+export interface AppSettings {
+  retention_days: number;
+  has_pages_proxy: boolean;
+  pages_proxy_url_masked: string | null;
+  timezone: string;
+  monitoring_schedule: string;
+  updated_at: string | null;
+}
+
+export interface AppSettingsUpdate {
+  retention_days?: number;
+  pages_proxy_url?: string | null;
+}
+
+export interface ValidationIssue {
+  field: string;
+  message: string;
+}
+
+export interface ApiErrorEnvelope {
+  error: {
+    code: string;
+    message: string;
+    details: unknown;
+  };
+}
+
+export type AnalysisIntent = "commercial" | "transactional" | "informational" | "navigational";
+export type AnalysisPriority = "high" | "medium" | "low";
+export type AnalysisGapType = "missing" | "weak" | "strong";
+export type AnalysisPageType = "landing" | "service" | "category" | "article" | "faq";
+
+export interface AnalysisKeyword {
+  keyword: string;
+  volume: number | null;
+  difficulty: number | null;
+  intent: AnalysisIntent;
+  is_long_tail: boolean;
+  competitors_count: number;
+  coverage: Record<string, number | null>;
+  own_position: number | null;
+  priority_score: number;
+  priority: AnalysisPriority;
+  reason: string;
+  relevance?: number;
+  is_relevant?: boolean;
+  topic_fit?: AnalysisTopicFit;
+  cpc?: number | null;
+  competition?: number | null;
+  sources?: string[];
+}
+
+export type AnalysisTopicFit = "core" | "adjacent" | "off";
+
+export type AnalysisExcludedReason =
+  | "off_topic"
+  | "navigational_brand"
+  | "single_competitor_noise"
+  | "ambiguous_stem";
+
+export interface AnalysisExcludedKeyword {
+  keyword: string;
+  volume: number | null;
+  reason: AnalysisExcludedReason;
+}
+
+export interface AnalysisGap {
+  keyword: string;
+  volume: number | null;
+  gap_type: AnalysisGapType;
+  priority_score: number;
+  priority: AnalysisPriority;
+  own_position: number | null;
+  best_competitor_position: number | null;
+  competitors_in_top: number;
+  covered_by: string[];
+  reason: string;
+}
+
+export interface AnalysisClusterKeyword {
+  keyword: string;
+  volume: number | null;
+  is_long_tail: boolean;
+}
+
+export interface AnalysisCluster {
+  id: string;
+  name: string;
+  main_keyword: string;
+  keywords: AnalysisClusterKeyword[];
+  total_volume: number;
+  dominant_intent: AnalysisIntent;
+  avg_priority: number;
+  page_type: AnalysisPageType;
+  competitors_covering: string[];
+  long_tail_keywords: string[];
+}
+
+export interface AnalysisCoverageRow {
+  keyword: string;
+  positions: Record<string, number | null>;
+}
+
+export interface AnalysisCoverageMatrix {
+  keywords: string[];
+  domains: string[];
+  own_domain: string | null;
+  rows: AnalysisCoverageRow[];
+}
+
+export interface AnalysisTitleTerm {
+  term: string;
+  count: number;
+}
+
+export interface AnalysisSerpPatterns {
+  top_size: number;
+  avg_title_length: number | null;
+  median_title_length: number | null;
+  avg_description_length: number | null;
+  median_description_length: number | null;
+  frequent_title_terms: AnalysisTitleTerm[];
+  commercial_share: number;
+  informational_share: number;
+  page_types: Record<string, number>;
+  keyword_in_title_share: number;
+  repeated_domains: string[];
+  questions: string[];
+  related_searches: string[];
+}
+
+export interface AnalysisSummary {
+  total_keywords: number;
+  gaps_count: number;
+  clusters_count: number;
+  high_priority_count: number;
+  competitors_count: number;
+  insights: string[];
+  excluded_count?: number;
+  excluded_by_reason?: Record<AnalysisExcludedReason, number>;
+  untapped_count?: number;
+}
+
+export interface RunAnalysis {
+  query: string | null;
+  own_domain: string | null;
+  own_position: number | null;
+  competitors: string[];
+  keywords: AnalysisKeyword[];
+  gaps: AnalysisGap[];
+  clusters: AnalysisCluster[];
+  coverage_matrix: AnalysisCoverageMatrix;
+  serp_patterns: AnalysisSerpPatterns;
+  summary: AnalysisSummary;
+  excluded_keywords?: AnalysisExcludedKeyword[];
+  opportunities?: AnalysisOpportunity[];
+  pipeline?: AnalysisPipelineStage[];
+}
+
+export interface AnalysisOpportunity {
+  keyword: string;
+  volume: number | null;
+  relevance: number;
+  intent: AnalysisIntent;
+  priority: AnalysisPriority;
+  priority_score: number;
+  sources: string[];
+  reason: string;
+  difficulty: number | null;
+  cpc?: number | null;
+  competition?: number | null;
+}
+
+export interface AnalysisPipelineStage {
+  name: "demand" | "serp" | "competitors" | "final" | string;
+  source: string;
+  status: "success" | "partial" | "empty" | "error" | string;
+  items: number;
+  duration_ms: number;
+  notes: string | null;
+}
+
+export type BriefStatus = "pending" | "success" | "error";
+
+export interface BriefOutlineItem {
+  h2: string;
+  h3: string[];
+  key_points: string[];
+  keywords_to_use: string[];
+  word_count: number;
+}
+
+export interface BriefFaqItem {
+  question: string;
+  answer_hint: string;
+}
+
+export interface BriefCompetitor {
+  domain: string;
+  position: number | null;
+  covers: string;
+  weaknesses: string;
+  improvement: string;
+}
+
+export interface BriefInternalLink {
+  anchor: string;
+  target_hint: string;
+}
+
+export interface BriefPayload {
+  target_keyword: string;
+  secondary_keywords: string[];
+  long_tail_keywords: string[];
+  search_intent: AnalysisIntent;
+  search_intent_reason: string;
+  page_type: AnalysisPageType;
+  url_slug: string;
+  meta_title: string;
+  meta_description: string;
+  h1: string;
+  outline: BriefOutlineItem[];
+  total_word_count: number;
+  total_word_count_reason: string;
+  entities_and_topics: string[];
+  faq: BriefFaqItem[];
+  competitor_analysis: BriefCompetitor[];
+  differentiation: string[];
+  internal_links: BriefInternalLink[];
+  media_and_elements: string[];
+  eeat_signals: string[];
+  schema_markup: string[];
+  checklist: string[];
+}
+
+export interface ContentBrief {
+  id: number;
+  run_id: number;
+  project_id: number;
+  cluster_id: string | null;
+  target_keyword: string;
+  page_type: AnalysisPageType;
+  model: string;
+  status: BriefStatus;
+  error: string | null;
+  error_code: string | null;
+  payload: BriefPayload | null;
+  created_at: string;
+}
+
+export interface ContentBriefCreatePayload {
+  cluster_id?: string | null;
+  keyword?: string | null;
+  page_type?: AnalysisPageType | null;
+  model?: string | null;
+}
