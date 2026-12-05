@@ -25,6 +25,7 @@ const discovery: CompetitorDiscoveryDetail = {
     semrush: { status: "error", items: 0, error: "SemRush недоступен" },
   },
   stats: { candidates: 2, auto_added: 1, suggestions: 1, valid_competitors: 3 },
+  calibration: { weights: { serp_frequency: 0.45 }, threshold: 0.62, n_pos: 3, n_neg: 2, active: true },
   created_at: "2026-12-05T09:00:00Z",
   started_at: "2026-12-05T09:00:01Z",
   finished_at: "2026-12-05T09:00:05Z",
@@ -64,6 +65,7 @@ interface StubOptions {
   latest?: CompetitorDiscoveryDetail | null;
   start?: () => Response;
   accept?: (body: unknown) => Response;
+  recalibrate?: () => Response;
 }
 
 function stubDiscovery(options: StubOptions = {}) {
@@ -95,6 +97,9 @@ function stubDiscovery(options: StubOptions = {}) {
       if (url.endsWith("/candidates/reject")) {
         return jsonResponse({ rejected: 1 });
       }
+      if (url.endsWith("/competitor-discovery/recalibrate")) {
+        return options.recalibrate ? options.recalibrate() : jsonResponse(discovery);
+      }
       return jsonResponse([]);
     }),
   );
@@ -119,6 +124,9 @@ describe("CompetitorDiscoveryPanel", () => {
     expect(screen.getByText("Добавлены автоматически: 1")).toBeInTheDocument();
     expect(screen.getByText("https://site1.ru/services")).toBeInTheDocument();
     expect(screen.getByText("72%")).toBeInTheDocument();
+    expect(
+      screen.getByText("Калибровка: порог 62%, по 3 принятым / 2 отклонённым"),
+    ).toBeInTheDocument();
   });
 
   it("принимает выбранных кандидатов", async () => {
@@ -176,4 +184,20 @@ describe("CompetitorDiscoveryPanel", () => {
     expect(await screen.findByText("Готово")).toBeInTheDocument();
     expect(calls.some((call) => call.url.includes("/discoveries/5"))).toBe(true);
   });
+
+  it("пересчитывает pending-кандидатов", async () => {
+    const calls = stubDiscovery();
+    const user = userEvent.setup();
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    await screen.findByText("Калибровка: порог 62%, по 3 принятым / 2 отклонённым");
+    await user.click(screen.getByRole("button", { name: "Пересчитать" }));
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.url.endsWith("/competitor-discovery/recalibrate"))).toBe(
+        true,
+      );
+    });
+  });
 });
+

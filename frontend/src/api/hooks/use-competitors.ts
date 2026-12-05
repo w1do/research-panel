@@ -103,6 +103,24 @@ export function useStartDiscovery(projectId: number) {
   });
 }
 
+export function useRecalibrateDiscovery(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<CompetitorDiscoveryDetail>(
+        `/projects/${projectId}/competitor-discovery/recalibrate`,
+      ),
+    onSuccess: (discovery) => {
+      queryClient.setQueryData(
+        queryKeys.latestDiscovery(projectId),
+        discovery,
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.latestDiscovery(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery(projectId, discovery.id) });
+    },
+  });
+}
+
 export function useAcceptCandidates(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -170,6 +170,14 @@ export interface CompetitorCandidate {
   created_at: string;
 }
 
+export interface DiscoveryCalibration {
+  weights: Record<string, number>;
+  threshold: number;
+  n_pos: number;
+  n_neg: number;
+  active: boolean;
+}
+
 export interface CompetitorDiscovery {
   id: number;
   project_id: number;
@@ -177,6 +185,7 @@ export interface CompetitorDiscovery {
   error: string | null;
   source_statuses: Record<string, DiscoverySourceStatus>;
   stats: DiscoveryStats;
+  calibration?: DiscoveryCalibration | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;

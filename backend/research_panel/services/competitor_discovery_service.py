@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -41,6 +42,12 @@ from research_panel.schemas.competitor_discovery import (
     CompetitorDiscoveryRead,
 )
 from research_panel.services.audit import AuditService
+from research_panel.services.competitor_calibration import (
+    Calibration,
+    CalibrationHistory,
+    calibrate,
+    rescore,
+)
 from research_panel.services.competitor_discovery import (
     Candidate,
     SerpHit,
@@ -114,6 +121,51 @@ class CompetitorDiscoveryService:
             dispatcher = self._dispatcher
         await dispatcher.dispatch_competitor_discovery(discovery.id)
         return CompetitorDiscoveryRead.model_validate(discovery)
+
+    async def recalibrate(self, project_id: int, *, actor: Actor) -> CompetitorDiscoveryDetail:
+        """Rescore pending candidates of the latest discovery without providers."""
+        project = await self._require_project(project_id)
+        discovery = await self._discoveries.latest(project_id)
+        if discovery is None:
+            message = "Автоматический поиск конкурентов ещё не запускался"
+            raise NotFound(message)
+        row = await self._app_settings.get()
+        competitors = await self._competitors.list_by_project(project_id)
+        manual_domains = {
+            item.domain for item in competitors if item.source is CompetitorSource.MANUAL and item.domain
+        }
+        candidates = await self._candidates.list_by_project(project_id)
+        calibration = self._calibration(
+            candidates=candidates,
+            manual_domains=manual_domains,
+            row=row,
+            project=project,
+        )
+        history = _history(candidates, manual_domains)
+        pending = [
+            item
+            for item in candidates
+            if item.discovery_id == discovery.id and item.status is CandidateStatus.PENDING
+        ]
+        for candidate in pending:
+            score, reason = rescore(
+                candidate.signals,
+                calibration=calibration,
+                history=history,
+                base_reason=candidate.reason,
+            )
+            candidate.score = score
+            candidate.reason = reason
+        discovery.calibration = calibration.payload()
+        await self._audit.record(
+            actor=actor,
+            action="competitor.recalibrate",
+            entity="project",
+            entity_id=project_id,
+            payload={"discovery_id": discovery.id, "candidates": len(pending)},
+        )
+        await self._session.commit()
+        return await self._detail(discovery)
 
     async def latest(self, project_id: int) -> CompetitorDiscoveryDetail:
         """Return the latest discovery with candidates."""
@@ -317,6 +369,7 @@ class CompetitorDiscoveryService:
                 candidates,
                 row=row,
                 excluded=excluded,
+                project=project,
             )
             status = DiscoveryStatus.PARTIAL if _has_error(source_statuses) else DiscoveryStatus.SUCCESS
             discovery.status = status
@@ -402,16 +455,31 @@ class CompetitorDiscoveryService:
         *,
         row: Any,
         excluded: list[str],
+        project: Project,
     ) -> dict[str, Any]:
         existing_candidates = {
             item.domain: item for item in await self._candidates.list_by_project(discovery.project_id)
         }
         existing_competitors = await self._competitors.list_by_project(discovery.project_id)
         by_domain = {row.domain: row for row in existing_competitors if row.domain}
+        manual_domains = {
+            item.domain
+            for item in existing_competitors
+            if item.source is CompetitorSource.MANUAL and item.domain
+        }
+        history = _history(list(existing_candidates.values()), manual_domains)
+        calibration = self._calibration(
+            candidates=list(existing_candidates.values()),
+            manual_domains=manual_domains,
+            row=row,
+            project=project,
+        )
+        discovery.calibration = calibration.payload()
         valid_count = sum(1 for row in existing_competitors if row.is_valid)
-        threshold = (
+        global_threshold = (
             row.competitor_autoadd_threshold if row is not None else DEFAULT_COMPETITOR_AUTOADD_THRESHOLD
         )
+        threshold = calibration.threshold if calibration.active else global_threshold
         min_sources = row.competitor_min_sources if row is not None else DEFAULT_COMPETITOR_MIN_SOURCES
         now = datetime.now(tz=UTC)
         auto_added = 0
@@ -420,12 +488,43 @@ class CompetitorDiscoveryService:
         for candidate in candidates:
             if candidate.domain in excluded:
                 continue
+            score, reason = rescore(
+                candidate.signals,
+                calibration=calibration,
+                history=history,
+                base_reason=candidate.reason,
+            )
+            candidate.score = score
+            candidate.reason = reason
             existing = existing_candidates.get(candidate.domain)
             competitor = by_domain.get(candidate.domain)
             if existing is not None and existing.status is CandidateStatus.REJECTED:
                 rejected += 1
                 continue
             if competitor is not None and competitor.source is CompetitorSource.MANUAL:
+                if existing is None:
+                    candidate_row = CompetitorCandidate(
+                        project_id=discovery.project_id,
+                        discovery_id=discovery.id,
+                        domain=candidate.domain,
+                        url=candidate.url,
+                        best_url=candidate.best_url,
+                        score=candidate.score,
+                        sources=candidate.sources,
+                        signals=candidate.signals,
+                        reason=candidate.reason,
+                        status=CandidateStatus.ACCEPTED,
+                    )
+                    self._session.add(candidate_row)
+                    await self._session.flush()
+                    existing_candidates[candidate.domain] = candidate_row
+                else:
+                    existing.discovery_id = discovery.id
+                    existing.score = candidate.score
+                    existing.sources = candidate.sources
+                    existing.signals = candidate.signals
+                    existing.reason = candidate.reason
+                    existing.status = CandidateStatus.ACCEPTED
                 continue
             if competitor is not None:
                 competitor.score = candidate.score
@@ -497,6 +596,24 @@ class CompetitorDiscoveryService:
             "valid_competitors": valid_count,
         }
 
+    def _calibration(
+        self,
+        *,
+        candidates: Sequence[CompetitorCandidate],
+        manual_domains: set[str],
+        row: Any,
+        project: Project,
+    ) -> Calibration:
+        enabled = (project.extra_features or {}).get("competitor_calibration") is not False
+        global_threshold = (
+            row.competitor_autoadd_threshold if row is not None else DEFAULT_COMPETITOR_AUTOADD_THRESHOLD
+        )
+        return calibrate(
+            _history(candidates, manual_domains),
+            global_threshold=global_threshold,
+            enabled=enabled,
+        )
+
     async def _detail(self, discovery: CompetitorDiscovery) -> CompetitorDiscoveryDetail:
         candidates = await self._candidates.list_by_discovery(discovery.id)
         base = CompetitorDiscoveryRead.model_validate(discovery)
@@ -518,6 +635,27 @@ class CompetitorDiscoveryService:
             message = "Для поиска конкурентов задайте site_url проекта"
             raise ValidationFailed(message)
         return normalize_domain(domain)
+
+
+def _history(
+    candidates: Sequence[CompetitorCandidate],
+    manual_domains: set[str],
+) -> list[CalibrationHistory]:
+    history: list[CalibrationHistory] = []
+    for candidate in candidates:
+        if candidate.domain in manual_domains:
+            positive = True
+        else:
+            positive = candidate.status in (CandidateStatus.ACCEPTED, CandidateStatus.AUTO_ADDED)
+        if positive or candidate.status is CandidateStatus.REJECTED:
+            history.append(
+                CalibrationHistory(
+                    score=candidate.score,
+                    signals=candidate.signals or {},
+                    positive=positive,
+                )
+            )
+    return history
 
 
 def _unique_ids(values: list[int]) -> list[int]:

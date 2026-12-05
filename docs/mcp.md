@@ -169,8 +169,9 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 - `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта.
 - `accept_competitor_candidates(project_id, candidate_ids)` — добавляет кандидатов в реестр. Уже существующие домены — в `duplicates`; превышение 30 валидных — `limit_exceeded`. Пишется в `audit_log`.
 - `reject_competitor_candidates(project_id, candidate_ids)` — отклоняет кандидатов; отклонённые повторно не предлагаются. Возвращает число отклонённых.
+- `recalibrate_competitor_discovery(project_id)` — пересчитывает баллы и порог последнего запуска по принятым и отклонённым кандидатам проекта. Поиск не запускается, провайдеры не вызываются, конкуренты не добавляются. Возвращает `CompetitorDiscoveryDetail`. Механизм описан в [operations.md](operations.md#калибровка-по-истории-проекта).
 
-Типичный сценарий: `discover_competitors(project_id, wait=true)` → `get_competitor_discovery(project_id)` → `accept_competitor_candidates` / `reject_competitor_candidates`.
+Типичный сценарий: `discover_competitors(project_id, wait=true)` → `get_competitor_discovery(project_id)` → `accept_competitor_candidates` / `reject_competitor_candidates`. После серии принятий и отклонений по желанию вызвать `recalibrate_competitor_discovery(project_id)`, чтобы пересчитать баллы оставшихся предложений.
 
 Сигналы и пороги описаны в `openspec/changes/auto-competitor-discovery-13/`. Значения по умолчанию (`models/app_settings.py`): порог автодобавления `0.5`, не менее `2` независимых источников, топ-`20` ключей для выдачи.
 

@@ -42,6 +42,19 @@ class CompetitorCandidateRead(BaseModel):
     created_at: datetime = Field(description="Момент создания кандидата в UTC.")
 
 
+class CompetitorCalibrationRead(BaseModel):
+    """Веса и порог, подобранные по истории проекта."""
+
+    weights: dict[str, float] = Field(
+        description="Веса сигналов: serp_frequency, theme, common_keywords, position.",
+        examples=[{"serp_frequency": 0.45, "theme": 0.25, "common_keywords": 0.15, "position": 0.15}],
+    )
+    threshold: float = Field(description="Порог авто-добавления после калибровки.", examples=[0.5])
+    n_pos: int = Field(description="Сколько принятых кандидатов в истории.", examples=[4])
+    n_neg: int = Field(description="Сколько отклонённых кандидатов в истории.", examples=[5])
+    active: bool = Field(description="Достаточно ли истории для калибровки.", examples=[True])
+
+
 class CompetitorDiscoveryRead(BaseModel):
     """Запуск автоматического поиска конкурентов."""
 
@@ -56,6 +69,10 @@ class CompetitorDiscoveryRead(BaseModel):
         description="Статусы источников: serpapi, keysso, semrush.",
     )
     stats: dict[str, Any] = Field(default_factory=dict, description="Счётчики кандидатов и добавлений.")
+    calibration: CompetitorCalibrationRead | None = Field(
+        default=None,
+        description="Калибровка, применённая к запуску; null — старая запись без калибровки.",
+    )
     created_at: datetime = Field(description="Момент создания запуска в UTC.")
     started_at: datetime | None = Field(default=None, description="Начало выполнения в UTC.")
     finished_at: datetime | None = Field(default=None, description="Завершение выполнения в UTC.")

@@ -38,6 +38,7 @@ class CompetitorDiscovery(Base, IntIdMixin):
         JSONB, nullable=False, default=dict, server_default="{}"
     )
     stats: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    calibration: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

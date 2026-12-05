@@ -83,6 +83,21 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         return payload
 
     @mcp.tool()
+    async def recalibrate_competitor_discovery(project_id: int) -> dict[str, Any]:
+        """Пересчитать pending-кандидатов последнего автопоиска.
+
+        Использует накопленную историю принятых и отклонённых кандидатов,
+        обновляет score, порог и веса, не вызывая провайдеров и не добавляя
+        конкурентов автоматически. Пишет audit_log. Вызывай после серии
+        accept/reject, чтобы уточнить выдачу без нового поиска.
+        """
+        with domain_errors():
+            async with runtime.services() as services:
+                detail = await services.discoveries.recalibrate(project_id, actor=Actor.MCP)
+        payload: dict[str, Any] = detail.model_dump(mode="json")
+        return payload
+
+    @mcp.tool()
     async def accept_competitor_candidates(
         project_id: int,
         candidate_ids: Annotated[

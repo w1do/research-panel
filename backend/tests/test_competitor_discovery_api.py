@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import select
 
 from research_panel.core.config import Settings
 from research_panel.core.db import Database
+from research_panel.models.audit_log import AuditLog
+from research_panel.models.competitor_discovery import CompetitorCandidate, CompetitorDiscovery
+from research_panel.models.enums import Actor, CandidateStatus, DiscoveryStatus
+from research_panel.models.project import Project
 from research_panel.providers.base import CompetitorDomain, SerpItem, SerpResult
 from research_panel.providers.registry import ProviderSet
+from research_panel.services.competitor_discovery_service import CompetitorDiscoveryService
 from research_panel.tasks.research import run_competitor_discovery_task
 from tests.conftest import create_project
 from tests.fakes import FakeFactory, FakeKeys, FakeSemrush, FakeSerp, RecordingDispatcher
@@ -23,6 +30,76 @@ async def discovery_dispatcher(app: FastAPI) -> AsyncIterator[RecordingDispatche
     dispatcher = RecordingDispatcher()
     app.state.dispatcher = dispatcher
     yield dispatcher
+
+
+async def _seed_calibration_history(
+    database: Database,
+    project_id: int,
+    discovery_id: int,
+    *,
+    pending: bool = False,
+) -> None:
+    async with database.session() as session:
+        discovery = await session.get(CompetitorDiscovery, discovery_id)
+        assert discovery is not None
+        discovery.status = DiscoveryStatus.SUCCESS
+        for index in range(3):
+            session.add(
+                CompetitorCandidate(
+                    project_id=project_id,
+                    discovery_id=discovery_id,
+                    domain=f"history-accepted-{index}.ru",
+                    url=f"https://history-accepted-{index}.ru/",
+                    score=0.8,
+                    sources=["serp", "keysso"],
+                    signals={
+                        "serp_frequency": 0.1,
+                        "theme": 45,
+                        "common_keywords": 30,
+                        "avg_position": 1.5,
+                    },
+                    reason="Принят.",
+                    status="accepted",
+                )
+            )
+            session.add(
+                CompetitorCandidate(
+                    project_id=project_id,
+                    discovery_id=discovery_id,
+                    domain=f"history-rejected-{index}.ru",
+                    url=f"https://history-rejected-{index}.ru/",
+                    score=0.2,
+                    sources=["serp"],
+                    signals={
+                        "serp_frequency": 1.0,
+                        "theme": 5,
+                        "common_keywords": 2,
+                        "avg_position": 9.0,
+                    },
+                    reason="Отклонён.",
+                    status="rejected",
+                )
+            )
+        if pending:
+            session.add(
+                CompetitorCandidate(
+                    project_id=project_id,
+                    discovery_id=discovery_id,
+                    domain="pending.ru",
+                    url="https://pending.ru/",
+                    score=0.4,
+                    sources=["serp"],
+                    signals={
+                        "serp_frequency": 1.0,
+                        "theme": 5,
+                        "common_keywords": 2,
+                        "avg_position": 9.0,
+                    },
+                    reason="Найден в выдаче.",
+                    status="pending",
+                )
+            )
+        await session.commit()
 
 
 async def test_discover_api_and_task_auto_adds_strong_candidate(
@@ -230,3 +307,326 @@ async def test_rejected_candidate_is_not_offered_again(
 
     assert refreshed.json()["id"] == second.json()["id"]
     assert refreshed.json()["candidates"] == []
+
+
+async def test_recalibrate_pending_candidates_with_history(
+    auth_client: AsyncClient,
+    database: Database,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    discovery_id = started.json()["id"]
+
+    async with database.session() as session:
+        discovery = await session.get(CompetitorDiscovery, discovery_id)
+        assert discovery is not None
+        accepted = [
+            CompetitorCandidate(
+                project_id=project["id"],
+                discovery_id=discovery_id,
+                domain=f"accepted-{index}.ru",
+                url=f"https://accepted-{index}.ru/",
+                score=0.8,
+                sources=["serp", "keysso"],
+                signals={
+                    "serp_frequency": 0.9,
+                    "theme": 45,
+                    "common_keywords": 30,
+                    "avg_position": 1.5,
+                },
+                reason="Принят.",
+                status="accepted",
+            )
+            for index in range(3)
+        ]
+        rejected = [
+            CompetitorCandidate(
+                project_id=project["id"],
+                discovery_id=discovery_id,
+                domain=f"rejected-{index}.ru",
+                url=f"https://rejected-{index}.ru/",
+                score=0.2,
+                sources=["serp"],
+                signals={
+                    "serp_frequency": 0.1,
+                    "theme": 5,
+                    "common_keywords": 2,
+                    "avg_position": 9.0,
+                },
+                reason="Отклонён.",
+                status="rejected",
+            )
+            for index in range(3)
+        ]
+        pending = CompetitorCandidate(
+            project_id=project["id"],
+            discovery_id=discovery_id,
+            domain="pending.ru",
+            url="https://pending.ru/",
+            score=0.4,
+            sources=["serp"],
+            signals={
+                "serp_frequency": 0.1,
+                "theme": 5,
+                "common_keywords": 2,
+                "avg_position": 9.0,
+            },
+            reason="Найден в выдаче.",
+            status="pending",
+        )
+        session.add_all([*accepted, *rejected, pending])
+        await session.commit()
+
+    response = await auth_client.post(f"/api/projects/{project['id']}/competitor-discovery/recalibrate")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["calibration"]["active"] is True
+    assert body["calibration"]["n_pos"] == 3
+    assert body["calibration"]["n_neg"] == 3
+    assert body["calibration"]["threshold"] == 0.5
+    rescored = next(item for item in body["candidates"] if item["domain"] == "pending.ru")
+    assert rescored["score"] < 0.5
+    assert "штраф" in rescored["reason"].lower()
+
+    async with database.session() as session:
+        audit = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "competitor.recalibrate"))
+        ).scalar_one()
+    assert audit.actor is Actor.UI
+
+
+async def test_discovery_applies_project_calibration(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    first = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    async with database.session() as session:
+        discovery = await session.get(CompetitorDiscovery, first.json()["id"])
+        assert discovery is not None
+        discovery.status = DiscoveryStatus.SUCCESS
+        for index in range(3):
+            session.add(
+                CompetitorCandidate(
+                    project_id=project["id"],
+                    discovery_id=discovery.id,
+                    domain=f"history-accepted-{index}.ru",
+                    url=f"https://history-accepted-{index}.ru/",
+                    score=0.8,
+                    sources=["serp", "keysso"],
+                    signals={
+                        "serp_frequency": 0.1,
+                        "theme": 45,
+                        "common_keywords": 30,
+                        "avg_position": 1.5,
+                    },
+                    reason="Принят.",
+                    status="accepted",
+                )
+            )
+            session.add(
+                CompetitorCandidate(
+                    project_id=project["id"],
+                    discovery_id=discovery.id,
+                    domain=f"history-rejected-{index}.ru",
+                    url=f"https://history-rejected-{index}.ru/",
+                    score=0.2,
+                    sources=["serp"],
+                    signals={
+                        "serp_frequency": 1.0,
+                        "theme": 5,
+                        "common_keywords": 2,
+                        "avg_position": 9.0,
+                    },
+                    reason="Отклонён.",
+                    status="rejected",
+                )
+            )
+        await session.commit()
+
+    second = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                result=SerpResult(
+                    organic=[SerpItem(9, "https://pending.ru/", "pending.ru", "Pending", "snippet")]
+                )
+            ),
+            keysso=FakeKeys(),
+            semrush=FakeSemrush(),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        second.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    latest = await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")
+    body = latest.json()
+    assert body["id"] == second.json()["id"]
+    assert body["calibration"]["active"] is True
+    assert body["calibration"]["threshold"] == 0.5
+    pending = next(item for item in body["candidates"] if item["domain"] == "pending.ru")
+    assert "штраф" in pending["reason"].lower()
+
+
+async def test_calibration_opt_out_disables_penalty(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    first = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    await _seed_calibration_history(database, project["id"], first.json()["id"])
+    patched = await auth_client.patch(
+        f"/api/projects/{project['id']}",
+        json={"extra_features": {"competitor_calibration": False}},
+    )
+    assert patched.status_code == 200, patched.text
+
+    second = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                result=SerpResult(
+                    organic=[SerpItem(9, "https://pending.ru/", "pending.ru", "Pending", "snippet")]
+                )
+            ),
+            keysso=FakeKeys(),
+            semrush=FakeSemrush(),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        second.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    latest = await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")
+    body = latest.json()
+    assert body["calibration"]["active"] is False
+    assert body["calibration"]["threshold"] == 0.5
+    pending = next(item for item in body["candidates"] if item["domain"] == "pending.ru")
+    assert "штраф" not in pending["reason"].lower()
+
+
+async def test_recalibrate_respects_project_opt_out(
+    auth_client: AsyncClient,
+    database: Database,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    await _seed_calibration_history(
+        database,
+        project["id"],
+        started.json()["id"],
+        pending=True,
+    )
+    patched = await auth_client.patch(
+        f"/api/projects/{project['id']}",
+        json={"extra_features": {"competitor_calibration": False}},
+    )
+    assert patched.status_code == 200, patched.text
+
+    response = await auth_client.post(f"/api/projects/{project['id']}/competitor-discovery/recalibrate")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["calibration"]["active"] is False
+    assert body["calibration"]["threshold"] == 0.5
+    assert body["calibration"]["weights"] == {
+        "serp_frequency": 0.45,
+        "theme": 0.25,
+        "common_keywords": 0.15,
+        "position": 0.15,
+    }
+    pending = next(item for item in body["candidates"] if item["domain"] == "pending.ru")
+    assert "штраф" not in pending["reason"].lower()
+
+
+async def test_empty_extra_features_keeps_calibration_active(
+    auth_client: AsyncClient,
+    database: Database,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    await _seed_calibration_history(
+        database,
+        project["id"],
+        started.json()["id"],
+        pending=True,
+    )
+    patched = await auth_client.patch(
+        f"/api/projects/{project['id']}",
+        json={"extra_features": {}},
+    )
+    assert patched.status_code == 200, patched.text
+
+    response = await auth_client.post(f"/api/projects/{project['id']}/competitor-discovery/recalibrate")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["calibration"]["active"] is True
+
+
+async def test_none_extra_features_keeps_calibration_active(
+    database: Database,
+    settings: Settings,
+) -> None:
+    project = Project(name="none-extra-features", extra_features=cast(Any, None))
+    candidates = [
+        CompetitorCandidate(
+            project_id=1,
+            discovery_id=1,
+            domain=f"accepted-{index}.ru",
+            url=f"https://accepted-{index}.ru/",
+            score=0.8,
+            sources=["serp", "keysso"],
+            signals={
+                "serp_frequency": 0.9,
+                "theme": 45,
+                "common_keywords": 30,
+                "avg_position": 1.5,
+            },
+            reason="Принят.",
+            status=CandidateStatus.ACCEPTED,
+        )
+        for index in range(3)
+    ] + [
+        CompetitorCandidate(
+            project_id=1,
+            discovery_id=1,
+            domain=f"rejected-{index}.ru",
+            url=f"https://rejected-{index}.ru/",
+            score=0.2,
+            sources=["serp"],
+            signals={
+                "serp_frequency": 0.1,
+                "theme": 5,
+                "common_keywords": 2,
+                "avg_position": 9.0,
+            },
+            reason="Отклонён.",
+            status=CandidateStatus.REJECTED,
+        )
+        for index in range(3)
+    ]
+    async with database.session() as session:
+        service = CompetitorDiscoveryService(session, settings)
+        calibration = service._calibration(
+            candidates=candidates,
+            manual_domains=set(),
+            row=None,
+            project=project,
+        )
+
+    assert calibration.active is True

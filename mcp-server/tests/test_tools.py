@@ -60,6 +60,7 @@ EXPECTED_TOOLS = {
     "get_competitor_discovery",
     "accept_competitor_candidates",
     "reject_competitor_candidates",
+    "recalibrate_competitor_discovery",
 }
 
 COMPETITOR_URLS = [f"https://site{index}.ru" for index in range(10)]

@@ -343,3 +343,91 @@ async def test_update_app_settings_rejects_bad_threshold(server_url: str) -> Non
         )
 
     assert result.isError
+
+
+async def test_recalibrate_competitor_discovery(
+    server_url: str,
+    database: Database,
+    backend_settings: Settings,
+    fake_dispatcher: FakeDispatcher,
+) -> None:
+    async with mcp_client(server_url) as session:
+        project = await _create_project(session, "Калибровка кандидатов")
+        fake_dispatcher.discovery_hook = _discovery_hook(backend_settings, ["alpha.ru"])
+        discovery = await call_tool(
+            session,
+            "discover_competitors",
+            {"project_id": project["id"], "wait": True, "timeout_seconds": 10},
+        )
+        async with database.session() as db:
+            for index in range(3):
+                db.add(
+                    CompetitorCandidate(
+                        project_id=project["id"],
+                        discovery_id=discovery["id"],
+                        domain=f"accepted-{index}.ru",
+                        url=f"https://accepted-{index}.ru/",
+                        score=0.8,
+                        sources=["serp", "keysso"],
+                        signals={
+                            "serp_frequency": 0.9,
+                            "theme": 45,
+                            "common_keywords": 30,
+                            "avg_position": 1.5,
+                        },
+                        reason="Принят.",
+                        status=CandidateStatus.ACCEPTED,
+                    )
+                )
+                db.add(
+                    CompetitorCandidate(
+                        project_id=project["id"],
+                        discovery_id=discovery["id"],
+                        domain=f"rejected-{index}.ru",
+                        url=f"https://rejected-{index}.ru/",
+                        score=0.2,
+                        sources=["serp"],
+                        signals={
+                            "serp_frequency": 0.1,
+                            "theme": 5,
+                            "common_keywords": 2,
+                            "avg_position": 9.0,
+                        },
+                        reason="Отклонён.",
+                        status=CandidateStatus.REJECTED,
+                    )
+                )
+            db.add(
+                CompetitorCandidate(
+                    project_id=project["id"],
+                    discovery_id=discovery["id"],
+                    domain="pending.ru",
+                    url="https://pending.ru/",
+                    score=0.4,
+                    sources=["serp"],
+                    signals={
+                        "serp_frequency": 0.1,
+                        "theme": 5,
+                        "common_keywords": 2,
+                        "avg_position": 9.0,
+                    },
+                    reason="Найден в выдаче.",
+                    status=CandidateStatus.PENDING,
+                )
+            )
+            await db.commit()
+        result = await call_tool(
+            session,
+            "recalibrate_competitor_discovery",
+            {"project_id": project["id"]},
+        )
+
+    assert result["calibration"]["active"] is True
+    assert result["calibration"]["n_pos"] == 3
+    assert result["calibration"]["n_neg"] == 3
+    pending = next(item for item in result["candidates"] if item["domain"] == "pending.ru")
+    assert pending["score"] < 0.5
+    assert "штраф" in pending["reason"].lower()
+    entries = await audit_entries(database)
+    assert entries[-1]["action"] == "competitor.recalibrate"
+    assert entries[-1]["actor"] == "mcp"

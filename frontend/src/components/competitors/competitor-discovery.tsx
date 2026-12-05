@@ -21,6 +21,7 @@ import {
   useAcceptCandidates,
   useDiscovery,
   useLatestDiscovery,
+  useRecalibrateDiscovery,
   useRejectCandidates,
   useStartDiscovery,
 } from "@/api/hooks/use-competitors";
@@ -154,6 +155,7 @@ export function CompetitorDiscoveryPanel({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [limitError, setLimitError] = useState<string | null>(null);
   const startDiscovery = useStartDiscovery(projectId);
+  const recalibrateDiscovery = useRecalibrateDiscovery(projectId);
   const acceptCandidates = useAcceptCandidates(projectId);
   const rejectCandidates = useRejectCandidates(projectId);
   const discoveryId = activeId ?? latestQuery.data?.id ?? null;
@@ -256,6 +258,19 @@ export function CompetitorDiscoveryPanel({
       toast.error(getErrorMessage(error));
     }
   };
+
+  const handleRecalibrate = async () => {
+    try {
+      await recalibrateDiscovery.mutateAsync();
+      toast.success("Кандидаты пересчитаны");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const calibrationLabel = discovery?.calibration?.active
+    ? `Калибровка: порог ${Math.round(discovery.calibration.threshold * 100)}%, по ${discovery.calibration.n_pos} принятым / ${discovery.calibration.n_neg} отклонённым`
+    : "Калибровка: мало данных";
 
   const columns = useMemo<ColumnDef<CompetitorCandidate>[]>(
     () => [
@@ -422,7 +437,23 @@ export function CompetitorDiscoveryPanel({
           ) : null}
 
           {!running ? (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] text-muted-foreground">
+              <span>{calibrationLabel}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-[10px]"
+                onClick={() => void handleRecalibrate()}
+                disabled={recalibrateDiscovery.isPending}
+              >
+                {recalibrateDiscovery.isPending ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                Пересчитать
+              </Button>
               <span>Кандидатов: {formatNumber(discovery.stats.candidates ?? discovery.candidates.length)}</span>
               <span>Авто: {formatNumber(discovery.stats.auto_added ?? autoAdded.length)}</span>
               <span>Предложений: {formatNumber(discovery.stats.suggestions ?? pending.length)}</span>

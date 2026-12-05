@@ -374,3 +374,26 @@ async def reject_competitor_candidates(
         payload.candidate_ids,
         actor=Actor.UI,
     )
+
+
+@router.post(
+    "/{project_id}/competitor-discovery/recalibrate",
+    response_model=CompetitorDiscoveryDetail,
+    summary="Пересчитать кандидатов автопоиска",
+    response_description="Последний запуск с пересчитанными pending-кандидатами.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def recalibrate_competitor_discovery(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> CompetitorDiscoveryDetail:
+    """Пересчитывает pending-кандидатов последнего запуска по истории проекта.
+
+    Провайдеры не вызываются, авто-добавление не выполняется. Калибровка
+    сохраняется в запуске и попадает в аудит. Требует авторизации администратора.
+    """
+    return await build_services(session, settings).discoveries.recalibrate(
+        project_id,
+        actor=Actor.UI,
+    )
