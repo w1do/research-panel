@@ -161,6 +161,19 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 - `add_competitors(project_id, urls)` — пакетное добавление; дубли — в `duplicates`, некорректные ссылки — в `invalid`. Лимит жёсткий сверху: больше 30 валидных конкурентов на проект — отказ `limit_exceeded` (`services/competitor.py`, `MAX_COMPETITORS`). Снизу блокировки нет: при менее 10 валидных `competitors_ready=false` и предупреждение в `warnings` (`services/project.py`, `services/rules.py`, `MIN_COMPETITORS`). Проект с 1–9 конкурентами сохраняется, но ресерч по конкурентам полного охвата не даст.
 - `delete_competitor(project_id, competitor_id)` — удаление из реестра.
 
+### Автопоиск конкурентов (`tools/discovery.py`)
+
+Поиск выполняет фоновая задача Celery (`research_panel.discover_competitors`, `tasks/research.py`). Конкуренты с `source=manual` поиском не удаляются и не перезаписываются.
+
+- `discover_competitors(project_id, wait=False, timeout_seconds=120)` — запуск поиска. Если поиск уже идёт, подключается к нему по `discovery_id` из ошибки `discovery_in_progress`. `timeout_seconds` — 1..900. Сильные кандидаты добавляются в реестр автоматически, остальные остаются предложениями.
+- `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта.
+- `accept_competitor_candidates(project_id, candidate_ids)` — добавляет кандидатов в реестр. Уже существующие домены — в `duplicates`; превышение 30 валидных — `limit_exceeded`. Пишется в `audit_log`.
+- `reject_competitor_candidates(project_id, candidate_ids)` — отклоняет кандидатов; отклонённые повторно не предлагаются. Возвращает число отклонённых.
+
+Типичный сценарий: `discover_competitors(project_id, wait=true)` → `get_competitor_discovery(project_id)` → `accept_competitor_candidates` / `reject_competitor_candidates`.
+
+Сигналы и пороги описаны в `openspec/changes/auto-competitor-discovery-13/`. Значения по умолчанию (`models/app_settings.py`): порог автодобавления `0.5`, не менее `2` независимых источников, топ-`20` ключей для выдачи.
+
 ### Ресерч и прогоны (`tools/research.py`, `runs.py`, `waiting.py`)
 
 - `start_research(project_id, query_id=None, query=None, force_refresh=False)` — создаёт прогон по главному или указанному запросу; возвращает карточку прогона в статусе `pending`. Если прогон уже идёт, — `run_in_progress` с `run_id`.

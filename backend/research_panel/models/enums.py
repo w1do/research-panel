@@ -52,11 +52,33 @@ class Device(StrEnum):
 class CompetitorSource(StrEnum):
     """Источник появления конкурента в проекте.
 
-    `manual` — добавлен вручную, `serp` — найден в выдаче автоматически.
+    `manual` — добавлен вручную; `serp` — кандидат автоподбора, которого принял пользователь
+    (исходный источник мог быть SERP, Keys.so или SemRush); `auto` — кандидат, добавленный
+    автоматически по порогу.
     """
 
     MANUAL = "manual"
     SERP = "serp"
+    AUTO = "auto"
+
+
+class DiscoveryStatus(StrEnum):
+    """Состояние автоматического поиска конкурентов."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    ERROR = "error"
+
+
+class CandidateStatus(StrEnum):
+    """Состояние кандидата в конкуренты."""
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    AUTO_ADDED = "auto_added"
 
 
 class RunKind(StrEnum):

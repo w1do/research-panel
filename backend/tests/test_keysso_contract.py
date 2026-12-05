@@ -60,6 +60,13 @@ CALLS: tuple[Call, ...] = (
         invoke=lambda provider: provider.similar_keys("пластиковые окна", base="msk", limit=25),
     ),
     Call(
+        name="competitor_domains",
+        path="/report/simple/organic/concurents",
+        method="GET",
+        response_fields=("data[].name", "data[].theme", "data[].cnt", "data[].pagesinindex", "data[].vis"),
+        invoke=lambda provider: provider.competitor_domains("example.ru", base="msk", top=10, limit=25),
+    ),
+    Call(
         name="check_connection",
         path="/limits/all",
         method="GET",
@@ -241,6 +248,13 @@ def assert_parsed_response(call: Call, payload: Any, result: Any) -> None:
         assert [item.domain for item in result.top] == [row["domain"] for row in top]
         assert [item.position for item in result.top] == [row["pos"] or None for row in top]
         assert [item.url for item in result.top] == [row["url"] for row in top]
+    elif call.name == "competitor_domains":
+        rows = payload["data"]
+        assert [item.domain for item in result] == [row["name"] for row in rows]
+        assert [item.theme for item in result] == [row["theme"] for row in rows]
+        assert [item.common_keywords for item in result] == [row["cnt"] for row in rows]
+        assert [item.pages_in_index for item in result] == [row["pagesinindex"] for row in rows]
+        assert [item.visibility for item in result] == [row["vis"] for row in rows]
     else:
         request_block = payload["apiRequest"]
         assert result.status == "ok"
@@ -290,7 +304,7 @@ def test_documented_statuses_cover_adapter_handling() -> None:
     prepared = resolve_ref(spec, dashboard["responses"]["202"])
     assert "Повторите запрос позже" in prepared["description"]
     for call in CALLS:
-        if call.path != "/report/simple/keyword_dashboard":
+        if call.path not in {"/report/simple/keyword_dashboard", "/report/simple/organic/concurents"}:
             assert "202" not in operation(spec, call.path, call.method)["responses"]
 
 

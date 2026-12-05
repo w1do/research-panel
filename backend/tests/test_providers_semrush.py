@@ -454,3 +454,33 @@ async def test_error_132_is_quota(status: int) -> None:
             await provider.domain_organic("example.ru", database="ru", limit=50)
 
     assert error.value.kind is ProviderKind.QUOTA
+
+
+async def test_domain_organic_organic_csv_is_parsed() -> None:
+    csv_text = fixture_text("semrush_domain_organic_organic.csv")
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(csv_text)
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("key", base_url="https://semrush.test", client=client)
+        competitors = await provider.domain_organic_organic("example.ru", database="ru", limit=50)
+
+    assert [item.domain for item in competitors] == ["competitor.ru", "small.ru"]
+    assert competitors[0].common_keywords == 120
+    assert competitors[0].organic_keywords == 4500
+    assert competitors[0].organic_traffic == 7800
+    params = captured[0].url.params
+    assert params["type"] == "domain_organic_organic"
+    assert params["export_columns"] == "Dn,Cr,Np,Or,Ot"
+    assert params["display_limit"] == "50"
+
+
+async def test_domain_organic_organic_nothing_found_is_empty() -> None:
+    async with mock_client(lambda request: text_response("ERROR 50 :: NOTHING FOUND")) as client:
+        provider = SemRushProvider("key", base_url="https://semrush.test", client=client)
+        competitors = await provider.domain_organic_organic("example.ru", database="ru", limit=50)
+
+    assert competitors == []

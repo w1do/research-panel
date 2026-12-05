@@ -8,8 +8,15 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
+from research_panel.models.app_settings import (
+    DEFAULT_COMPETITOR_AUTOADD_THRESHOLD,
+    DEFAULT_COMPETITOR_MIN_SOURCES,
+    DEFAULT_COMPETITOR_PORTAL_PAGESININDEX,
+    DEFAULT_COMPETITOR_PORTAL_VIS,
+    DEFAULT_COMPETITOR_SERP_KEYWORDS,
+)
 from research_panel.models.enums import ServiceName
-from research_panel.providers.base import CheckCode
+from research_panel.providers.base import CheckCode, extract_domain
 
 ServiceStatus = Literal["ok", "warning", "error"]
 
@@ -299,6 +306,36 @@ class AppSettingsRead(BaseModel):
         "null — прокси не задан.",
         examples=["http://…:8080"],
     )
+    competitor_exclude_domains: list[str] = Field(
+        default_factory=list,
+        description="Домены и их поддомены, исключаемые из автоматического поиска конкурентов.",
+        examples=[["vk.com", "youtube.com"]],
+    )
+    competitor_autoadd_threshold: float = Field(
+        default=DEFAULT_COMPETITOR_AUTOADD_THRESHOLD,
+        description="Минимальный score кандидата для автоматического добавления, от 0 до 1.",
+        examples=[0.5],
+    )
+    competitor_serp_keywords: int = Field(
+        default=DEFAULT_COMPETITOR_SERP_KEYWORDS,
+        description="Сколько ключевых запросов проекта брать для SERP-сигнала.",
+        examples=[20],
+    )
+    competitor_min_sources: int = Field(
+        default=DEFAULT_COMPETITOR_MIN_SOURCES,
+        description="Сколько независимых источников должно подтвердить кандидата для авто-добавления.",
+        examples=[2],
+    )
+    competitor_portal_pagesinindex: int = Field(
+        default=DEFAULT_COMPETITOR_PORTAL_PAGESININDEX,
+        description="Порог pagesinindex, выше которого кандидат считается порталом.",
+        examples=[100000],
+    )
+    competitor_portal_vis: int = Field(
+        default=DEFAULT_COMPETITOR_PORTAL_VIS,
+        description="Порог vis, выше которого кандидат считается порталом.",
+        examples=[50000],
+    )
     timezone: str = Field(
         description="Часовой пояс, в котором считаются расписания.",
         examples=["Europe/Moscow"],
@@ -333,6 +370,44 @@ class AppSettingsUpdate(BaseModel):
         "маскируется. null — не менять.",
         examples=["http://user:pass@proxy.local:8080"],
     )
+    competitor_exclude_domains: list[str] | None = Field(
+        default=None,
+        description="Новый список исключаемых доменов; null — не менять, [] — очистить.",
+        examples=[["vk.com", "youtube.com"]],
+    )
+    competitor_autoadd_threshold: float | None = Field(
+        default=None,
+        ge=0,
+        le=1,
+        description="Новый порог авто-добавления от 0 до 1; null — не менять.",
+        examples=[0.5],
+    )
+    competitor_serp_keywords: int | None = Field(
+        default=None,
+        ge=1,
+        le=200,
+        description="Сколько ключей брать для SERP-сигнала; null — не менять.",
+        examples=[20],
+    )
+    competitor_min_sources: int | None = Field(
+        default=None,
+        ge=1,
+        le=3,
+        description="Минимум независимых источников для авто-добавления; null — не менять.",
+        examples=[2],
+    )
+    competitor_portal_pagesinindex: int | None = Field(
+        default=None,
+        ge=0,
+        description="Порог pagesinindex для эвристики порталов; null — не менять.",
+        examples=[100000],
+    )
+    competitor_portal_vis: int | None = Field(
+        default=None,
+        ge=0,
+        description="Порог vis для эвристики порталов; null — не менять.",
+        examples=[50000],
+    )
 
     @field_validator("pages_proxy_url")
     @classmethod
@@ -340,6 +415,22 @@ class AppSettingsUpdate(BaseModel):
         if value is None:
             return None
         return normalize_proxy_url(value)
+
+    @field_validator("competitor_exclude_domains")
+    @classmethod
+    def _normalize_exclude_domains(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        normalized: list[str] = []
+        for item in value:
+            raw = item.strip()
+            domain = extract_domain(raw if "://" in raw else f"//{raw}")
+            if not domain:
+                message = "Некорректный домен в списке исключений"
+                raise ValueError(message)
+            if domain not in normalized:
+                normalized.append(domain)
+        return normalized
 
     @model_validator(mode="after")
     def _validate_fields(self) -> AppSettingsUpdate:

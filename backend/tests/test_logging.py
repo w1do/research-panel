@@ -6,6 +6,8 @@ import io
 import logging
 import sys
 
+import pytest
+
 from research_panel.app import create_app
 from research_panel.core.config import Settings
 from research_panel.core.logging import RedactionFilter
@@ -47,7 +49,7 @@ def test_redaction_filter_masks_authorization_header() -> None:
     assert "Authorization: ***" in record.getMessage()
 
 
-def test_celery_initialization_attaches_redaction(monkeypatch) -> None:
+def test_celery_initialization_attaches_redaction(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
 
     _init_celeryd_logging()
@@ -72,7 +74,7 @@ def test_create_app_uses_settings_log_level(settings: Settings) -> None:
     assert logging.getLogger().level == logging.DEBUG
 
 
-def test_settings_read_log_level_from_env(monkeypatch, settings: Settings) -> None:
+def test_settings_read_log_level_from_env(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
 
     loaded = Settings(
@@ -95,7 +97,7 @@ def test_configure_logging_is_idempotent() -> None:
     assert len(logging.getLogger().handlers) == 1
 
 
-def test_configure_logging_uses_real_stderr(monkeypatch) -> None:
+def test_configure_logging_uses_real_stderr(monkeypatch: pytest.MonkeyPatch) -> None:
     from research_panel.core.logging import configure_logging
 
     monkeypatch.setattr(sys, "stderr", io.StringIO())

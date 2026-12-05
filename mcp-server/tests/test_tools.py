@@ -56,6 +56,10 @@ EXPECTED_TOOLS = {
     "generate_content_brief",
     "list_content_briefs",
     "get_content_brief",
+    "discover_competitors",
+    "get_competitor_discovery",
+    "accept_competitor_candidates",
+    "reject_competitor_candidates",
 }
 
 COMPETITOR_URLS = [f"https://site{index}.ru" for index in range(10)]

@@ -11,6 +11,8 @@ from tests.conftest import BACKEND_ROOT, TEST_DATABASE_URL, libpq_dsn
 EXPECTED_TABLES = {
     "app_settings",
     "audit_log",
+    "competitor_candidates",
+    "competitor_discoveries",
     "competitors",
     "content_briefs",
     "key_queries",
@@ -238,3 +240,77 @@ def test_migration_0005_content_briefs_and_recommendation_error_code(
     assert "error_code" in recommendation_columns
     assert "ix_content_briefs_run_id_created_at" in indexes
     assert "ix_content_briefs_project_id_created_at" in indexes
+
+
+def test_migration_0006_competitor_discovery_schema(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        }
+        competitor_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'competitors'"
+            )
+        }
+        app_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'app_settings'"
+            )
+        }
+        constraint = connection.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_competitors_competitor_source'"
+        ).fetchone()
+
+    assert {"competitor_candidates", "competitor_discoveries"} <= tables
+    assert {"score", "discovered_at", "best_url"} <= competitor_columns
+    assert {
+        "competitor_exclude_domains",
+        "competitor_autoadd_threshold",
+        "competitor_serp_keywords",
+        "competitor_min_sources",
+        "competitor_portal_pagesinindex",
+        "competitor_portal_vis",
+    } <= app_columns
+    assert constraint is not None
+    assert "'auto'" in constraint[0]
+
+
+def test_migration_0006_downgrade_and_upgrade() -> None:
+    from sqlalchemy.engine import make_url
+
+    database_name = "research_panel_migration_0006"
+    url = make_url(TEST_DATABASE_URL).set(database=database_name)
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{database_name}"')
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+    dsn = libpq_dsn(url.render_as_string(hide_password=False))
+    try:
+        from alembic import command
+
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "competitors", "score") is True
+            assert _has_column(connection, "app_settings", "competitor_autoadd_threshold") is True
+        command.downgrade(config, "0005")
+        with psycopg.connect(dsn) as connection:
+            assert _has_column(connection, "competitors", "score") is False
+            assert _has_column(connection, "app_settings", "competitor_autoadd_threshold") is False
+        command.upgrade(config, "head")
+    finally:
+        with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def _has_column(connection: psycopg.Connection, table: str, column: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = %s AND column_name = %s",
+        (table, column),
+    ).fetchone()
+    return row is not None

@@ -11,6 +11,7 @@ import httpx
 
 from research_panel.providers.base import (
     CheckResult,
+    CompetitorDomain,
     DashboardItem,
     DemandKeyword,
     DomainKeyword,
@@ -157,6 +158,53 @@ class KeysSoProvider:
                 continue
             keys.append(DemandKeyword(keyword=word, volume=_as_int(row.get("ws")), source=NAME))
         return keys
+
+    async def competitor_domains(
+        self,
+        domain: str,
+        *,
+        base: str,
+        top: int = 10,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]:
+        """Return competitor domains for a domain by shared organic keywords."""
+        data = await self._get(
+            "/report/simple/organic/concurents",
+            {
+                "base": base,
+                "domain": domain,
+                "top": 50 if top == 50 else 10,
+                "sort": "cnt|desc",
+                "page": 1,
+                "per_page": max(1, min(limit, 100)),
+            },
+        )
+        if data is None:
+            return []
+        competitors: list[CompetitorDomain] = []
+        for row in _rows(data):
+            name = str(row.get("name") or "").strip().lower().removeprefix("www.")
+            if not name:
+                continue
+            positions = {
+                f"it{position}": value
+                for position in (1, 3, 5, 10, 50)
+                if (value := _as_int(row.get(f"it{position}"))) is not None
+            }
+            competitors.append(
+                CompetitorDomain(
+                    domain=name,
+                    source=NAME,
+                    common_keywords=_as_int(row.get("cnt")),
+                    theme=_as_float(row.get("theme")),
+                    organic_keywords=_as_int(row.get("cnt")),
+                    visibility=_as_int(row.get("vis")),
+                    pages_in_index=_as_int(row.get("pagesinindex")),
+                    percent=_as_float(row.get("perc")),
+                    top_positions=positions,
+                )
+            )
+        return competitors
 
     async def check_connection(self) -> CheckResult:
         """Check the token and report the remaining API limit."""
@@ -310,6 +358,15 @@ def _as_int(value: Any) -> int | None:
         return value
     try:
         return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
     except (TypeError, ValueError):
         return None
 

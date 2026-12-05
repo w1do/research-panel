@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { TableSkeleton } from "@/components/common/skeletons";
+import { CompetitorDiscoverySettings } from "@/components/settings/competitor-discovery-settings";
 import { RetentionCard } from "@/components/settings/retention-card";
 import { ServiceSettingsForm } from "@/components/settings/service-settings-form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -91,6 +92,7 @@ export function SettingsPage() {
       )}
 
       <RetentionCard />
+      <CompetitorDiscoverySettings />
     </div>
   );
 }

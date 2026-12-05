@@ -6,13 +6,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Response, status
 
-from research_panel.api.deps import SessionDep
+from research_panel.api.deps import DispatcherDep, SessionDep, SettingsDep
 from research_panel.api.errors import NOT_FOUND_RESPONSE, UNAUTHORIZED_RESPONSE, VALIDATION_RESPONSE
 from research_panel.models.enums import Actor
 from research_panel.schemas.competitor import CompetitorBulkCreate, CompetitorBulkResult, CompetitorRead
+from research_panel.schemas.competitor_discovery import (
+    CandidateIdsRequest,
+    CandidateRejectResult,
+    CompetitorDiscoveryDetail,
+    CompetitorDiscoveryRead,
+)
 from research_panel.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate
 from research_panel.schemas.query import QueryBulkCreate, QueryBulkResult, QueryRead, QueryUpdate
 from research_panel.services.competitor import CompetitorService
+from research_panel.services.factory import build_services
 from research_panel.services.project import ProjectService
 from research_panel.services.query import QueryService
 
@@ -31,6 +38,10 @@ QueryId = Annotated[
 CompetitorId = Annotated[
     int,
     Path(description="Идентификатор конкурента внутри проекта.", examples=[3]),
+]
+DiscoveryId = Annotated[
+    int,
+    Path(description="Идентификатор запуска автоматического поиска конкурентов.", examples=[4]),
 ]
 
 
@@ -246,3 +257,120 @@ async def delete_competitor(
     """
     await CompetitorService(session).delete_competitor(project_id, competitor_id, actor=_ACTOR)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{project_id}/competitors/discover",
+    response_model=CompetitorDiscoveryRead,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Запустить поиск конкурентов",
+    response_description="Запуск создан и поставлен в очередь.",
+    responses={
+        401: UNAUTHORIZED_RESPONSE,
+        404: NOT_FOUND_RESPONSE,
+        409: {"description": "Поиск уже выполняется; в details есть discovery_id."},
+        422: VALIDATION_RESPONSE,
+    },
+)
+async def discover_competitors(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+    dispatcher: DispatcherDep,
+) -> CompetitorDiscoveryRead:
+    """Находит конкурентов по SERP, Keys.so и SemRush.
+
+    Сильные кандидаты добавляются автоматически, остальные остаются предложениями.
+    Если поиск уже выполняется, вернётся `409` с кодом `discovery_in_progress` и
+    `details.discovery_id`. Требует авторизации администратора.
+    """
+    services = build_services(session, settings, dispatcher=dispatcher)
+    return await services.discoveries.start(project_id, actor=Actor.UI)
+
+
+@router.get(
+    "/{project_id}/competitors/discoveries/latest",
+    response_model=CompetitorDiscoveryDetail,
+    summary="Последний поиск конкурентов",
+    response_description="Последний запуск вместе с кандидатами.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def latest_competitor_discovery(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> CompetitorDiscoveryDetail:
+    """Возвращает последний запуск поиска конкурентов и его кандидатов.
+
+    Требует авторизации администратора; если поиск ещё не запускался — `404`.
+    """
+    return await build_services(session, settings).discoveries.latest(project_id)
+
+
+@router.get(
+    "/{project_id}/competitors/discoveries/{discovery_id}",
+    response_model=CompetitorDiscoveryDetail,
+    summary="Поиск конкурентов по id",
+    response_description="Запуск вместе с кандидатами.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def get_competitor_discovery(
+    project_id: ProjectId,
+    discovery_id: DiscoveryId,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> CompetitorDiscoveryDetail:
+    """Возвращает конкретный запуск поиска конкурентов.
+
+    Требует авторизации администратора; для чужого или несуществующего запуска — `404`.
+    """
+    return await build_services(session, settings).discoveries.get(project_id, discovery_id)
+
+
+@router.post(
+    "/{project_id}/competitors/candidates/accept",
+    response_model=CompetitorBulkResult,
+    summary="Принять кандидатов",
+    response_description="Добавленные конкуренты, дубли и итоговое количество.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def accept_competitor_candidates(
+    project_id: ProjectId,
+    payload: CandidateIdsRequest,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> CompetitorBulkResult:
+    """Добавляет выбранных кандидатов в реестр конкурентов.
+
+    Уже существующие домены возвращаются в `duplicates`, превышение лимита — `limit_exceeded`.
+    Изменение пишется в журнал аудита. Требует авторизации администратора.
+    """
+    return await build_services(session, settings).discoveries.accept(
+        project_id,
+        payload.candidate_ids,
+        actor=Actor.UI,
+    )
+
+
+@router.post(
+    "/{project_id}/competitors/candidates/reject",
+    response_model=CandidateRejectResult,
+    summary="Отклонить кандидатов",
+    response_description="Сколько кандидатов отклонено.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def reject_competitor_candidates(
+    project_id: ProjectId,
+    payload: CandidateIdsRequest,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> CandidateRejectResult:
+    """Отклоняет кандидатов, чтобы они не предлагались повторно.
+
+    Изменение пишется в журнал аудита. Требует авторизации администратора.
+    """
+    return await build_services(session, settings).discoveries.reject(
+        project_id,
+        payload.candidate_ids,
+        actor=Actor.UI,
+    )

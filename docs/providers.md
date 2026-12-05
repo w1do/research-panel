@@ -139,7 +139,8 @@ update_service_settings(service="llm", model="<модель из списка>")
 - Методы стадии demand: `phrase_fullsearch` (broad match, по убыванию частотности), `phrase_related`, `phrase_questions` (`backend/research_panel/providers/semrush.py`).
 - Запрашиваемые колонки: `DEMAND_EXPORT_COLUMNS = "Ph,Nq,Cp,Kd,Co,Nr,In"` — ключ (Ph), частотность (Nq), CPC (Cp), сложность (Kd), конкуренция (Co), число результатов (Nr), интент (In). Лимит строк одного запроса — `MAX_DEMAND_LIMIT = 500`.
 - SemRush отдаёт CSV. Заголовки могут быть человекочитаемыми (`keyword difficulty`, `cpc`, `competition`, `number of results`, `intent`); их переводит в коды `_COLUMN_ALIASES`. Пустой вывод из-за заголовков раньше был именно этой проблемой, теперь исправлено.
-- `ERROR 50` и `NOTHING FOUND` — не ошибка, а пустой результат: `_parse_csv` возвращает `[]`.
+- `ERROR 50` и `NOTHING FOUND` — не ошибка, а пустой результат: `_parse_csv` возвращает `[]`. Проверка идёт по подстроке `NOTHING FOUND` в тексте ответа (`_is_nothing_found`), а не по точному коду `ERROR 50`.
+- Метод `domain_organic_organic` (`providers/semrush.py`, экспорт `Dn,Cr,Np,Or,Ot`) используется поиском конкурентов как источник сигналов `common` (`Np`, общие ключи) и кандидатов. Keys.so для того же поиска вызывает `/report/simple/organic/concurents` (`providers/keysso.py`); параметр `top` принимает только `10` или `50`, иначе подставляется `10`.
 - Пустой ответ по `phrase_fullsearch`, `phrase_related`, `phrase_questions` (и по `domain_organic`) пишет INFO-запись в лог с полем `nothing_found`: `True`, если текст содержит `NOTHING FOUND` (`_is_nothing_found`, `providers/semrush.py`; запись — в методе многострочного запроса). `phrase_this` пишет то же поле. Поле `nothing_found` — только в логе; в статус прогона оно не выводится. В статусе пустой отчёт отмечается как `0 (пусто)` (`_demand_counts_note`, `services/research.py`), ошибка — как `ошибка`.
 
 Коды ошибок SemRush (`_raise_for_text`):

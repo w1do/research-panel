@@ -4,6 +4,7 @@ from research_panel.models.app_settings import AppSettings
 from research_panel.models.audit_log import AuditLog
 from research_panel.models.base import Base
 from research_panel.models.competitor import Competitor
+from research_panel.models.competitor_discovery import CompetitorCandidate, CompetitorDiscovery
 from research_panel.models.content_brief import ContentBrief
 from research_panel.models.metric import Metric
 from research_panel.models.project import Project
@@ -18,6 +19,8 @@ __all__ = [
     "AuditLog",
     "Base",
     "Competitor",
+    "CompetitorCandidate",
+    "CompetitorDiscovery",
     "ContentBrief",
     "KeyQuery",
     "Metric",

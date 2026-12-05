@@ -107,6 +107,22 @@ class DemandKeyword:
 
 
 @dataclass(frozen=True, slots=True)
+class CompetitorDomain:
+    """A competing domain discovered by a keyword provider."""
+
+    domain: str
+    source: str
+    common_keywords: int | None = None
+    theme: float | None = None
+    organic_keywords: int | None = None
+    organic_traffic: int | None = None
+    visibility: int | None = None
+    pages_in_index: int | None = None
+    percent: float | None = None
+    top_positions: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardItem:
     """Domain position in the Keys.so keyword dashboard."""
 
@@ -190,6 +206,15 @@ class KeysProviderProtocol(Protocol):
 
     async def similar_keys(self, keyword: str, *, base: str, limit: int) -> list[DemandKeyword]: ...
 
+    async def competitor_domains(
+        self,
+        domain: str,
+        *,
+        base: str,
+        top: int = 10,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]: ...
+
     async def check_connection(self) -> CheckResult: ...
 
 
@@ -205,6 +230,14 @@ class SemrushProviderProtocol(Protocol):
     async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
 
     async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+
+    async def domain_organic_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]: ...
 
     async def check_connection(self) -> CheckResult: ...
 

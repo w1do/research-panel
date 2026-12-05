@@ -44,3 +44,11 @@ export function getConfigurationErrorCode(error: unknown): ConfigurationErrorCod
   }
   return null;
 }
+
+export function getDiscoveryInProgressId(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.code !== "discovery_in_progress") return null;
+  if (typeof error.details !== "object" || error.details === null) return null;
+  const discoveryId = (error.details as Record<string, unknown>).discovery_id;
+  const parsed = typeof discoveryId === "number" ? discoveryId : Number(discoveryId);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}

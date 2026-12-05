@@ -40,6 +40,17 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
               >
                 {competitor.url}
               </p>
+              {competitor.best_url ? (
+                <a
+                  href={competitor.best_url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="mt-0.5 block max-w-[240px] truncate text-[10px] text-primary/80 hover:underline"
+                  title={competitor.best_url}
+                >
+                  {competitor.best_url}
+                </a>
+              ) : null}
             </div>
           );
         },
@@ -69,10 +80,31 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
       {
         accessorKey: "source",
         header: "Источник",
+        cell: ({ row }) => {
+          const labels = {
+            manual: "Вручную",
+            serp: "Из подбора",
+            auto: "Добавлен автоматически",
+          } as const;
+          const variants = {
+            manual: "outline",
+            serp: "info",
+            auto: "success",
+          } as const;
+          return (
+            <Badge variant={variants[row.original.source]} className="font-normal">
+              {labels[row.original.source] ?? row.original.source}
+            </Badge>
+          );
+        },
+      },
+      {
+        accessorKey: "score",
+        header: "Score",
         cell: ({ row }) => (
-          <Badge variant="outline" className="font-normal">
-            {row.original.source || "manual"}
-          </Badge>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {row.original.score === null ? "—" : `${Math.round(row.original.score * 100)}%`}
+          </span>
         ),
       },
       {

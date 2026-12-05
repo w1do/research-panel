@@ -8,6 +8,7 @@ from typing import Any
 
 from research_panel.providers.base import (
     CheckResult,
+    CompetitorDomain,
     DemandKeyword,
     DomainKeyword,
     KeywordDashboard,
@@ -25,6 +26,7 @@ class RecordingDispatcher:
         self.runs: list[int] = []
         self.recommendations: list[int] = []
         self.briefs: list[int] = []
+        self.discoveries: list[int] = []
 
     async def dispatch_run(self, run_id: int) -> None:
         self.runs.append(run_id)
@@ -34,6 +36,9 @@ class RecordingDispatcher:
 
     async def dispatch_brief(self, brief_id: int) -> None:
         self.briefs.append(brief_id)
+
+    async def dispatch_competitor_discovery(self, discovery_id: int) -> None:
+        self.discoveries.append(discovery_id)
 
 
 @dataclass
@@ -68,6 +73,7 @@ class FakeKeys:
     similar: list[DemandKeyword] = field(default_factory=list)
     error: ProviderError | None = None
     domain_errors: dict[str, ProviderError] = field(default_factory=dict)
+    competitors: list[CompetitorDomain] = field(default_factory=list)
     name: str = "keysso"
     calls: int = 0
 
@@ -91,6 +97,18 @@ class FakeKeys:
             raise self.error
         return self.similar
 
+    async def competitor_domains(
+        self,
+        domain: str,
+        *,
+        base: str,
+        top: int = 10,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]:
+        if self.error is not None:
+            raise self.error
+        return self.competitors
+
     async def check_connection(self) -> CheckResult:
         return CheckResult(status="ok", message="ok")
 
@@ -101,6 +119,7 @@ class FakeSemrush:
     related: list[DemandKeyword] = field(default_factory=list)
     questions: list[DemandKeyword] = field(default_factory=list)
     fullsearch: list[DemandKeyword] = field(default_factory=list)
+    competitors: list[CompetitorDomain] = field(default_factory=list)
     error: ProviderError | None = None
     name: str = "semrush"
     calls: int = 0
@@ -136,6 +155,19 @@ class FakeSemrush:
         if self.error is not None:
             raise self.error
         return self.questions
+
+    async def domain_organic_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]:
+        self.databases.append(database)
+        self.limits.append(limit)
+        if self.error is not None:
+            raise self.error
+        return self.competitors
 
     async def check_connection(self) -> CheckResult:
         return CheckResult(status="ok", message="ok")

@@ -35,8 +35,23 @@ class CompetitorRead(BaseModel):
         examples=["Некорректный URL"],
     )
     source: CompetitorSource = Field(
-        description="Как конкурент попал в проект: добавлен вручную или найден в выдаче.",
+        description="Как конкурент попал в проект: вручную, из выдачи или автоматическим отбором.",
         examples=["manual"],
+    )
+    score: float | None = Field(
+        default=None,
+        description="Оценка автоматического отбора от 0 до 1; null для ручных конкурентов.",
+        examples=[0.72],
+    )
+    best_url: str | None = Field(
+        default=None,
+        description="Лучшая страница конкурента из нашей выдачи; null — не найдена.",
+        examples=["https://competitor.ru/services"],
+    )
+    discovered_at: datetime | None = Field(
+        default=None,
+        description="Момент последнего автоматического обнаружения; null для ручных конкурентов.",
+        examples=["2026-12-05T09:00:00Z"],
     )
     created_at: datetime = Field(
         description="Момент добавления конкурента в UTC.",

@@ -57,6 +57,12 @@ SAFE_VALUE_ARGUMENTS = frozenset(
         "format",
         "wait",
         "timeout_seconds",
+        "discovery_id",
+        "competitor_autoadd_threshold",
+        "competitor_serp_keywords",
+        "competitor_min_sources",
+        "competitor_portal_pagesinindex",
+        "competitor_portal_vis",
     }
 )
 CALL_ID_LENGTH = 8

@@ -6,9 +6,10 @@ backend and returned only as masks.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import Field
 from research_panel.models.enums import Actor, ServiceName
 from research_panel.schemas.settings import (
     AppSettingsUpdate,
@@ -146,16 +147,50 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
 
     @mcp.tool()
     async def update_app_settings(
-        retention_days: int | None = None,
+        retention_days: Annotated[
+            int | None,
+            Field(ge=1, le=3650, description="Сколько дней хранить историю (1..3650)."),
+        ] = None,
         pages_proxy_url: str | None = None,
         clear_pages_proxy_url: bool = False,
+        competitor_exclude_domains: Annotated[
+            list[str] | None,
+            Field(
+                description="Домены, исключаемые из автопоиска конкурентов; пустой список очищает.",
+            ),
+        ] = None,
+        competitor_autoadd_threshold: Annotated[
+            float | None,
+            Field(ge=0, le=1, description="Порог score 0..1 для авто-добавления кандидатов."),
+        ] = None,
+        competitor_serp_keywords: Annotated[
+            int | None,
+            Field(ge=1, le=200, description="Сколько ключей проекта брать для SERP-сигнала."),
+        ] = None,
+        competitor_min_sources: Annotated[
+            int | None,
+            Field(ge=1, le=3, description="Минимум независимых источников для авто-добавления."),
+        ] = None,
+        competitor_portal_pagesinindex: Annotated[
+            int | None,
+            Field(ge=0, description="Порог pagesinindex, выше которого домен считается порталом."),
+        ] = None,
+        competitor_portal_vis: Annotated[
+            int | None,
+            Field(ge=0, description="Порог vis, выше которого домен считается порталом."),
+        ] = None,
     ) -> dict[str, Any]:
         """Изменить настройки приложения.
 
         retention_days — сколько дней хранить историю (1..3650);
         pages_proxy_url задаёт прокси для загрузки страниц, clear_pages_proxy_url
-        удаляет его. Прокси write-only: в ответе только маска. Передавай
-        только те поля, которые нужно изменить.
+        удаляет его. competitor_exclude_domains исключает домены из автопоиска
+        конкурентов (пустой список очищает), competitor_autoadd_threshold задаёт
+        порог авто-добавления, competitor_serp_keywords — число ключей для
+        SERP-сигнала, competitor_min_sources — минимум источников,
+        competitor_portal_pagesinindex и competitor_portal_vis — пороги порталов.
+        Прокси write-only: в ответе только маска. Передавай только те поля,
+        которые нужно изменить.
         """
         if pages_proxy_url is not None and clear_pages_proxy_url:
             raise validation_error("нельзя одновременно передать pages_proxy_url и clear_pages_proxy_url")
@@ -166,6 +201,15 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             values["pages_proxy_url"] = pages_proxy_url
         if clear_pages_proxy_url:
             values["pages_proxy_url"] = None
+        competitor_values: dict[str, Any] = {
+            "competitor_exclude_domains": competitor_exclude_domains,
+            "competitor_autoadd_threshold": competitor_autoadd_threshold,
+            "competitor_serp_keywords": competitor_serp_keywords,
+            "competitor_min_sources": competitor_min_sources,
+            "competitor_portal_pagesinindex": competitor_portal_pagesinindex,
+            "competitor_portal_vis": competitor_portal_vis,
+        }
+        values.update({key: value for key, value in competitor_values.items() if value is not None})
         payload = AppSettingsUpdate(**values)
         with domain_errors():
             async with runtime.services() as services:

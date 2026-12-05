@@ -10,6 +10,7 @@ from research_panel.core.config import Settings
 from research_panel.providers.registry import ProviderFactory
 from research_panel.services.brief import BriefService
 from research_panel.services.competitor import CompetitorService
+from research_panel.services.competitor_discovery_service import CompetitorDiscoveryService
 from research_panel.services.dispatch_protocol import RunDispatcher
 from research_panel.services.monitoring import MonitoringService
 from research_panel.services.project import ProjectService
@@ -35,6 +36,7 @@ class Services:
     monitoring: MonitoringService
     settings: SettingsService
     briefs: BriefService
+    discoveries: CompetitorDiscoveryService
 
 
 def build_services(
@@ -66,4 +68,10 @@ def build_services(
         ),
         settings=SettingsService(session, settings),
         briefs=BriefService(session, settings, dispatcher=dispatcher),
+        discoveries=CompetitorDiscoveryService(
+            session,
+            settings,
+            dispatcher=dispatcher,
+            provider_factory=provider_factory,
+        ),
     )

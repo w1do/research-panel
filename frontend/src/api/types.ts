@@ -122,14 +122,76 @@ export interface QueryUpdatePayload {
   is_main?: boolean;
 }
 
+export type CompetitorSource = "manual" | "serp" | "auto";
+
 export interface Competitor {
   id: number;
   url: string;
   domain: string;
   is_valid: boolean;
   error: string | null;
-  source: "manual" | "serp" | string;
+  source: CompetitorSource;
+  score: number | null;
+  best_url: string | null;
+  discovered_at: string | null;
   created_at: string;
+}
+
+export type CandidateStatus = "pending" | "accepted" | "rejected" | "auto_added";
+export type DiscoveryStatus = "pending" | "running" | "success" | "partial" | "error";
+
+export interface DiscoverySourceStatus {
+  status: string;
+  items?: number;
+  error?: string | null;
+  [key: string]: unknown;
+}
+
+export interface DiscoveryStats {
+  candidates?: number;
+  auto_added?: number;
+  suggestions?: number;
+  rejected_skipped?: number;
+  valid_competitors?: number;
+}
+
+export interface CompetitorCandidate {
+  id: number;
+  project_id: number;
+  discovery_id: number;
+  domain: string;
+  url: string;
+  best_url: string | null;
+  score: number | null;
+  sources: string[];
+  signals: Record<string, unknown>;
+  reason: string;
+  status: CandidateStatus;
+  created_at: string;
+}
+
+export interface CompetitorDiscovery {
+  id: number;
+  project_id: number;
+  status: DiscoveryStatus;
+  error: string | null;
+  source_statuses: Record<string, DiscoverySourceStatus>;
+  stats: DiscoveryStats;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface CompetitorDiscoveryDetail extends CompetitorDiscovery {
+  candidates: CompetitorCandidate[];
+}
+
+export interface CandidateIdsPayload {
+  candidate_ids: number[];
+}
+
+export interface CandidateRejectResult {
+  rejected: number;
 }
 
 export interface CompetitorInvalid {
@@ -519,6 +581,12 @@ export interface AppSettings {
   retention_days: number;
   has_pages_proxy: boolean;
   pages_proxy_url_masked: string | null;
+  competitor_exclude_domains: string[];
+  competitor_autoadd_threshold: number;
+  competitor_serp_keywords: number;
+  competitor_min_sources: number;
+  competitor_portal_pagesinindex: number;
+  competitor_portal_vis: number;
   timezone: string;
   monitoring_schedule: string;
   updated_at: string | null;
@@ -527,6 +595,12 @@ export interface AppSettings {
 export interface AppSettingsUpdate {
   retention_days?: number;
   pages_proxy_url?: string | null;
+  competitor_exclude_domains?: string[];
+  competitor_autoadd_threshold?: number;
+  competitor_serp_keywords?: number;
+  competitor_min_sources?: number;
+  competitor_portal_pagesinindex?: number;
+  competitor_portal_vis?: number;
 }
 
 export interface ValidationIssue {

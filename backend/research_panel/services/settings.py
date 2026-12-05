@@ -13,7 +13,16 @@ from research_panel.core.config import Settings
 from research_panel.core.exceptions import UpstreamError, ValidationFailed
 from research_panel.core.logging import get_logger
 from research_panel.core.security import SecretCipher, mask_proxy_url, mask_secret
-from research_panel.models.app_settings import DEFAULT_RETENTION_DAYS, AppSettings
+from research_panel.models.app_settings import (
+    DEFAULT_COMPETITOR_AUTOADD_THRESHOLD,
+    DEFAULT_COMPETITOR_EXCLUDE_DOMAINS,
+    DEFAULT_COMPETITOR_MIN_SOURCES,
+    DEFAULT_COMPETITOR_PORTAL_PAGESININDEX,
+    DEFAULT_COMPETITOR_PORTAL_VIS,
+    DEFAULT_COMPETITOR_SERP_KEYWORDS,
+    DEFAULT_RETENTION_DAYS,
+    AppSettings,
+)
 from research_panel.models.enums import Actor, ServiceName
 from research_panel.models.service_setting import ServiceSetting
 from research_panel.providers.base import CheckResult, ProviderError, code_for_provider_error
@@ -254,6 +263,28 @@ class SettingsService:
             pages_proxy_url_masked=mask_proxy_url(pages_proxy),
             timezone=self._settings.tz,
             monitoring_schedule="00:00",
+            competitor_exclude_domains=list(
+                row.competitor_exclude_domains
+                if row is not None and row.competitor_exclude_domains is not None
+                else DEFAULT_COMPETITOR_EXCLUDE_DOMAINS
+            ),
+            competitor_autoadd_threshold=(
+                row.competitor_autoadd_threshold if row is not None else DEFAULT_COMPETITOR_AUTOADD_THRESHOLD
+            ),
+            competitor_serp_keywords=(
+                row.competitor_serp_keywords if row is not None else DEFAULT_COMPETITOR_SERP_KEYWORDS
+            ),
+            competitor_min_sources=(
+                row.competitor_min_sources if row is not None else DEFAULT_COMPETITOR_MIN_SOURCES
+            ),
+            competitor_portal_pagesinindex=(
+                row.competitor_portal_pagesinindex
+                if row is not None
+                else DEFAULT_COMPETITOR_PORTAL_PAGESININDEX
+            ),
+            competitor_portal_vis=(
+                row.competitor_portal_vis if row is not None else DEFAULT_COMPETITOR_PORTAL_VIS
+            ),
             updated_at=row.updated_at if row is not None else None,
         )
 
@@ -270,6 +301,18 @@ class SettingsService:
             await self._session.flush()
         if "retention_days" in fields and payload.retention_days is not None:
             row.retention_days = payload.retention_days
+        if "competitor_exclude_domains" in fields and payload.competitor_exclude_domains is not None:
+            row.competitor_exclude_domains = payload.competitor_exclude_domains
+        if "competitor_autoadd_threshold" in fields and payload.competitor_autoadd_threshold is not None:
+            row.competitor_autoadd_threshold = payload.competitor_autoadd_threshold
+        if "competitor_serp_keywords" in fields and payload.competitor_serp_keywords is not None:
+            row.competitor_serp_keywords = payload.competitor_serp_keywords
+        if "competitor_min_sources" in fields and payload.competitor_min_sources is not None:
+            row.competitor_min_sources = payload.competitor_min_sources
+        if "competitor_portal_pagesinindex" in fields and payload.competitor_portal_pagesinindex is not None:
+            row.competitor_portal_pagesinindex = payload.competitor_portal_pagesinindex
+        if "competitor_portal_vis" in fields and payload.competitor_portal_vis is not None:
+            row.competitor_portal_vis = payload.competitor_portal_vis
         markers: dict[str, str] = {}
         if "pages_proxy_url" in fields:
             if payload.pages_proxy_url is None:

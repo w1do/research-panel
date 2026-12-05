@@ -1,8 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Competitor, CompetitorsAddResult, CompetitorsPayload } from "@/api/types";
+import type {
+  CandidateIdsPayload,
+  CandidateRejectResult,
+  Competitor,
+  CompetitorDiscovery,
+  CompetitorDiscoveryDetail,
+  CompetitorsAddResult,
+  CompetitorsPayload,
+} from "@/api/types";
 
-import { api } from "../client";
+import { api, ApiError } from "../client";
 import { queryKeys } from "../query-keys";
 
 export function useCompetitors(projectId: number | null) {
@@ -33,6 +41,98 @@ export function useDeleteCompetitor(projectId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.competitors(projectId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+function isDiscoveryActive(status: string | undefined): boolean {
+  return status === "pending" || status === "running";
+}
+
+export function useLatestDiscovery(projectId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.latestDiscovery(projectId ?? 0),
+    queryFn: async ({ signal }): Promise<CompetitorDiscoveryDetail | null> => {
+      try {
+        return await api.get<CompetitorDiscoveryDetail>(
+          `/projects/${projectId}/competitors/discoveries/latest`,
+          signal,
+        );
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: projectId !== null,
+    retry: false,
+    refetchInterval: (query) =>
+      isDiscoveryActive(query.state.data?.status) ? 3000 : false,
+  });
+}
+
+export function useDiscovery(projectId: number | null, discoveryId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.discovery(projectId ?? 0, discoveryId ?? 0),
+    queryFn: ({ signal }) =>
+      api.get<CompetitorDiscoveryDetail>(
+        `/projects/${projectId}/competitors/discoveries/${discoveryId}`,
+        signal,
+      ),
+    enabled: projectId !== null && discoveryId !== null,
+    retry: false,
+    refetchInterval: (query) =>
+      isDiscoveryActive(query.state.data?.status) ? 3000 : false,
+  });
+}
+
+export function useStartDiscovery(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<CompetitorDiscovery>(`/projects/${projectId}/competitors/discover`),
+    onSuccess: (discovery) => {
+      queryClient.setQueryData<CompetitorDiscoveryDetail | null>(
+        queryKeys.latestDiscovery(projectId),
+        (current) =>
+          current && current.id === discovery.id
+            ? current
+            : { ...discovery, candidates: [] },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.latestDiscovery(projectId) });
+    },
+  });
+}
+
+export function useAcceptCandidates(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ candidateIds }: { candidateIds: number[]; discoveryId: number }) =>
+      api.post<CompetitorsAddResult>(`/projects/${projectId}/competitors/candidates/accept`, {
+        candidate_ids: candidateIds,
+      } satisfies CandidateIdsPayload),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.competitors(projectId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.latestDiscovery(projectId) });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.discovery(projectId, variables.discoveryId),
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+    },
+  });
+}
+
+export function useRejectCandidates(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ candidateIds }: { candidateIds: number[]; discoveryId: number }) =>
+      api.post<CandidateRejectResult>(`/projects/${projectId}/competitors/candidates/reject`, {
+        candidate_ids: candidateIds,
+      } satisfies CandidateIdsPayload),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.latestDiscovery(projectId) });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.discovery(projectId, variables.discoveryId),
+      });
     },
   });
 }

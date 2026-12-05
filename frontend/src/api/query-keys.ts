@@ -19,6 +19,10 @@ export const queryKeys = {
   projects: ["projects"] as const,
   project: (id: number) => ["projects", id] as const,
   competitors: (projectId: number) => ["projects", projectId, "competitors"] as const,
+  latestDiscovery: (projectId: number) =>
+    ["projects", projectId, "competitors", "discovery", "latest"] as const,
+  discovery: (projectId: number, discoveryId: number) =>
+    ["projects", projectId, "competitors", "discovery", discoveryId] as const,
   runs: (projectId: number, kind?: RunKind) =>
     ["projects", projectId, "runs", kind ?? "all"] as const,
   run: (runId: number) => ["runs", runId] as const,

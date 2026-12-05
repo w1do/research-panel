@@ -1,0 +1,32 @@
+{
+  "current_page": 1,
+  "per_page": 2,
+  "last_page": 1,
+  "total": 2,
+  "data": [
+    {
+      "name": "competitor.ru",
+      "perc": 28.1,
+      "theme": 34.7,
+      "cnt": 479138,
+      "it1": 86990,
+      "it3": 302770,
+      "it5": 455279,
+      "it10": 742944,
+      "it50": 1683529,
+      "pagesinindex": 117711,
+      "vis": 110373
+    },
+    {
+      "name": "small.ru",
+      "perc": 5.2,
+      "theme": 12.5,
+      "cnt": 42,
+      "it1": 1,
+      "it3": 10,
+      "it10": 35,
+      "pagesinindex": 120,
+      "vis": 300
+    }
+  ]
+}

@@ -10,6 +10,7 @@ from research_panel.core.db import Database
 from research_panel.core.logging import get_logger
 from research_panel.providers.registry import ProviderFactory
 from research_panel.services.brief import BriefService
+from research_panel.services.competitor_discovery_service import CompetitorDiscoveryService
 from research_panel.services.dispatch_protocol import RunDispatcher
 from research_panel.services.recommendation import RecommendationService
 from research_panel.services.research import ResearchService
@@ -19,6 +20,7 @@ logger = get_logger(__name__)
 CELERY_RUN_TASK = "research_panel.execute_run"
 CELERY_RECOMMENDATION_TASK = "research_panel.generate_recommendation"
 CELERY_BRIEF_TASK = "research_panel.generate_brief"
+CELERY_COMPETITOR_DISCOVERY_TASK = "research_panel.discover_competitors"
 
 
 class CeleryDispatcher:
@@ -32,6 +34,9 @@ class CeleryDispatcher:
 
     async def dispatch_brief(self, brief_id: int) -> None:
         await asyncio.to_thread(_send_task, CELERY_BRIEF_TASK, brief_id)
+
+    async def dispatch_competitor_discovery(self, discovery_id: int) -> None:
+        await asyncio.to_thread(_send_task, CELERY_COMPETITOR_DISCOVERY_TASK, discovery_id)
 
 
 class InlineDispatcher:
@@ -54,6 +59,9 @@ class InlineDispatcher:
 
     async def dispatch_brief(self, brief_id: int) -> None:
         self._spawn(self._generate_brief(brief_id))
+
+    async def dispatch_competitor_discovery(self, discovery_id: int) -> None:
+        self._spawn(self._discover_competitors(discovery_id))
 
     async def _execute_run(self, run_id: int) -> None:
         database = Database.create(self._settings.database_url)
@@ -80,6 +88,18 @@ class InlineDispatcher:
         try:
             async with database.session() as session:
                 await BriefService(session, self._settings).generate(brief_id)
+        finally:
+            await database.dispose()
+
+    async def _discover_competitors(self, discovery_id: int) -> None:
+        database = Database.create(self._settings.database_url)
+        try:
+            async with database.session() as session:
+                await CompetitorDiscoveryService(
+                    session,
+                    self._settings,
+                    provider_factory=self._provider_factory,
+                ).execute(discovery_id)
         finally:
             await database.dispose()
 

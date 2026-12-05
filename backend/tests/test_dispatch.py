@@ -28,11 +28,13 @@ async def test_celery_dispatcher_sends_task_names(monkeypatch: pytest.MonkeyPatc
     await dispatcher.dispatch_run(7)
     await dispatcher.dispatch_recommendation(8)
     await dispatcher.dispatch_brief(9)
+    await dispatcher.dispatch_competitor_discovery(10)
 
     assert recorded == [
         ("research_panel.execute_run", 7),
         ("research_panel.generate_recommendation", 8),
         ("research_panel.generate_brief", 9),
+        ("research_panel.discover_competitors", 10),
     ]
 
 

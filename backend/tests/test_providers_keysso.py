@@ -325,3 +325,29 @@ async def test_check_connection_reports_api_limit() -> None:
 
     assert result.status == "ok"
     assert "25000" in result.message
+
+
+async def test_competitor_domains_are_parsed() -> None:
+    payload = fixture_json("keysso_competitors.json")
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return json_response(payload)
+
+    async with mock_client(handler) as client:
+        provider = KeysSoProvider("token", base_url="https://keysso.test", client=client)
+        competitors = await provider.competitor_domains("example.ru", base="msk", top=10, limit=50)
+
+    assert [item.domain for item in competitors] == ["competitor.ru", "small.ru"]
+    assert competitors[0].common_keywords == 479138
+    assert competitors[0].theme == 34.7
+    assert competitors[0].pages_in_index == 117711
+    assert competitors[0].visibility == 110373
+    assert competitors[0].top_positions["it10"] == 742944
+    request = captured[0]
+    assert request.url.params["base"] == "msk"
+    assert request.url.params["domain"] == "example.ru"
+    assert request.url.params["top"] == "10"
+    assert request.url.params["sort"] == "cnt|desc"
+    assert request.url.params["per_page"] == "50"

@@ -57,6 +57,12 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
    выключить ежедневные прогоны, run_monitoring — запустить вручную сейчас,
    get_monitoring_series — динамика позиций и видимости по дням,
    get_monitoring_diff — что изменилось с прошлого прогона.
+9. Конкуренты: discover_competitors запускает автопоиск по выдаче, Keys.so и
+   SemRush; при ошибке discovery_in_progress поиск уже идёт — возьми discovery_id
+   из details. get_competitor_discovery отдаёт запуск с кандидатами,
+   accept_competitor_candidates добавляет выбранных в реестр,
+   reject_competitor_candidates отклоняет. У добавленных конкурентов есть source,
+   score, best_url и discovered_at.
 
 Правила:
 - Все изменения выполняются от имени actor=mcp и triggered_by=mcp, попадают в audit_log.
@@ -65,8 +71,8 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
   research_keyword в этом случае просто ждёт текущий прогон.
 - Ошибки домена приходят как isError; текст начинается с кода, затем идёт сообщение
   и details, если они есть: not_found, validation_failed, limit_exceeded,
-  run_in_progress, snapshot_not_found, sources_not_configured, llm_not_configured,
-  provider_error, confirmation_required. internal — непредвиденная ошибка сервера
+  run_in_progress, discovery_in_progress, snapshot_not_found, sources_not_configured,
+  llm_not_configured, provider_error, confirmation_required. internal — непредвиденная ошибка сервера
   с call_id для поддержки. Неверный или отсутствующий токен отсекается до вызова
   инструментов: HTTP 401 с кодом unauthorized.\
 """

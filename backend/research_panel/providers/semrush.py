@@ -14,6 +14,7 @@ import httpx
 from research_panel.core.logging import get_logger
 from research_panel.providers.base import (
     CheckResult,
+    CompetitorDomain,
     DemandKeyword,
     DomainKeyword,
     ProviderError,
@@ -39,7 +40,28 @@ DEMAND_SORT = "nq_desc"
 _EMPTY_STATUSES: frozenset[int] = frozenset()
 _AUTH_ERRORS = frozenset({120, 121, 122})
 _QUOTA_ERRORS = frozenset({130, 131, 132, 133, 134})
-_KNOWN_COLUMNS = frozenset({"Ph", "Po", "Nq", "Cp", "Ur", "Tr", "Tc", "Co", "Nr", "Td", "Kd", "In", "Sf"})
+_KNOWN_COLUMNS = frozenset(
+    {
+        "Ph",
+        "Po",
+        "Nq",
+        "Cp",
+        "Ur",
+        "Tr",
+        "Tc",
+        "Co",
+        "Nr",
+        "Td",
+        "Kd",
+        "In",
+        "Sf",
+        "Dn",
+        "Cr",
+        "Np",
+        "Or",
+        "Ot",
+    }
+)
 
 
 class SemRushProvider:
@@ -153,6 +175,47 @@ class SemRushProvider:
             )
             return None
         return _demand_keyword(rows[0], fallback=phrase)
+
+    async def domain_organic_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 50,
+    ) -> list[CompetitorDomain]:
+        """Return domains competing with a domain in organic search."""
+        text = await self._get(
+            self._params(
+                type_="domain_organic_organic",
+                database=database,
+                extra={
+                    "domain": domain,
+                    "export_columns": "Dn,Cr,Np,Or,Ot",
+                    "display_limit": max(1, min(limit, MAX_DEMAND_LIMIT)),
+                },
+            )
+        )
+        competitors: list[CompetitorDomain] = []
+        for row in _parse_csv(text):
+            name = (row.get("Dn") or "").strip().lower().removeprefix("www.")
+            if not name:
+                continue
+            competitors.append(
+                CompetitorDomain(
+                    domain=name,
+                    source=NAME,
+                    common_keywords=_as_int(row.get("Np")),
+                    organic_keywords=_as_int(row.get("Or")),
+                    organic_traffic=_as_int(row.get("Ot")),
+                )
+            )
+        if not competitors:
+            logger.info(
+                "semrush: domain_organic_organic returned no rows for %r (nothing_found=%s)",
+                domain,
+                _is_nothing_found(text),
+            )
+        return competitors
 
     async def check_connection(self) -> CheckResult:
         """Check the API key and report the remaining API units."""
@@ -414,6 +477,12 @@ _COLUMN_ALIASES: dict[str, str] = {
     "keyword difficulty index": "Kd",
     "intent": "In",
     "serp features": "Sf",
+    "domain": "Dn",
+    "competition level": "Cr",
+    "competitor relevance": "Cr",
+    "common keywords": "Np",
+    "organic keywords": "Or",
+    "organic traffic": "Ot",
 }
 
 

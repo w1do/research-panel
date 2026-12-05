@@ -88,6 +88,14 @@
     "updatedAt": "2026-12-04T15:53:21.984Z"
   },
   {
+    "relativePath": "frontend/src/api/hooks/use-competitors.ts",
+    "summary": "Хуки конкурентов и автоподбора: latest/detail с polling 3 с, запуск, accept/reject и инвалидация реестра.",
+    "role": "module",
+    "contentHash": "f09de2782c4bfb2cde8e777365312ad5dd48a1e9ba7f5e7b92b512a17b266b12",
+    "author": "agent",
+    "updatedAt": "2026-12-05T09:22:49.681Z"
+  },
+  {
     "relativePath": "frontend/src/api/hooks/use-research.ts",
     "summary": "Хуки прогонов; useRunAnalysis загружает детерминированный анализ через GET /runs/{id}/analysis с ключом runAnalysis.",
     "role": "module",
@@ -102,6 +110,14 @@
     "contentHash": "b3bbf80430ace8656d135cf02358a7540eccbd8eff26d44a95614bef36e8ecd5",
     "author": "agent",
     "updatedAt": "2026-12-04T15:16:40.752Z"
+  },
+  {
+    "relativePath": "frontend/src/components/competitors/competitor-discovery.tsx",
+    "summary": "Автоподбор конкурентов: запуск, 409 attach, polling, статусы источников, кандидаты, accept/reject и limit_exceeded.",
+    "role": "module",
+    "contentHash": "5b8e67cdd1690f96e488edbf730fcebe68d82930e5c7a6d8cbc32943abb57c4f",
+    "author": "agent",
+    "updatedAt": "2026-12-05T09:22:49.670Z"
   },
   {
     "relativePath": "frontend/src/components/research/analysis-opportunities.tsx",
@@ -166,6 +182,14 @@
     "contentHash": "0b184a1f4bf4702adc2468ef3267816ca048f95c07fc2b10b2415d708684cc04",
     "author": "agent",
     "updatedAt": "2026-12-04T16:03:16.095Z"
+  },
+  {
+    "relativePath": "frontend/src/components/settings/competitor-discovery-settings.tsx",
+    "summary": "Настройки автоподбора: исключения, порог/ключи/источники/порталы, валидация и PATCH только изменённых полей.",
+    "role": "module",
+    "contentHash": "fba43487d703e1035c005dec75320c92d6d0b43faa63677a805f151a71878b6a",
+    "author": "agent",
+    "updatedAt": "2026-12-05T09:22:49.690Z"
   },
   {
     "relativePath": "frontend/src/lib/llm-errors.ts",
@@ -238,6 +262,14 @@
     "contentHash": "411666ee24bf8aa008ef32389482efce2e57b14ea174ccae4e4fd431c38b1c9c",
     "author": "agent",
     "updatedAt": "2026-12-03T18:37:35.367Z"
+  },
+  {
+    "relativePath": "mcp-server/research_panel_mcp/tools/discovery.py",
+    "summary": "MCP-инструменты автопоиска конкурентов: запуск с ожиданием и привязкой к discovery_in_progress, просмотр последнего/по id, приём и отклонение кандидатов.",
+    "role": "module",
+    "contentHash": "52b83fcda7c625af4539157a7ad18a5e2d84368029ff919d55e0e9efb8ba5a24",
+    "author": "agent",
+    "updatedAt": "2026-12-05T09:06:48.336Z"
   },
   {
     "relativePath": "mcp-server/research_panel_mcp/tools/monitoring.py",
@@ -342,6 +374,14 @@
     "contentHash": "c1bdfe99d980866ffc165eb4b45fab0e3d947a5480ccacb2a4435daa71031864",
     "author": "agent",
     "updatedAt": "2026-12-03T03:23:51.667Z"
+  },
+  {
+    "relativePath": "mcp-server/tests/test_discovery.py",
+    "summary": "Тесты автопоиска конкурентов: старт/409-привязка, wait success и таймаут, latest/by-id, приём с дублями, отклонение, competitor_* в настройках приложения.",
+    "role": "test",
+    "contentHash": "cd90a18e76d1051a3c390e606e31a5ec62a7282f798eebdbc5e20dcf42e53506",
+    "author": "agent",
+    "updatedAt": "2026-12-05T09:06:48.346Z"
   },
   {
     "relativePath": "mcp-server/tests/test_monitoring.py",

@@ -205,6 +205,12 @@ async def test_app_settings_contract(auth_client: AsyncClient) -> None:
         "pages_proxy_url_masked",
         "timezone",
         "monitoring_schedule",
+        "competitor_exclude_domains",
+        "competitor_autoadd_threshold",
+        "competitor_serp_keywords",
+        "competitor_min_sources",
+        "competitor_portal_pagesinindex",
+        "competitor_portal_vis",
         "updated_at",
     }
     assert body["retention_days"] == 365
@@ -284,3 +290,36 @@ async def test_llm_models_work_for_disabled_service_with_key(
 
     assert response.status_code == 200
     assert response.json() == [{"id": "deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash"}]
+
+
+async def test_app_settings_competitor_discovery_contract(auth_client: AsyncClient) -> None:
+    initial = await auth_client.get("/api/settings/app")
+    body = initial.json()
+    assert body["competitor_autoadd_threshold"] == 0.5
+    assert body["competitor_serp_keywords"] == 20
+    assert body["competitor_min_sources"] == 2
+    assert "vk.com" in body["competitor_exclude_domains"]
+
+    updated = await auth_client.patch(
+        "/api/settings/app",
+        json={
+            "competitor_exclude_domains": ["https://vk.com", "youtube.com", "vk.com"],
+            "competitor_autoadd_threshold": 0.7,
+            "competitor_serp_keywords": 10,
+            "competitor_min_sources": 3,
+            "competitor_portal_pagesinindex": 50000,
+            "competitor_portal_vis": 10000,
+        },
+    )
+
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["competitor_exclude_domains"] == ["vk.com", "youtube.com"]
+    assert body["competitor_autoadd_threshold"] == 0.7
+    assert body["competitor_serp_keywords"] == 10
+    assert body["competitor_min_sources"] == 3
+    assert body["competitor_portal_pagesinindex"] == 50000
+    assert body["competitor_portal_vis"] == 10000
+
+    invalid = await auth_client.patch("/api/settings/app", json={"competitor_autoadd_threshold": 1.5})
+    assert invalid.status_code == 422

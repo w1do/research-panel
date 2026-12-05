@@ -90,6 +90,35 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 - Лимит: не более 30 валидных конкурентов на проект (`MAX_COMPETITORS`, `services/rules.py`); при превышении `limit_exceeded`. Невалидные ссылки сохраняются с `is_valid=false` и в лимит не входят (`services/competitor.py`).
 - Готовность: при менее 10 валидных `competitors_ready=false` и предупреждение `COMPETITORS_WARNING` в `warnings` (`services/project.py`, `services/rules.py`, `MIN_COMPETITORS`). Блокировки нет.
 
+### Автопоиск конкурентов: скоринг и автодобавление
+
+Реализация: `backend/research_panel/services/competitor_discovery.py` (сбор кандидатов и `score_candidate`), `services/competitor_discovery_service.py` (запуск, `_collect`, автодобавление). Настройки строки: `models/app_settings.py`.
+
+Балл кандидата — взвешенное среднее доступных сигналов (`score_candidate`). Веса: `serp` 0.45, `theme` 0.25, `common` 0.15, `position` 0.15. Если сигнал отсутствует, его вес исключается и остальные веса нормируются на сумму доступных. Исходная формула из `openspec/changes/auto-competitor-discovery-13/` описывает те же веса; перераспределение при отсутствии сигнала — то, что делает код.
+
+Автодобавление: кандидат добавляется в реестр с `source=auto` и статусом `auto_added`, только если выполнены все условия:
+
+- балл `>= competitor_autoadd_threshold` (по умолчанию `0.5`, `DEFAULT_COMPETITOR_AUTOADD_THRESHOLD`);
+- число подтверждающих источников `>= competitor_min_sources` (по умолчанию `2`, `DEFAULT_COMPETITOR_MIN_SOURCES`);
+- число валидных конкурентов меньше `MAX_COMPETITORS` (30, `services/rules.py`).
+
+Остальные кандидаты сохраняются как предложения со статусом `pending`. Ключи для выдачи ограничены `competitor_serp_keywords` (по умолчанию `20`, `DEFAULT_COMPETITOR_SERP_KEYWORDS`).
+
+Исключения доменов объединяют два источника: `competitor_exclude_domains` из строки настроек (по умолчанию `DEFAULT_COMPETITOR_EXCLUDE_DOMAINS`, например `vk.com`, `youtube.com`) и `project.extra_features["competitor_exclude_domains"]` (`_excluded_domains`, `competitor_discovery_service.py`). Собственный домен проекта исключается при сборке кандидатов.
+
+Повторы: отклонённые кандидаты (`rejected`) при следующих запусках не предлагаются, в статистике запуска считаются в `rejected_skipped`. Конкуренты с `source=manual` поиском не изменяются.
+
+Кандидат, принятый пользователем из предложений, получает `source=serp` — это значит «из подбора», независимо от того, каким источником он был найден. `source=auto` — кандидат, добавленный автоматически по порогу.
+
+Порталы исключаются до скоринга. `is_portal()` (`services/competitor_discovery.py`, строка 61) возвращает `True`, если по сигналу Keys.so или SemRush `pages_in_index > competitor_portal_pagesinindex` (по умолчанию `100000`, `DEFAULT_COMPETITOR_PORTAL_PAGESININDEX`) или `visibility > competitor_portal_vis` (по умолчанию `50000`, `DEFAULT_COMPETITOR_PORTAL_VIS`). `build_candidates` (строка 107) пропускает такой домен целиком: он не попадает ни в кандидаты, ни в автодобавление. Пороги задаются в `/api/settings/app`.
+
+### Автоподбор из UI
+
+- Страница «Конкуренты» (`frontend/src/components/competitors/competitor-discovery.tsx`): кнопка «Найти конкурентов» запускает подбор; «Найти заново» — повтор, пока идёт поиск, кнопка показывает «Поиск идёт».
+- В блоке запуска видны статусы источников (Keys.so, SemRush, SerpAPI), список кандидатов с оценкой и причиной, а также счётчик «Авто».
+- Кандидаты принимаются или отклоняются кнопками; список авто-добавленных выводится отдельно.
+- Страница «Настройки» (`frontend/src/components/settings/competitor-discovery-settings.tsx`): исключаемые домены (по одному на строку, поддомены исключаются вместе с доменом) и порог авто-добавления от 0 до 1.
+
 ## Хранение снимков и очистка
 
 - Дефолт глубины хранения: `DEFAULT_RETENTION_DAYS = 365` (`backend/research_panel/models/app_settings.py`).

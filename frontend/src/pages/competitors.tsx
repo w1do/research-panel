@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { AddCompetitorsCard } from "@/components/competitors/add-competitors-card";
+import { CompetitorDiscoveryPanel } from "@/components/competitors/competitor-discovery";
 import { CompetitorsTable } from "@/components/competitors/competitors-table";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -100,6 +101,10 @@ export function CompetitorsPage() {
         </div>
         <Progress value={progress} />
       </section>
+
+      {projectId !== null ? (
+        <CompetitorDiscoveryPanel projectId={projectId} currentCount={validCount} />
+      ) : null}
 
       {competitorsQuery.error ? (
         <ErrorState error={competitorsQuery.error} onRetry={() => void competitorsQuery.refetch()} />
