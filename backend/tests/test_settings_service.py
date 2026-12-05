@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import select
 
 from research_panel.core.config import Settings
@@ -38,6 +38,11 @@ from tests.provider_utils import json_response, mock_client
 
 def cipher(settings: Settings) -> SecretCipher:
     return SecretCipher(settings.secret_key.get_secret_value())
+
+
+def secret(value: str) -> SecretStr:
+    """Wrap a plaintext test value into the schema secret type."""
+    return SecretStr(value)
 
 
 def install_fake(
@@ -81,7 +86,7 @@ async def test_update_key_is_encrypted_and_masked(
         service = SettingsService(session, settings)
         read = await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key=plaintext),
+            ServiceSettingUpdate(api_key=secret(plaintext)),
             actor=Actor.UI,
         )
         row = await ServiceSettingRepository(session).get_by_service(ServiceName.SERPAPI)
@@ -109,12 +114,12 @@ async def test_empty_api_key_keeps_existing_key(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234"),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234")),
             actor=Actor.UI,
         )
         read = await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="   "),
+            ServiceSettingUpdate(api_key=secret("   ")),
             actor=Actor.UI,
         )
         audit = (await session.execute(select(AuditLog))).scalars().all()
@@ -129,7 +134,7 @@ async def test_clear_api_key(database: Database, settings: Settings) -> None:
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.KEYSSO,
-            ServiceSettingUpdate(api_key="token-value-1234"),
+            ServiceSettingUpdate(api_key=secret("token-value-1234")),
             actor=Actor.UI,
         )
         read = await service.update_service(
@@ -148,7 +153,7 @@ async def test_clear_api_key(database: Database, settings: Settings) -> None:
 
 async def test_api_key_and_clear_conflict_is_rejected() -> None:
     with pytest.raises(ValidationError):
-        ServiceSettingUpdate(api_key="value-1234", clear_api_key=True)
+        ServiceSettingUpdate(api_key=secret("value-1234"), clear_api_key=True)
 
 
 async def test_model_is_llm_only(database: Database, settings: Settings) -> None:
@@ -196,7 +201,7 @@ async def test_proxy_is_encrypted_and_masked(database: Database, settings: Setti
         service = SettingsService(session, settings)
         read = await service.update_service(
             ServiceName.SEMRUSH,
-            ServiceSettingUpdate(proxy_url=proxy),
+            ServiceSettingUpdate(proxy_url=secret(proxy)),
             actor=Actor.UI,
         )
         row = await ServiceSettingRepository(session).get_by_service(ServiceName.SEMRUSH)
@@ -253,7 +258,7 @@ async def test_check_persists_last_check_and_resets_on_update(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234"),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234")),
             actor=Actor.UI,
         )
         check = await service.test_service(
@@ -296,12 +301,12 @@ async def test_check_overrides_are_not_persisted(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="saved-key-1234"),
+            ServiceSettingUpdate(api_key=secret("saved-key-1234")),
             actor=Actor.UI,
         )
         check = await service.test_service(
             ServiceName.SERPAPI,
-            ServiceCheckRequest(api_key="override-key-9999"),
+            ServiceCheckRequest(api_key=secret("override-key-9999")),
             actor=Actor.UI,
         )
         row = await ServiceSettingRepository(session).get_by_service(ServiceName.SERPAPI)
@@ -345,7 +350,7 @@ async def test_check_timeout_is_unavailable(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234"),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234")),
             actor=Actor.UI,
         )
         check = await service.test_service(
@@ -384,7 +389,7 @@ async def test_disabled_service_warning(database: Database, settings: Settings) 
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234"),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234")),
             actor=Actor.UI,
         )
         read = await service.update_service(
@@ -425,7 +430,7 @@ async def test_app_pages_proxy(database: Database, settings: Settings) -> None:
     async with database.session() as session:
         service = SettingsService(session, settings)
         updated = await service.update_app(
-            AppSettingsUpdate(pages_proxy_url=proxy),
+            AppSettingsUpdate(pages_proxy_url=secret(proxy)),
             actor=Actor.UI,
         )
         row = await session.execute(select(AppSettings))
@@ -462,7 +467,7 @@ async def test_list_llm_models(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.LLM,
-            ServiceSettingUpdate(api_key="llm-key-1234", base_url="https://llm.test/v1"),
+            ServiceSettingUpdate(api_key=secret("llm-key-1234"), base_url="https://llm.test/v1"),
             actor=Actor.UI,
         )
 
@@ -496,7 +501,7 @@ async def test_list_llm_models_maps_provider_errors(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.LLM,
-            ServiceSettingUpdate(api_key="llm-key-1234", base_url="https://llm.test/v1"),
+            ServiceSettingUpdate(api_key=secret("llm-key-1234"), base_url="https://llm.test/v1"),
             actor=Actor.UI,
         )
     client = mock_client(lambda request: json_response({"error": "bad"}, 401))
@@ -552,7 +557,7 @@ async def test_check_maps_auth_failure(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234"),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234")),
             actor=Actor.UI,
         )
         check = await service.test_service(
@@ -575,7 +580,7 @@ async def test_disabled_service_can_be_checked(
         service = SettingsService(session, settings)
         await service.update_service(
             ServiceName.SERPAPI,
-            ServiceSettingUpdate(api_key="secret-key-1234", enabled=False),
+            ServiceSettingUpdate(api_key=secret("secret-key-1234"), enabled=False),
             actor=Actor.UI,
         )
         check = await service.test_service(
@@ -597,7 +602,7 @@ async def test_list_llm_models_works_for_disabled_service_with_key(
         await service.update_service(
             ServiceName.LLM,
             ServiceSettingUpdate(
-                api_key="llm-key-1234",
+                api_key=secret("llm-key-1234"),
                 base_url="https://llm.test/v1",
                 enabled=False,
             ),

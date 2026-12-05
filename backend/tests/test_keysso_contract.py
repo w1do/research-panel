@@ -7,7 +7,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -100,7 +100,7 @@ def operation(spec: Spec, path: str, method: str) -> Spec:
     assert path_item is not None, f"{method} {path} is not documented in the Keys.so spec"
     op = path_item.get(method.lower())
     assert op is not None, f"{method} {path} is not documented in the Keys.so spec"
-    return op
+    return cast(Spec, op)
 
 
 def query_parameters(spec: Spec, op: Spec) -> dict[str, Spec]:

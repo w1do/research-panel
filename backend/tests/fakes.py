@@ -234,10 +234,37 @@ class FakeCheckProvider:
 class FakeFactory:
     """Provider factory returning preconfigured fakes."""
 
-    def __init__(self, provider_set: ProviderSet) -> None:
-        self.provider_set = provider_set
+    def __init__(self, provider_set: ProviderSet | ScenarioProviders) -> None:
+        self.provider_set = (
+            provider_set.as_provider_set() if isinstance(provider_set, ScenarioProviders) else provider_set
+        )
         self.use_cache_flags: list[bool] = []
 
     async def build(self, *, use_cache: bool = True) -> ProviderSet:
         self.use_cache_flags.append(use_cache)
         return self.provider_set
+
+
+@dataclass(slots=True)
+class ScenarioProviders:
+    """Fake providers with their concrete types, as used by scenario tests.
+
+    ``ProviderSet`` stores protocol types, which hides the recording attributes
+    of the fakes; scenario tests need those attributes to assert calls.
+    """
+
+    serpapi: FakeSerp
+    keysso: FakeKeys
+    semrush: FakeSemrush
+    pages: FakePages
+    llm: FakeLlm | None = None
+
+    def as_provider_set(self) -> ProviderSet:
+        """Build the protocol-typed set consumed by the research service."""
+        return ProviderSet(
+            serpapi=self.serpapi,
+            keysso=self.keysso,
+            semrush=self.semrush,
+            pages=self.pages,
+            llm=self.llm,
+        )

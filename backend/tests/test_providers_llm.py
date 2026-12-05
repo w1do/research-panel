@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -284,7 +285,7 @@ async def test_reasoning_content_is_used_when_content_is_empty() -> None:
 
 
 async def test_truncated_response_is_retried_with_larger_budget() -> None:
-    bodies: list[dict[str, object]] = []
+    bodies: list[dict[str, Any]] = []
     truncated = {"choices": [{"message": {"content": '{"title": "ok"'}, "finish_reason": "length"}]}
     complete = {"choices": [{"message": {"content": '{"title": "ok"}'}, "finish_reason": "stop"}]}
 

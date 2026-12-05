@@ -9,6 +9,7 @@ from research_panel.core.config import Settings
 from research_panel.core.db import Database
 from research_panel.models.enums import RecommendationStatus, ServiceName
 from research_panel.models.recommendation import Recommendation
+from research_panel.providers.base import CheckResult
 from research_panel.services.brief import BriefService
 
 from research_panel_mcp.tools.recommendations import _render_markdown
@@ -77,6 +78,9 @@ class FakeLlm:
 
     async def complete(self, prompt: str, *, model: str) -> dict[str, Any]:
         return copy.deepcopy(self._payload)
+
+    async def check_connection(self) -> CheckResult:
+        return CheckResult(status="ok", message="ok")
 
 
 def _brief_hook(settings: Settings, payload: dict[str, Any]) -> Any:

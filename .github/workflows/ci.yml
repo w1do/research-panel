@@ -71,7 +71,7 @@ jobs:
 
       - name: Mypy
         working-directory: backend
-        run: uv run mypy research_panel
+        run: uv run mypy research_panel tests
 
       - name: Pytest
         working-directory: backend
@@ -122,7 +122,7 @@ jobs:
 
       - name: Mypy
         working-directory: mcp-server
-        run: uv run mypy research_panel_mcp
+        run: uv run mypy research_panel_mcp tests
 
       - name: Pytest
         working-directory: mcp-server

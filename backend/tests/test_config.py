@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
 from research_panel.core.config import DEFAULT_SECRET_KEY, Settings
 
-BASE: dict[str, str] = {
+BASE: dict[str, Any] = {
     "admin_email": "admin@example.com",
     "admin_password": "admin-password",
     "mcp_token": "mcp-token-0123456789",
@@ -16,12 +18,19 @@ BASE: dict[str, str] = {
 }
 
 
+def _settings(**overrides: Any) -> Settings:
+    """Build settings from the base payload without reading the repository .env file."""
+    payload: dict[str, Any] = {**BASE, "_env_file": None}
+    payload.update(overrides)
+    return Settings(**payload)
+
+
 def test_secret_key_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SECRET_KEY", raising=False)
     payload = {key: value for key, value in BASE.items() if key != "secret_key"}
 
     with pytest.raises(ValidationError) as error:
-        Settings(_env_file=None, **payload)
+        Settings(**{**payload, "_env_file": None})
 
     assert "secret_key" in str(error.value)
 
@@ -42,7 +51,7 @@ def test_stub_secrets_are_rejected(
     payload = {**BASE, field: stub}
 
     with pytest.raises(ValidationError) as error:
-        Settings(_env_file=None, **payload)
+        Settings(**{**payload, "_env_file": None})
 
     message = str(error.value)
     assert env_name in message
@@ -50,6 +59,6 @@ def test_stub_secrets_are_rejected(
 
 
 def test_valid_settings_are_accepted() -> None:
-    settings = Settings(_env_file=None, **BASE)
+    settings = _settings()
 
     assert settings.secret_key.get_secret_value() == BASE["secret_key"]

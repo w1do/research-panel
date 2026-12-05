@@ -5,6 +5,7 @@ from __future__ import annotations
 from research_panel.models.enums import SearchEngine
 from research_panel.providers.base import DemandKeyword, DomainKeyword
 from research_panel.services.analysis import (
+    DemandItem,
     build_demand_pool,
     build_keywords_union,
     compute_missed,
@@ -93,10 +94,10 @@ def test_missed_tail_and_gap_classification() -> None:
         },
     }
     pool = [
-        DemandKeyword("seo услуги", 400, "keysso"),
-        DemandKeyword("seo аудит", 500, "keysso"),
-        DemandKeyword("seo продвижение сайта", 900, "semrush"),
-        DemandKeyword("аудит сайта", 100, "semrush"),
+        DemandItem("seo услуги", 400, "keysso"),
+        DemandItem("seo аудит", 500, "keysso"),
+        DemandItem("seo продвижение сайта", 900, "semrush"),
+        DemandItem("аудит сайта", 100, "semrush"),
     ]
 
     missed = compute_missed(
@@ -119,8 +120,8 @@ def test_missed_without_own_site_uses_missed_and_tail_only() -> None:
     domain_keywords = {"site1.ru": {"seo аудит": domain_keyword("seo аудит", position=5)}}
     missed = compute_missed(
         [
-            DemandKeyword("seo аудит", 500, "keysso"),
-            DemandKeyword("seo продвижение сайта", 300, "keysso"),
+            DemandItem("seo аудит", 500, "keysso"),
+            DemandItem("seo продвижение сайта", 300, "keysso"),
         ],
         domain_keywords,
         main_query="seo продвижение",

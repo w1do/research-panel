@@ -20,6 +20,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 from psycopg import sql
+from pydantic import SecretStr
 from research_panel.core.config import Settings
 from research_panel.core.db import Database, to_sync_database_url
 from research_panel.models import Base
@@ -94,9 +95,9 @@ def backend_settings(database_url: str) -> Settings:
     """Backend settings shared by the server and the records written in tests."""
     return Settings(
         admin_email=ADMIN_EMAIL,
-        admin_password=ADMIN_PASSWORD,
-        mcp_token=MCP_TOKEN,
-        secret_key=SECRET_KEY,
+        admin_password=SecretStr(ADMIN_PASSWORD),
+        mcp_token=SecretStr(MCP_TOKEN),
+        secret_key=SecretStr(SECRET_KEY),
         database_url=database_url,
         task_mode="inline",
     )

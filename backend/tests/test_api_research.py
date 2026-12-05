@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import Iterator
 
 import pytest
 from fastapi import FastAPI
@@ -12,16 +12,15 @@ from research_panel.api.deps import get_dispatcher
 from research_panel.core.config import Settings
 from research_panel.core.db import Database
 from research_panel.models.enums import ServiceName
-from research_panel.providers.registry import ProviderSet
 from research_panel.repositories.snapshot import SnapshotRepository
 from research_panel.services.research import ResearchService
 from tests.conftest import add_service_setting, create_project
-from tests.fakes import FakeFactory, RecordingDispatcher
+from tests.fakes import FakeFactory, RecordingDispatcher, ScenarioProviders
 from tests.scenario import provider_set
 
 
 @pytest.fixture(autouse=True)
-def recording_dispatcher(app: FastAPI) -> AsyncIterator[RecordingDispatcher]:
+def recording_dispatcher(app: FastAPI) -> Iterator[RecordingDispatcher]:
     dispatcher = RecordingDispatcher()
     app.dependency_overrides[get_dispatcher] = lambda: dispatcher
     yield dispatcher
@@ -41,13 +40,13 @@ async def execute_run(
     database: Database,
     settings: Settings,
     run_id: int,
-    provider_set_: ProviderSet,
+    providers: ScenarioProviders,
 ) -> None:
     async with database.session() as session:
         service = ResearchService(
             session,
             settings,
-            provider_factory=FakeFactory(provider_set_),
+            provider_factory=FakeFactory(providers),
         )
         await service.execute_run(run_id)
 

@@ -12,7 +12,8 @@ from research_panel.repositories.run import RunRepository
 from research_panel.repositories.snapshot import SnapshotRepository
 from research_panel.schemas.research import ResearchRequest
 from research_panel.services.research import ResearchService
-from tests.scenario import FakeFactory, prepare_project, provider_set, run_research
+from tests.fakes import FakeFactory
+from tests.scenario import prepare_project, provider_set, run_research
 
 STAGE_KEYS = {"name", "source", "status", "items", "duration_ms", "notes"}
 DEMAND_KEYS = {

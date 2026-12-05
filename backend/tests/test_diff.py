@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from research_panel.services.diff import build_diff, competitor_domains_from, own_domain_from
 from tests.monitoring_data import domain_entry, serp_item, snapshot_data, union_item
 
 
-def _prev_data() -> dict:
+def _prev_data() -> dict[str, Any]:
     return snapshot_data(
         competitors=[
             domain_entry("site1.ru", position=5, meta_title="Старый title"),
@@ -22,7 +24,7 @@ def _prev_data() -> dict:
     )
 
 
-def _curr_data() -> dict:
+def _curr_data() -> dict[str, Any]:
     return snapshot_data(
         competitors=[
             domain_entry("site1.ru", position=2, meta_title="Новый title", meta_description="Новое описание"),

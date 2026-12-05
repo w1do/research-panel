@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 import httpx
+
+MockHandler = (
+    Callable[[httpx.Request], httpx.Response] | Callable[[httpx.Request], Coroutine[Any, Any, httpx.Response]]
+)
 
 
 class RecordingSleep:
@@ -17,7 +22,7 @@ class RecordingSleep:
         self.calls.append(delay)
 
 
-def mock_client(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.AsyncClient:
+def mock_client(handler: MockHandler) -> httpx.AsyncClient:
     """Build an async client backed by a mock transport."""
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 

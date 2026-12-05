@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
@@ -22,7 +22,7 @@ from tests.scenario import prepare_project, provider_set, run_research
 
 
 @pytest.fixture(autouse=True)
-def recording_dispatcher(app: FastAPI) -> AsyncIterator[RecordingDispatcher]:
+def recording_dispatcher(app: FastAPI) -> Iterator[RecordingDispatcher]:
     dispatcher = RecordingDispatcher()
     app.dependency_overrides[get_dispatcher] = lambda: dispatcher
     yield dispatcher

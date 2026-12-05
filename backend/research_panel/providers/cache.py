@@ -57,7 +57,7 @@ class MemoryCache:
             return None
         return value
 
-    async def set(self, key: str, value: str, ttl: int) -> None:
+    async def set(self, key: str, value: str, ttl: float) -> None:
         if ttl <= 0:
             return None
         self._store[key] = (time.monotonic() + ttl, value)

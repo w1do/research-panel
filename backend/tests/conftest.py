@@ -17,6 +17,7 @@ from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from psycopg import sql
+from pydantic import SecretStr
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,9 +107,9 @@ def settings() -> Settings:
     """Settings pointed at the test database."""
     return Settings(
         admin_email=ADMIN_EMAIL,
-        admin_password=ADMIN_PASSWORD,
-        mcp_token=MCP_TOKEN,
-        secret_key=SECRET_KEY,
+        admin_password=SecretStr(ADMIN_PASSWORD),
+        mcp_token=SecretStr(MCP_TOKEN),
+        secret_key=SecretStr(SECRET_KEY),
         database_url=TEST_DATABASE_URL,
     )
 

@@ -18,18 +18,26 @@ from research_panel.providers.base import (
     SerpItem,
     SerpResult,
 )
-from research_panel.providers.registry import ProviderSet
 from research_panel.schemas.project import ProjectCreate
 from research_panel.schemas.research import ResearchRequest
 from research_panel.services.project import ProjectService
 from research_panel.services.research import ResearchService
 from tests.conftest import add_service_setting, fixture_json
-from tests.fakes import FakeFactory, FakeKeys, FakeLlm, FakePages, FakeSemrush, FakeSerp
+from tests.fakes import (
+    FakeFactory,
+    FakeKeys,
+    FakeLlm,
+    FakePages,
+    FakeSemrush,
+    FakeSerp,
+    ScenarioProviders,
+)
 
 
 def llm_payload() -> dict[str, Any]:
-    fixture = fixture_json("llm_recommendation.json")
-    return json.loads(fixture["choices"][0]["message"]["content"])
+    fixture: dict[str, Any] = fixture_json("llm_recommendation.json")
+    payload: dict[str, Any] = json.loads(fixture["choices"][0]["message"]["content"])
+    return payload
 
 
 def serp_result() -> SerpResult:
@@ -50,7 +58,7 @@ def provider_set(
     keysso_error: ProviderError | None = None,
     llm_payload_override: dict[str, Any] | None = None,
     llm_error: ProviderError | None = None,
-) -> tuple[ProviderSet, FakeLlm]:
+) -> tuple[ScenarioProviders, FakeLlm]:
     keysso = FakeKeys(
         organic={
             "site1.ru": [
@@ -91,7 +99,7 @@ def provider_set(
     )
     llm = FakeLlm(payload=llm_payload_override or llm_payload(), error=llm_error)
     return (
-        ProviderSet(
+        ScenarioProviders(
             serpapi=FakeSerp(result=serp_result(), suggestions=["пластиковые окна москва"]),
             keysso=keysso,
             semrush=semrush,
@@ -134,7 +142,7 @@ async def run_research(
     database: Database,
     settings: Settings,
     project_id: int,
-    provider_set_: ProviderSet,
+    providers: ScenarioProviders,
     *,
     request: ResearchRequest | None = None,
 ) -> int:
@@ -142,7 +150,7 @@ async def run_research(
         service = ResearchService(
             session,
             settings,
-            provider_factory=FakeFactory(provider_set_),
+            provider_factory=FakeFactory(providers),
         )
         summary = await service.start_research(project_id, request or ResearchRequest(), actor=Actor.UI)
         await service.execute_run(summary.id)

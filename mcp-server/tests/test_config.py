@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pydantic import SecretStr
 from research_panel.core.config import Settings
 
 from research_panel_mcp.config import DEFAULT_ALLOWED_HOSTS, McpConfig, parse_allowed_hosts
@@ -10,9 +11,9 @@ from research_panel_mcp.config import DEFAULT_ALLOWED_HOSTS, McpConfig, parse_al
 def _settings(token: str) -> Settings:
     return Settings(
         admin_email="admin@example.com",
-        admin_password="admin-password",
-        mcp_token=token,
-        secret_key="test-secret-key-0123456789abcdef0123456789",
+        admin_password=SecretStr("admin-password"),
+        mcp_token=SecretStr(token),
+        secret_key=SecretStr("test-secret-key-0123456789abcdef0123456789"),
         database_url="postgresql+asyncpg://user:pass@localhost:5432/db",
     )
 

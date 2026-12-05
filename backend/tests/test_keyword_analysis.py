@@ -59,7 +59,7 @@ def make_keyword(
         is_relevant=True,
         topic_fit="core",
         priority_score=priority_score,
-        priority="high" if priority_score >= 30 else "medium",  # type: ignore[arg-type]
+        priority="high" if priority_score >= 30 else "medium",
         reason="",
     )
 
@@ -286,7 +286,7 @@ def test_clusters_split_unrelated_keywords() -> None:
 
 
 def test_clusters_merge_by_domain_overlap() -> None:
-    shared = {"a.ru": 1, "b.ru": 4}
+    shared: dict[str, int | None] = {"a.ru": 1, "b.ru": 4}
     keywords = [
         make_keyword("доставка пиццы", volume=9000, coverage=shared),
         make_keyword("роллы суши", volume=3000, coverage=shared),
