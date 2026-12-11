@@ -587,6 +587,7 @@ def test_analysis_payload_is_json_serialisable() -> None:
         "coverage_matrix",
         "serp_patterns",
         "summary",
+        "degradation",
     }
 
 

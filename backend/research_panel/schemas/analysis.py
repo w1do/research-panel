@@ -468,12 +468,68 @@ class AnalysisPipelineStage(BaseModel):
     )
 
 
+class AnalysisDegradedSource(BaseModel):
+    """Источник, данных которого в снимке нет или не хватает."""
+
+    source: str = Field(
+        description="Источник: `serpapi`, `keysso` или `semrush`.",
+        examples=["semrush"],
+    )
+    status: str = Field(
+        description="Итог источника: `error`, `partial` или `disabled`.",
+        examples=["error"],
+    )
+    code: str | None = Field(
+        default=None,
+        description="Код причины: `auth_failed`, `quota_exceeded`, `spend_limit`, `cooldown`.",
+        examples=["auth_failed"],
+    )
+    error: str | None = Field(
+        default=None,
+        description="Текст ошибки источника; null, если источник просто не настроен.",
+        examples=["semrush: ключ отклонён"],
+    )
+    lost_metrics: list[str] = Field(
+        description="Метрики, которых в снимке нет из-за этого источника.",
+        examples=[["kd", "traffic", "google_volume", "questions"]],
+    )
+
+
+class AnalysisDegradation(BaseModel):
+    """Деградация снимка: каких источников не хватает и что вместе с ними потеряно."""
+
+    degraded: bool = Field(
+        default=False,
+        description="true — хотя бы один источник не дал данных; анализ неполный.",
+        examples=[True],
+    )
+    sources: list[AnalysisDegradedSource] = Field(
+        default_factory=list,
+        description="Недоступные источники с причинами и потерянными метриками.",
+    )
+    lost_metrics: list[str] = Field(
+        default_factory=list,
+        description="Объединённый список потерянных метрик: kd, traffic, google_volume, "
+        "questions, serp, suggestions, paa, related_searches, dashboard и другие.",
+        examples=[["kd", "traffic", "questions"]],
+    )
+    notes: list[str] = Field(
+        default_factory=list,
+        description="Готовые пояснения для человека: что именно недоступно и почему.",
+        examples=[["SemRush: источник вернул ошибку — потеряны метрики: сложность Kd"]],
+    )
+
+
 class RunAnalysis(BaseModel):
     """Детерминированный анализ ключей и конкурентов по снимку запуска."""
 
     query: str | None = Field(
         description="Запрос проекта, вокруг которого построен анализ; null — запрос не сохранён.",
         examples=["пластиковые окна"],
+    )
+    degradation: AnalysisDegradation = Field(
+        default_factory=AnalysisDegradation,
+        description="Каких источников не хватает в снимке и какие метрики потеряны вместе с ними.",
     )
     own_domain: str | None = Field(
         description="Домен своего сайта; null — сайт в проекте не задан.",

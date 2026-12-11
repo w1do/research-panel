@@ -67,10 +67,11 @@ class RunSummary(BaseModel):
 class SourceStatusRead(BaseModel):
     """Итог работы одного источника данных в запуске."""
 
-    status: Literal["success", "empty", "error", "disabled", "skipped"] = Field(
+    status: Literal["success", "partial", "empty", "error", "disabled", "skipped"] = Field(
         description=(
             "Итог источника: `success` — данные получены, `empty` — источник ответил без данных, "
-            "`error` — источник вернул ошибку, `disabled` — источник выключен в настройках, "
+            "`partial` — источник отдал часть данных и ошибку, `error` — источник вернул ошибку, "
+            "`disabled` — источник выключен в настройках, "
             "`skipped` — источник не вызывался на этом запуске."
         ),
         examples=["success"],
@@ -94,6 +95,12 @@ class SourceStatusRead(BaseModel):
         default=None,
         description="Длительность запроса к источнику в миллисекундах.",
         examples=[1240],
+    )
+    code: str | None = Field(
+        default=None,
+        description="Код причины: `spend_limit` — исчерпан лимит расходов, "
+        "`cooldown` — источник на паузе после фатальной ошибки.",
+        examples=["spend_limit"],
     )
 
 
@@ -321,6 +328,49 @@ class RelatedRead(BaseModel):
         description="Подсказки автодополнения поиска.",
         examples=[["seo аудит сайта"]],
     )
+    questions_source: str | None = Field(
+        default=None,
+        description="Откуда взяты вопросы: `semrush` — отчёт SemRush, "
+        "`keysso` — вопросные фразы из похожих запросов Keys.so; null — вопросов нет.",
+        examples=["keysso"],
+    )
+
+
+class DegradedSourceRead(BaseModel):
+    """Источник, данных которого в снимке нет."""
+
+    source: str = Field(description="Источник данных.", examples=["semrush"])
+    status: str = Field(description="Итог источника: `error`, `partial` или `disabled`.", examples=["error"])
+    code: str | None = Field(
+        default=None,
+        description="Код причины: `auth_failed`, `quota_exceeded`, `spend_limit`, `cooldown`.",
+        examples=["auth_failed"],
+    )
+    error: str | None = Field(default=None, description="Текст ошибки источника.")
+    lost_metrics: list[str] = Field(
+        default_factory=list,
+        description="Метрики, которых не хватает из-за этого источника.",
+        examples=[["kd", "traffic", "questions"]],
+    )
+
+
+class DegradationRead(BaseModel):
+    """Деградация снимка: недоступные источники и потерянные метрики."""
+
+    degraded: bool = Field(default=False, description="true — анализ построен на неполных данных.")
+    sources: list[DegradedSourceRead] = Field(
+        default_factory=list,
+        description="Недоступные источники с причинами и потерянными метриками.",
+    )
+    lost_metrics: list[str] = Field(
+        default_factory=list,
+        description="Объединённый список потерянных метрик.",
+        examples=[["kd", "traffic", "questions"]],
+    )
+    notes: list[str] = Field(
+        default_factory=list,
+        description="Пояснения для человека: что именно недоступно и почему.",
+    )
 
 
 class CompetitorInsightRead(BaseModel):
@@ -457,6 +507,10 @@ class RunDetail(RunSummary):
     source_statuses: dict[str, SourceStatusRead] = Field(
         default_factory=dict,
         description="Итоги по источникам данных с ключами `serpapi`, `keysso`, `semrush`, `llm`.",
+    )
+    degradation: DegradationRead = Field(
+        default_factory=DegradationRead,
+        description="Каких источников не хватает в снимке и какие метрики потеряны вместе с ними.",
     )
     serp: list[SerpRowRead] = Field(
         default_factory=list,

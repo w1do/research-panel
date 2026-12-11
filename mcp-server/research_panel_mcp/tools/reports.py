@@ -55,6 +55,7 @@ def build_report(detail: RunDetail, *, top: int) -> dict[str, Any]:
         "device": params.get("device"),
         "status": detail.status.value,
         "error": detail.error,
+        "degradation": detail.degradation.model_dump(mode="json"),
         "serp": [_serp_row(row) for row in detail.serp[:top]],
         "competitors": [_competitor(entry, top) for entry in detail.competitors_analysis],
         "keywords": [_union_row(row) for row in _top_keywords(detail.keywords, top)],

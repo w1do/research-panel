@@ -15,6 +15,7 @@ from research_panel_mcp.tools.waiting import wait_for_run
 RUN_SECTIONS: tuple[str, ...] = (
     "params",
     "source_statuses",
+    "degradation",
     "serp",
     "competitors_analysis",
     "keywords",
@@ -54,7 +55,7 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
     ) -> dict[str, Any]:
         """Вернуть прогон с данными снимка и последней рекомендацией.
 
-        sections — подмножество params, source_statuses, serp,
+        sections — подмножество params, source_statuses, degradation, serp,
         competitors_analysis, keywords, missed_keywords, related, own,
         recommendation; без него возвращаются все секции. Каждый список
         обрезается до limit, а поле truncated показывает, сколько записей
@@ -72,6 +73,8 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             response["params"] = dumped["params"]
         if "source_statuses" in selected:
             response["source_statuses"] = dumped["source_statuses"]
+        if "degradation" in selected:
+            response["degradation"] = dumped["degradation"]
         if "serp" in selected:
             response["serp"], omitted = _take(dumped["serp"], limit)
             _note(truncated, "serp", omitted)

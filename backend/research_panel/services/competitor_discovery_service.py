@@ -64,6 +64,12 @@ logger = get_logger(__name__)
 SERP_TIMEOUT = 90.0
 KEYSSO_LIMIT = 50
 SEMRUSH_LIMIT = 50
+# Источник без ошибки отвечает данными или честным «пусто» — оба состояния живы.
+ALIVE_SOURCE_STATUSES = frozenset({"success", "empty"})
+# Один живой источник — более слабое подтверждение, чем два: вместо ослабления
+# порога авто-добавления поднимаем его, чтобы не засорять реестр случайными доменами.
+SINGLE_SOURCE_THRESHOLD_BONUS = 0.1
+MAX_AUTOADD_THRESHOLD = 0.95
 
 
 class CompetitorDiscoveryService:
@@ -375,6 +381,7 @@ class CompetitorDiscoveryService:
                 row=row,
                 excluded=excluded,
                 project=project,
+                source_statuses=source_statuses,
             )
             status = DiscoveryStatus.PARTIAL if _has_error(source_statuses) else DiscoveryStatus.SUCCESS
             discovery.status = status
@@ -461,6 +468,7 @@ class CompetitorDiscoveryService:
         row: Any,
         excluded: list[str],
         project: Project,
+        source_statuses: dict[str, Any],
     ) -> dict[str, Any]:
         existing_candidates = {
             item.domain: item for item in await self._candidates.list_by_project(discovery.project_id)
@@ -484,8 +492,25 @@ class CompetitorDiscoveryService:
         global_threshold = (
             row.competitor_autoadd_threshold if row is not None else DEFAULT_COMPETITOR_AUTOADD_THRESHOLD
         )
+        configured_min_sources = (
+            row.competitor_min_sources if row is not None else DEFAULT_COMPETITOR_MIN_SOURCES
+        )
+        alive_sources, failed_sources = _source_health(source_statuses)
+        effective_min_sources = max(1, min(configured_min_sources, len(alive_sources)))
         threshold = calibration.threshold if calibration.active else global_threshold
-        min_sources = row.competitor_min_sources if row is not None else DEFAULT_COMPETITOR_MIN_SOURCES
+        single_source_downgrade = (
+            effective_min_sources < configured_min_sources and effective_min_sources <= 1
+        )
+        if single_source_downgrade:
+            threshold = min(threshold + SINGLE_SOURCE_THRESHOLD_BONUS, MAX_AUTOADD_THRESHOLD)
+        degraded_reason = _degraded_reason(
+            configured_min_sources=configured_min_sources,
+            effective_min_sources=effective_min_sources,
+            failed_sources=failed_sources,
+            threshold=threshold,
+            threshold_raised=single_source_downgrade,
+        )
+        degraded = degraded_reason is not None
         now = datetime.now(tz=UTC)
         auto_added = 0
         pending = 0
@@ -571,7 +596,7 @@ class CompetitorDiscoveryService:
             if (
                 candidate_row.status is CandidateStatus.PENDING
                 and candidate.score >= threshold
-                and len(candidate.sources) >= min_sources
+                and len(candidate.sources) >= effective_min_sources
                 and valid_count < MAX_COMPETITORS
             ):
                 competitor = Competitor(
@@ -599,6 +624,13 @@ class CompetitorDiscoveryService:
             "suggestions": pending,
             "rejected_skipped": rejected,
             "valid_competitors": valid_count,
+            "configured_min_sources": configured_min_sources,
+            "effective_min_sources": effective_min_sources,
+            "autoadd_threshold": threshold,
+            "degraded": degraded,
+            "degraded_reason": degraded_reason,
+            "alive_sources": alive_sources,
+            "failed_sources": failed_sources,
         }
 
     def _calibration(
@@ -709,6 +741,42 @@ def _hits_from_serp(keyword: str, organic: list[SerpItem]) -> list[SerpHit]:
 def _safe_error(error: BaseException) -> str:
     message = getattr(error, "message", None) or str(error)
     return str(message)[:300]
+
+
+def _source_health(statuses: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Split source statuses into sources that worked and sources that failed."""
+    alive = sorted(
+        name
+        for name, item in statuses.items()
+        if isinstance(item, dict) and item.get("status") in ALIVE_SOURCE_STATUSES
+    )
+    failed = sorted(
+        name for name, item in statuses.items() if isinstance(item, dict) and item.get("status") == "error"
+    )
+    return alive, failed
+
+
+def _degraded_reason(
+    *,
+    configured_min_sources: int,
+    effective_min_sources: int,
+    failed_sources: list[str],
+    threshold: float,
+    threshold_raised: bool,
+) -> str | None:
+    """Explain why the run works with fewer sources or a higher threshold."""
+    if effective_min_sources >= configured_min_sources and not failed_sources:
+        return None
+    parts: list[str] = []
+    if failed_sources:
+        parts.append(f"источники с ошибкой: {', '.join(failed_sources)}")
+    if effective_min_sources < configured_min_sources:
+        parts.append(
+            f"минимум подтверждающих источников снижен с {configured_min_sources} до {effective_min_sources}"
+        )
+    if threshold_raised:
+        parts.append(f"порог авто-добавления поднят до {threshold:g}")
+    return "; ".join(parts) if parts else None
 
 
 def _has_error(statuses: dict[str, Any]) -> bool:

@@ -5,6 +5,7 @@ from dataclasses import asdict
 from typing import Any
 
 from research_panel.services.analysis import keyword_norm
+from research_panel.services.degradation import parse_degradation
 
 from .clusters import (
     build_clusters,
@@ -117,6 +118,7 @@ def build_analysis(data: Mapping[str, Any]) -> AnalysisResult:
             untapped_count=len(opportunities),
             brands=brands,
         ),
+        degradation=parse_degradation(data.get("degradation")),
     )
 
 

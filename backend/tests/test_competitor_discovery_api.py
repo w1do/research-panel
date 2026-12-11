@@ -17,7 +17,7 @@ from research_panel.models.audit_log import AuditLog
 from research_panel.models.competitor_discovery import CompetitorCandidate, CompetitorDiscovery
 from research_panel.models.enums import Actor, CandidateStatus, DiscoveryStatus
 from research_panel.models.project import Project
-from research_panel.providers.base import CompetitorDomain, SerpItem, SerpResult
+from research_panel.providers.base import CompetitorDomain, ProviderError, ProviderKind, SerpItem, SerpResult
 from research_panel.providers.registry import ProviderSet
 from research_panel.services.competitor_discovery_service import CompetitorDiscoveryService
 from research_panel.tasks.research import run_competitor_discovery_task
@@ -152,6 +152,12 @@ async def test_discover_api_and_task_auto_adds_strong_candidate(
     body = latest.json()
     assert body["status"] == "success"
     assert body["source_statuses"]["serpapi"]["items"] == 6
+    assert body["stats"]["configured_min_sources"] == 2
+    assert body["stats"]["effective_min_sources"] == 2
+    assert body["stats"]["autoadd_threshold"] == 0.5
+    assert body["stats"]["degraded"] is False
+    assert body["stats"]["failed_sources"] == []
+    assert body["stats"]["alive_sources"] == ["keysso", "semrush", "serpapi"]
     by_domain = {item["domain"]: item for item in body["candidates"]}
     assert by_domain["strong.ru"]["status"] == "auto_added"
     assert by_domain["strong.ru"]["best_url"] == "https://strong.ru/seo"
@@ -227,8 +233,6 @@ async def test_partial_status_and_manual_competitor_is_preserved(
     settings: Settings,
     discovery_dispatcher: RecordingDispatcher,
 ) -> None:
-    from research_panel.providers.base import ProviderError, ProviderKind
-
     project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
     await auth_client.post(
         f"/api/projects/{project['id']}/competitors",
@@ -630,3 +634,179 @@ async def test_none_extra_features_keeps_calibration_active(
         )
 
     assert calibration.active is True
+
+
+async def test_single_live_source_auto_adds_strong_candidate(
+    auth_client: AsyncClient,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                error=ProviderError(ProviderKind.AUTH, "нет ключа", provider="serpapi"),
+            ),
+            keysso=FakeKeys(
+                competitors=[
+                    CompetitorDomain(domain="strong.ru", source="keysso", theme=50.0, common_keywords=20)
+                ]
+            ),
+            semrush=FakeSemrush(
+                error=ProviderError(ProviderKind.QUOTA, "квота исчерпана", provider="semrush"),
+            ),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["status"] == "partial"
+    assert body["source_statuses"]["serpapi"]["status"] == "error"
+    assert body["source_statuses"]["semrush"]["status"] == "error"
+    assert body["source_statuses"]["keysso"]["status"] == "success"
+    assert body["stats"]["configured_min_sources"] == 2
+    assert body["stats"]["effective_min_sources"] == 1
+    assert body["stats"]["degraded"] is True
+    assert body["stats"]["alive_sources"] == ["keysso"]
+    assert body["stats"]["failed_sources"] == ["semrush", "serpapi"]
+    assert "semrush" in body["stats"]["degraded_reason"]
+    assert body["stats"]["auto_added"] == 1
+
+    by_domain = {item["domain"]: item for item in body["candidates"]}
+    assert by_domain["strong.ru"]["status"] == "auto_added"
+    competitors = (await auth_client.get(f"/api/projects/{project['id']}/competitors")).json()
+    assert [(item["domain"], item["source"]) for item in competitors] == [("strong.ru", "auto")]
+
+
+async def test_two_live_sources_keep_min_sources_after_semrush_failure(
+    auth_client: AsyncClient,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                result=SerpResult(
+                    organic=[
+                        SerpItem(2, "https://strong.ru/seo", "strong.ru", "SEO", "snippet"),
+                        SerpItem(4, "https://keysso-only.ru/", "keysso-only.ru", "Keysso", "snippet"),
+                    ]
+                )
+            ),
+            keysso=FakeKeys(
+                competitors=[
+                    CompetitorDomain(domain="strong.ru", source="keysso", theme=40.0, common_keywords=10)
+                ]
+            ),
+            semrush=FakeSemrush(
+                error=ProviderError(ProviderKind.UNAVAILABLE, "недоступен", provider="semrush"),
+            ),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["status"] == "partial"
+    assert body["source_statuses"]["semrush"]["status"] == "error"
+    assert body["stats"]["effective_min_sources"] == 2
+    assert body["stats"]["degraded"] is True
+    assert body["stats"]["failed_sources"] == ["semrush"]
+    assert body["stats"]["autoadd_threshold"] == 0.5
+
+    by_domain = {item["domain"]: item for item in body["candidates"]}
+    assert by_domain["strong.ru"]["status"] == "auto_added"
+    assert by_domain["keysso-only.ru"]["status"] == "pending"
+
+
+async def test_weak_candidate_is_not_auto_added_with_single_source(
+    auth_client: AsyncClient,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                error=ProviderError(ProviderKind.AUTH, "нет ключа", provider="serpapi"),
+            ),
+            keysso=FakeKeys(
+                competitors=[
+                    CompetitorDomain(domain="weak.ru", source="keysso", theme=25.0, common_keywords=10)
+                ]
+            ),
+            semrush=FakeSemrush(
+                error=ProviderError(ProviderKind.QUOTA, "квота исчерпана", provider="semrush"),
+            ),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["stats"]["effective_min_sources"] == 1
+    assert body["stats"]["autoadd_threshold"] == pytest.approx(0.6)
+    assert body["stats"]["auto_added"] == 0
+
+    by_domain = {item["domain"]: item for item in body["candidates"]}
+    assert by_domain["weak.ru"]["status"] == "pending"
+    assert by_domain["weak.ru"]["score"] == pytest.approx(0.5)
+    competitors = (await auth_client.get(f"/api/projects/{project['id']}/competitors")).json()
+    assert competitors == []
+
+
+async def test_manual_single_source_setting_keeps_threshold_without_bonus(
+    auth_client: AsyncClient,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    response = await auth_client.patch("/api/settings/app", json={"competitor_min_sources": 1})
+    assert response.status_code == 200, response.text
+
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    fake = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                result=SerpResult(
+                    organic=[SerpItem(1, "https://serp-only.ru/seo", "serp-only.ru", "SEO", "snippet")]
+                )
+            ),
+            keysso=FakeKeys(),
+            semrush=FakeSemrush(),
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=fake,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["stats"]["configured_min_sources"] == 1
+    assert body["stats"]["effective_min_sources"] == 1
+    assert body["stats"]["autoadd_threshold"] == 0.5
+    assert body["stats"]["degraded"] is False
+    assert body["stats"]["degraded_reason"] is None
+    assert body["stats"]["failed_sources"] == []
+
+    by_domain = {item["domain"]: item for item in body["candidates"]}
+    assert by_domain["serp-only.ru"]["status"] == "auto_added"

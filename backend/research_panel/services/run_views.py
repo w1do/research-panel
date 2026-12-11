@@ -16,6 +16,8 @@ from research_panel.schemas.run import (
     CompetitorAnalysisRead,
     CompetitorInsightRead,
     CoveredDomainRead,
+    DegradationRead,
+    DegradedSourceRead,
     DomainKeywordRead,
     KeywordUnionRead,
     MissedKeywordRead,
@@ -26,6 +28,7 @@ from research_panel.schemas.run import (
     SerpRowRead,
     SourceStatusRead,
 )
+from research_panel.services.degradation import parse_degradation
 from research_panel.services.keyword_analysis import build_analysis, to_analysis_payload
 
 logger = get_logger(__name__)
@@ -172,6 +175,7 @@ def to_run_detail(
         questions=[str(value) for value in related_payload.get("questions") or []],
         searches=[str(value) for value in related_payload.get("searches") or []],
         suggestions=[str(value) for value in related_payload.get("suggestions") or []],
+        questions_source=_as_str(related_payload.get("questions_source")),
     )
     missed = [
         MissedKeywordRead(
@@ -191,6 +195,7 @@ def to_run_detail(
         **summary.model_dump(),
         params=data.get("params") or {},
         source_statuses=source_statuses,
+        degradation=_degradation(data),
         serp=serp,
         competitors_analysis=competitors,
         keywords=keywords,
@@ -265,15 +270,35 @@ def _source_statuses(snapshot: Snapshot | None) -> dict[str, SourceStatusRead]:
         result[str(name)] = SourceStatusRead(
             status=_literal_or_default(
                 raw.get("status"),
-                Literal["success", "empty", "error", "disabled", "skipped"],
+                Literal["success", "partial", "empty", "error", "disabled", "skipped"],
                 "error",
             ),
             error=_as_str(raw.get("error")),
             message=_as_str(raw.get("message")),
             items=int(raw.get("items") or 0),
             duration_ms=raw.get("duration_ms") if isinstance(raw.get("duration_ms"), int) else None,
+            code=_as_str(raw.get("code")),
         )
     return result
+
+
+def _degradation(data: Mapping[str, Any]) -> DegradationRead:
+    payload = parse_degradation(data.get("degradation"))
+    return DegradationRead(
+        degraded=bool(payload["degraded"]),
+        sources=[
+            DegradedSourceRead(
+                source=str(item["source"]),
+                status=str(item["status"]),
+                code=item["code"],
+                error=item["error"],
+                lost_metrics=list(item["lost_metrics"]),
+            )
+            for item in payload["sources"]
+        ],
+        lost_metrics=list(payload["lost_metrics"]),
+        notes=list(payload["notes"]),
+    )
 
 
 def _own_domain(data: Mapping[str, Any]) -> str | None:

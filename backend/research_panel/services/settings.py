@@ -29,6 +29,7 @@ from research_panel.models.app_settings import (
 from research_panel.models.enums import Actor, ServiceName
 from research_panel.models.service_setting import ServiceSetting
 from research_panel.providers.base import CheckResult, ProviderError, code_for_provider_error
+from research_panel.providers.breaker import build_provider_cooldown
 from research_panel.providers.llm import DEFAULT_MODEL as LLM_DEFAULT_MODEL
 from research_panel.providers.llm import LlmProvider
 from research_panel.providers.registry import build_check_provider
@@ -162,6 +163,7 @@ class SettingsService:
         )
         await self._session.commit()
         await self._session.refresh(row)
+        await self._reset_cooldown(service)
         config = await self._configs.get(service)
         return self._read(config, row)
 
@@ -222,6 +224,8 @@ class SettingsService:
             }
             row.extra = extra
             await self._session.flush()
+        if result.status == "ok":
+            await self._reset_cooldown(service)
         await self._audit.record(
             actor=actor,
             action="settings.service.test",
@@ -355,6 +359,8 @@ class SettingsService:
         )
         await self._session.commit()
         await self._session.refresh(row)
+        if "provider_spend_limits" in fields:
+            await self._reset_spend_cooldowns()
         return await self.get_app()
 
     async def _run_check(self, config: ServiceConfig) -> CheckResult:
@@ -382,6 +388,23 @@ class SettingsService:
         finally:
             await provider.aclose()
             await meter.aclose()
+
+    async def _reset_cooldown(self, service: ServiceName) -> None:
+        """Снять паузу провайдера: настройки изменились или подключение работает."""
+        cooldown = build_provider_cooldown(self._settings)
+        try:
+            await cooldown.reset(service.value)
+        finally:
+            await cooldown.aclose()
+
+    async def _reset_spend_cooldowns(self) -> None:
+        """Снять паузу по лимиту расходов: пользователь изменил лимиты."""
+        cooldown = build_provider_cooldown(self._settings)
+        try:
+            for service in (ServiceName.SERPAPI, ServiceName.KEYSSO, ServiceName.SEMRUSH):
+                await cooldown.reset(service.value)
+        finally:
+            await cooldown.aclose()
 
     def _pages_proxy(self, row: AppSettings | None) -> str | None:
         if row is None or not row.pages_proxy_url_encrypted:

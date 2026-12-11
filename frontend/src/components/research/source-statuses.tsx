@@ -1,4 +1,11 @@
-import { CheckCircle2, CircleSlash2, MinusCircle, SkipForward, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleAlert,
+  CircleSlash2,
+  MinusCircle,
+  SkipForward,
+  XCircle,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import type { SourceStatuses } from "@/api/types";
@@ -8,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 const STATUS_ICON = {
   success: CheckCircle2,
+  partial: CircleAlert,
   empty: MinusCircle,
   error: XCircle,
   disabled: CircleSlash2,
@@ -16,6 +24,7 @@ const STATUS_ICON = {
 
 const STATUS_TONE = {
   success: "text-success",
+  partial: "text-warning",
   empty: "text-muted-foreground",
   error: "text-destructive",
   disabled: "text-muted-foreground/60",
@@ -24,6 +33,7 @@ const STATUS_TONE = {
 
 const STATUS_LABEL = {
   success: "Успешно",
+  partial: "Частично",
   empty: "Пусто",
   error: "Ошибка",
   disabled: "Отключён",

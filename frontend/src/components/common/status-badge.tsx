@@ -13,6 +13,7 @@ const RUN_VARIANTS: Record<RunStatus, "secondary" | "info" | "success" | "warnin
 
 const SOURCE_VARIANTS: Record<SourceRunStatus, "secondary" | "success" | "warning" | "danger"> = {
   success: "success",
+  partial: "warning",
   empty: "secondary",
   error: "danger",
   disabled: "secondary",
@@ -21,6 +22,7 @@ const SOURCE_VARIANTS: Record<SourceRunStatus, "secondary" | "success" | "warnin
 
 const SOURCE_LABELS: Record<SourceRunStatus, string> = {
   success: "Успешно",
+  partial: "Частично",
   empty: "Пусто",
   error: "Ошибка",
   disabled: "Отключён",

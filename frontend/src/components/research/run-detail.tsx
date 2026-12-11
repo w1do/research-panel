@@ -87,6 +87,20 @@ export function RunDetailView({ run }: { run: RunDetail }) {
         </div>
       ) : null}
 
+      {run.degradation?.degraded ? (
+        <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning/[0.06] px-4 py-3">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div>
+            <p className="text-sm font-medium text-foreground">Данные неполные</p>
+            {run.degradation.notes.map((note) => (
+              <p key={note} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                {note}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <RunContextBlocks run={run} />
 
       <SourceStatuses statuses={run.source_statuses} />

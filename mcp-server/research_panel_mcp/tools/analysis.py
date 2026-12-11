@@ -47,9 +47,10 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         Анализ строится из снимка без обращения к внешним сервисам: ключи с
         интентом, покрытием конкурентами и приоритетом, разрывы с конкурентами,
         кластеры под страницы, свободный спрос (opportunities), этапы сборки
-        (pipeline), матрица покрытия, закономерности топ-10 и сводка. sections
-        сужает ответ до нужных блоков, limit обрезает строки; счётчики
-        пропущенного лежат в truncated. Вызывай после wait_run, чтобы получить
+        (pipeline), матрица покрытия, закономерности топ-10 и сводка. Поле
+        degradation перечисляет источники, которых не хватило, и потерянные
+        метрики. sections сужает ответ до нужных блоков, limit обрезает строки;
+        счётчики пропущенного лежат в truncated. Вызывай после wait_run, чтобы получить
         готовый план работ вместо сырых данных get_run.
         """
         selected = _select_sections(sections)
@@ -58,6 +59,7 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         dumped = analysis.model_dump(mode="json")
         payload: dict[str, Any] = {"run_id": run_id}
         payload.update({field: dumped[field] for field in META_FIELDS})
+        payload["degradation"] = dumped.get("degradation")
         truncated: dict[str, int] = {}
         if "keywords" in selected:
             payload["keywords"], omitted = _take(dumped["keywords"], limit)

@@ -4,7 +4,7 @@ export type SerpType = "organic";
 export type RunKind = "research" | "monitoring";
 export type RunStatus = "pending" | "running" | "success" | "partial" | "error";
 export type SourceKey = "serpapi" | "keysso" | "semrush" | "llm";
-export type SourceRunStatus = "success" | "empty" | "error" | "disabled" | "skipped";
+export type SourceRunStatus = "success" | "partial" | "empty" | "error" | "disabled" | "skipped";
 export type ServiceName = SourceKey;
 export type MissedKeywordSource = "keysso" | "semrush" | "serpapi" | string;
 export type MissedKeywordKind = "missed" | "tail" | "gap";
@@ -231,6 +231,7 @@ export interface SourceStatus {
   message: string | null;
   items: number;
   duration_ms: number | null;
+  code?: string | null;
 }
 
 export type SourceStatuses = Partial<Record<SourceKey, SourceStatus>>;
@@ -300,6 +301,7 @@ export interface RelatedQueries {
   questions: string[];
   searches: string[];
   suggestions: string[];
+  questions_source?: "semrush" | "keysso" | null;
 }
 
 export interface CompetitorInsight {
@@ -374,9 +376,25 @@ export interface RecommendationOpportunityPlanItem {
   rationale: string;
 }
 
+export interface DegradedSource {
+  source: SourceKey | string;
+  status: string;
+  code: string | null;
+  error: string | null;
+  lost_metrics: string[];
+}
+
+export interface Degradation {
+  degraded: boolean;
+  sources: DegradedSource[];
+  lost_metrics: string[];
+  notes: string[];
+}
+
 export interface RunDetail extends RunSummary {
   params: Record<string, unknown>;
   source_statuses: SourceStatuses;
+  degradation?: Degradation;
   serp: SerpItem[];
   competitors_analysis: CompetitorAnalysis[];
   keywords: KeywordUnion[];

@@ -100,8 +100,12 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 Автодобавление: кандидат добавляется в реестр с `source=auto` и статусом `auto_added`, только если выполнены все условия:
 
 - балл `>= competitor_autoadd_threshold` (по умолчанию `0.5`, `DEFAULT_COMPETITOR_AUTOADD_THRESHOLD`);
-- число подтверждающих источников `>= competitor_min_sources` (по умолчанию `2`, `DEFAULT_COMPETITOR_MIN_SOURCES`);
+- число подтверждающих источников `>=` эффективного минимума, не выше `competitor_min_sources` (по умолчанию `2`, `DEFAULT_COMPETITOR_MIN_SOURCES`; как считается — см. ниже);
 - число валидных конкурентов меньше `MAX_COMPETITORS` (30, `services/rules.py`).
+
+Эффективный минимум подтверждающих источников: `max(1, min(competitor_min_sources, число живых источников))` (`_persist_candidates`, строка 499). Живой источник — статус `success` или `empty`: `empty` — честный пустой ответ, а не отказ. `disabled` не считается ни живым, ни упавшим, а `error` попадает в `failed_sources` (`_source_health`, строка 746). Если источник отказал и минимум опустился до 1, порог авто-добавления поднимается на `SINGLE_SOURCE_THRESHOLD_BONUS` (0.1), но не выше `MAX_AUTOADD_THRESHOLD` (0.95) — в том числе когда порог пришёл из калибровки. Ручной `competitor_min_sources = 1` при живых источниках порог не меняет.
+
+В `stats` запуска (`get_competitor_discovery`, `/api/projects/<id>/competitors/discoveries/latest`) видны `configured_min_sources`, `effective_min_sources`, `autoadd_threshold`, `alive_sources`, `failed_sources`, `degraded` и `degraded_reason`. `degraded = true`, если минимум снижен или отказал хоть один источник; `degraded_reason` перечисляет упавшие источники, снижение минимума и поднятый порог (`_degraded_reason`, строка 759). Общие правила отказа источников — раздел «Отказ источника и деградация» в `providers.md`.
 
 Остальные кандидаты сохраняются как предложения со статусом `pending`. Ключи для выдачи ограничены `competitor_serp_keywords` (по умолчанию `20`, `DEFAULT_COMPETITOR_SERP_KEYWORDS`).
 

@@ -15,6 +15,7 @@ from research_panel.providers.base import (
     SemrushProviderProtocol,
     SerpProviderProtocol,
 )
+from research_panel.providers.breaker import ProviderCooldown
 from research_panel.providers.cache import Cache, NullCache, RedisCache
 from research_panel.providers.http import ConcurrencyLimiter, RateLimiter
 from research_panel.providers.keysso import KeysSoProvider
@@ -100,6 +101,7 @@ class ProviderSet:
     llm: LlmClientProtocol | None = None
     cache: Cache | None = field(default=None, repr=False)
     meter: SpendMeter | None = field(default=None, repr=False)
+    cooldown: ProviderCooldown | None = field(default=None, repr=False)
 
     async def aclose(self) -> None:
         """Release HTTP clients and cache connections."""
@@ -110,6 +112,8 @@ class ProviderSet:
                 await closer()
         if self.cache is not None:
             await self.cache.close()
+        if self.cooldown is not None:
+            await self.cooldown.aclose()
         if self.meter is not None:
             await self.meter.aclose()
 
@@ -201,4 +205,5 @@ class ConfiguredProviderFactory:
             llm=llm,
             cache=cache,
             meter=meter,
+            cooldown=ProviderCooldown(RedisCache(self._settings.redis_url)),
         )

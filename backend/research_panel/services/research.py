@@ -12,7 +12,13 @@ from typing import Any, TypeVar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
-from research_panel.core.exceptions import Conflict, DomainError, NotFound, ValidationFailed
+from research_panel.core.exceptions import (
+    Conflict,
+    DomainError,
+    NotFound,
+    SpendLimitExceeded,
+    ValidationFailed,
+)
 from research_panel.core.logging import get_logger
 from research_panel.models.enums import (
     Actor,
@@ -40,6 +46,13 @@ from research_panel.providers.base import (
     SerpProviderProtocol,
     SerpResult,
 )
+from research_panel.providers.breaker import (
+    CODE_COOLDOWN,
+    CODE_SPEND_LIMIT,
+    CooldownActive,
+    cooldown_code,
+    cooldown_seconds,
+)
 from research_panel.providers.page_meta import page_meta_payload
 from research_panel.providers.registry import ConfiguredProviderFactory, ProviderFactory, ProviderSet
 from research_panel.repositories.competitor import CompetitorRepository
@@ -63,6 +76,7 @@ from research_panel.services.analysis import (
     visibility_for_position,
 )
 from research_panel.services.audit import AuditService
+from research_panel.services.degradation import build_degradation
 from research_panel.services.diff import DiffService
 from research_panel.services.dispatch_protocol import RunDispatcher
 from research_panel.services.keyword_analysis import build_analysis, to_analysis_payload
@@ -88,6 +102,24 @@ DEMAND_SOURCE_KEYSSO = "keysso_similar"
 DEMAND_SOURCE_SUGGEST = "serp_suggest"
 DEMAND_SOURCE_RELATED_SERP = "serp_related"
 DEMAND_SOURCE_PAA = "serp_paa"
+_QUESTION_WORDS = frozenset(
+    {
+        "как",
+        "что",
+        "почему",
+        "зачем",
+        "где",
+        "когда",
+        "сколько",
+        "какой",
+        "какая",
+        "какое",
+        "какие",
+        "можно",
+        "чем",
+        "кто",
+    }
+)
 _DEMAND_SOURCE_TITLES = {
     DEMAND_SOURCE_FULLSEARCH: "broad match",
     DEMAND_SOURCE_RELATED: "related",
@@ -105,6 +137,14 @@ STAGE_PARTIAL = "partial"
 
 _P = TypeVar("_P")
 _R = TypeVar("_R")
+
+
+@dataclass(frozen=True, slots=True)
+class _SourceFailure:
+    """Ошибка источника с публичным кодом для статуса прогона."""
+
+    message: str
+    code: str | None = None
 
 
 @dataclass(slots=True)
@@ -128,7 +168,9 @@ class _Pipeline:
 
     entries: list[_StageEntry] = field(default_factory=list)
     items: dict[str, int] = field(default_factory=lambda: {"serpapi": 0, "keysso": 0, "semrush": 0})
-    errors: dict[str, list[str]] = field(default_factory=lambda: {"serpapi": [], "keysso": [], "semrush": []})
+    errors: dict[str, list[_SourceFailure]] = field(
+        default_factory=lambda: {"serpapi": [], "keysso": [], "semrush": []}
+    )
     disabled: set[str] = field(default_factory=set)
 
     def add(
@@ -140,7 +182,7 @@ class _Pipeline:
         items: int,
         started: float,
         notes: str | None = None,
-        errors: Mapping[str, Sequence[str]] | None = None,
+        errors: Mapping[str, Sequence[str | _SourceFailure]] | None = None,
         items_by_source: Mapping[str, int] | None = None,
     ) -> None:
         self.entries.append(
@@ -159,7 +201,9 @@ class _Pipeline:
             increment = items if items_by_source is None else items_by_source.get(provider, 0)
             self.items[provider] += increment
             if errors is not None:
-                self.errors[provider].extend(message for message in errors.get(provider, ()) if message)
+                self.errors[provider].extend(
+                    _as_failure(failure) for failure in errors.get(provider, ()) if failure
+                )
 
     def payload(self) -> list[dict[str, Any]]:
         return [entry.payload() for entry in self.entries]
@@ -181,12 +225,18 @@ class _Pipeline:
                 statuses[name] = SourceStatus("disabled")
                 continue
             items = self.items[name]
-            errors = self.errors[name]
-            if errors and items == 0:
-                statuses[name] = SourceStatus("error", errors[0], 0, duration.get(name))
+            failures = self.errors[name]
+            code = failures[0].code if failures else None
+            if failures and items == 0:
+                statuses[name] = SourceStatus(STAGE_FAILED, failures[0].message, 0, duration.get(name), code)
+                continue
+            if failures:
+                statuses[name] = SourceStatus(
+                    STAGE_PARTIAL, failures[0].message, items, duration.get(name), code
+                )
                 continue
             status = "success" if items else "empty"
-            statuses[name] = SourceStatus(status, errors[0] if errors else None, items, duration.get(name))
+            statuses[name] = SourceStatus(status, None, items, duration.get(name))
         return statuses
 
 
@@ -198,6 +248,7 @@ class SourceStatus:
     error: str | None = None
     items: int = 0
     duration_ms: int | None = None
+    code: str | None = None
 
     def payload(self) -> dict[str, Any]:
         return asdict(self)
@@ -378,7 +429,7 @@ class ResearchService:
         monitoring = run.kind is RunKind.MONITORING
         pipeline = _Pipeline()
 
-        demand, dashboard = await self._stage_demand(
+        demand, dashboard, questions_fallback = await self._stage_demand(
             query_text=query_text,
             providers=providers,
             region=region,
@@ -480,9 +531,10 @@ class ResearchService:
         question_keys = [item.keyword for item in demand if item.source == DEMAND_SOURCE_QUESTIONS]
         related_keys = [item.keyword for item in demand if item.source == DEMAND_SOURCE_RELATED]
         related = {
-            "questions": _unique([*question_keys, *serp.paa]),
+            "questions": _unique([*question_keys, *questions_fallback, *serp.paa]),
             "searches": _unique([*related_keys, *serp.related_searches]),
             "suggestions": _unique(suggestions),
+            "questions_source": _questions_source(question_keys, questions_fallback),
         }
         pipeline.add(
             name="final",
@@ -521,12 +573,16 @@ class ResearchService:
                 else None
             ),
         }
-        data["analysis"] = to_analysis_payload(build_analysis(data))
-
         statuses = pipeline.statuses(providers)
         status_payload = {name: statuses[name].payload() for name in SOURCE_NAMES}
+        data["degradation"] = build_degradation(status_payload)
+        data["analysis"] = to_analysis_payload(build_analysis(data))
         run_status = _run_status(statuses)
-        errors = [status.error for status in statuses.values() if status.status == "error" and status.error]
+        errors = [
+            status.error
+            for status in statuses.values()
+            if status.status in (STAGE_FAILED, STAGE_PARTIAL) and status.error
+        ]
         run.status = run_status
         run.error = "; ".join(errors) if errors else None
 
@@ -610,7 +666,7 @@ class ResearchService:
         semrush_database: str,
     ) -> tuple[
         dict[str, dict[str, DomainKeyword]],
-        dict[str, list[ProviderError | DomainError]],
+        dict[str, list[ProviderError | DomainError | CooldownActive]],
         dict[str, int],
     ]:
         tasks: list[
@@ -618,15 +674,20 @@ class ResearchService:
         ] = []
         keysso = providers.keysso
         semrush = providers.semrush
+        keysso_skip = await self._cooldown_skip("keysso", providers) if keysso is not None else None
+        semrush_skip = await self._cooldown_skip("semrush", providers) if semrush is not None else None
         for domain in domains:
-            if keysso is not None:
+            if keysso is not None and keysso_skip is None:
                 tasks.append(self._fetch_keysso_domain(keysso, domain, region))
-            if semrush is not None:
+            if semrush is not None and semrush_skip is None:
                 tasks.append(self._fetch_semrush_domain(semrush, domain, semrush_database))
         results = await asyncio.gather(*tasks) if tasks else []
         keysso_map: dict[str, list[DomainKeyword]] = {}
         semrush_map: dict[str, list[DomainKeyword]] = {}
-        errors: dict[str, list[ProviderError | DomainError]] = {"keysso": [], "semrush": []}
+        errors: dict[str, list[ProviderError | DomainError | CooldownActive]] = {
+            "keysso": [keysso_skip] if keysso_skip is not None else [],
+            "semrush": [semrush_skip] if semrush_skip is not None else [],
+        }
         for source, domain, keywords, error in results:
             if error is not None:
                 errors[source].append(error)
@@ -692,19 +753,26 @@ class ResearchService:
         semrush_database: str,
         pipeline: _Pipeline,
         monitoring: bool,
-    ) -> tuple[list[DemandItem], KeywordDashboard | None]:
+    ) -> tuple[list[DemandItem], KeywordDashboard | None, list[str]]:
         started = time.monotonic()
         entries: list[DemandItem] = []
-        errors: dict[str, list[str]] = {"semrush": [], "keysso": []}
+        errors: dict[str, list[_SourceFailure]] = {"semrush": [], "keysso": []}
+        raised: list[tuple[str, BaseException]] = []
         items_by_source: dict[str, int] = {"semrush": 0, "keysso": 0}
         notes: list[str] = []
         dashboard: KeywordDashboard | None = None
+        similar: list[DemandKeyword] = []
+        failed_sources: set[str] = set()
         seeds = [query_text] if monitoring else self._demand_seeds(query_text)
         semrush = providers.semrush
+        semrush_skip = await self._cooldown_skip("semrush", providers)
         if semrush is None:
             pipeline.disabled.add("semrush")
+        elif semrush_skip is not None:
+            errors["semrush"].append(_failure(semrush_skip))
+            notes.append(semrush_skip.message)
         else:
-            calls: list[Awaitable[tuple[str, list[DemandItem], str | None]]] = []
+            calls: list[Awaitable[tuple[str, list[DemandItem], ProviderError | DomainError | None]]] = []
             for index, seed in enumerate(seeds):
                 if not monitoring:
                     calls.append(
@@ -739,15 +807,15 @@ class ResearchService:
                 results = await asyncio.wait_for(asyncio.gather(*calls), timeout=SEMRUSH_TIMEOUT)
             except TimeoutError:
                 results = []
-                errors["semrush"].append("semrush: превышено время ожидания этапа demand")
+                errors["semrush"].append(_SourceFailure("semrush: превышено время ожидания этапа demand"))
             source_counts: dict[str, int] = {}
-            failed_sources: set[str] = set()
             for source, items, error in results:
                 entries.extend(items)
                 items_by_source["semrush"] += len(items)
                 if error is not None:
                     failed_sources.add(source)
-                    errors["semrush"].append(error)
+                    errors["semrush"].append(_failure(error))
+                    raised.append(("semrush", error))
                     continue
                 source_counts[source] = source_counts.get(source, 0) + len(items)
             notes.append(f"сиды: {', '.join(seeds)}")
@@ -755,26 +823,43 @@ class ResearchService:
             if counts_note is not None:
                 notes.append(counts_note)
         keysso = providers.keysso
+        keysso_skip = await self._cooldown_skip("keysso", providers)
         if keysso is None:
             pipeline.disabled.add("keysso")
+        elif keysso_skip is not None:
+            errors["keysso"].append(_failure(keysso_skip))
+            notes.append(keysso_skip.message)
         else:
             dashboard_result, similar_result = await asyncio.gather(
                 _safe(keysso.keyword_dashboard(query_text, base=region.keysso_base)),
                 _safe(keysso.similar_keys(query_text, base=region.keysso_base, limit=SIMILAR_KEYS_LIMIT)),
             )
             dashboard, dashboard_error = dashboard_result
-            similar, similar_error = similar_result
+            similar_rows, similar_error = similar_result
+            similar = list(similar_rows or [])
             for provider_error in (dashboard_error, similar_error):
                 if provider_error is not None:
-                    errors["keysso"].append(provider_error.message)
-            similar_items = demand_from_keywords(similar or [], source=DEMAND_SOURCE_KEYSSO)
+                    errors["keysso"].append(_failure(provider_error))
+                    raised.append(("keysso", provider_error))
+            similar_items = demand_from_keywords(similar, source=DEMAND_SOURCE_KEYSSO)
             entries.extend(similar_items)
             items_by_source["keysso"] += len(similar_items)
             if dashboard is not None:
                 notes.append(f"Keys.so дашборд: {len(dashboard.top)} позиций")
+        questions_unavailable = (
+            semrush is None or semrush_skip is not None or DEMAND_SOURCE_QUESTIONS in failed_sources
+        )
+        questions_fallback: list[str] = []
+        if questions_unavailable and similar:
+            questions_fallback = _questions_from_keywords(similar)
+            if questions_fallback:
+                notes.append(
+                    f"вопросы: {len(questions_fallback)} из похожих запросов Keys.so (SemRush недоступен)"
+                )
         if monitoring:
             notes.append("фоновый мониторинг: broad match не запрашивается")
-        stage_errors = [message for messages in errors.values() for message in messages]
+        await self._trip_cooldowns(providers, raised)
+        stage_errors = [failure for failures in errors.values() for failure in failures]
         pipeline.add(
             name="demand",
             source="semrush+keysso",
@@ -785,17 +870,17 @@ class ResearchService:
             errors=errors,
             items_by_source=items_by_source,
         )
-        return entries, dashboard
+        return entries, dashboard, questions_fallback
 
     async def _demand_call(
         self,
         source: str,
         awaitable: Awaitable[list[DemandKeyword]],
-    ) -> tuple[str, list[DemandItem], str | None]:
+    ) -> tuple[str, list[DemandItem], ProviderError | DomainError | None]:
         try:
             rows = await awaitable
-        except ProviderError as error:
-            return source, [], error.message
+        except (ProviderError, DomainError) as error:
+            return source, [], error
         return source, demand_from_keywords(rows, source=source), None
 
     def _demand_seeds(self, query_text: str) -> list[str]:
@@ -835,9 +920,22 @@ class ResearchService:
         if provider is None:
             pipeline.disabled.add("serpapi")
             return SerpResult(), [], []
+        skipped = await self._cooldown_skip("serpapi", providers)
+        if skipped is not None:
+            pipeline.add(
+                name="serp",
+                source="serpapi",
+                status=STAGE_FAILED,
+                items=0,
+                started=started,
+                notes=skipped.message,
+                errors={"serpapi": [_failure(skipped)]},
+            )
+            return SerpResult(), [], []
         extra = 0 if monitoring else self._settings.research_serp_extra_queries
         queries = _unique([query_text, *[item.keyword for item in _top_demand(demand, extra)]])[: extra + 1]
-        errors: list[str] = []
+        failures: list[_SourceFailure] = []
+        raised: list[tuple[str, BaseException]] = []
         tasks = [
             _safe(provider.search(query, engine=engine, region=region, device=project.device))
             for query in queries
@@ -865,7 +963,8 @@ class ResearchService:
         related_searches: list[str] = []
         for result, error in search_results:
             if error is not None:
-                errors.append(error.message)
+                failures.append(_failure(error))
+                raised.append(("serpapi", error))
                 continue
             rows = result.organic if result is not None else []
             for item in rows:
@@ -877,7 +976,8 @@ class ResearchService:
             related_searches.extend(result.related_searches if result is not None else [])
         suggestions, suggestions_error = suggestions_result
         if suggestions_error is not None:
-            errors.append(suggestions_error.message)
+            failures.append(_failure(suggestions_error))
+            raised.append(("serpapi", suggestions_error))
         organic.sort(key=lambda item: item.position)
         serp = SerpResult(
             organic=organic,
@@ -885,14 +985,15 @@ class ResearchService:
             related_searches=_unique(related_searches),
         )
         items = len(organic) + len(serp.paa) + len(serp.related_searches) + len(suggestions or [])
+        await self._trip_cooldowns(providers, raised)
         pipeline.add(
             name="serp",
             source="serpapi",
-            status=_stage_status(errors, items),
+            status=_stage_status(failures, items),
             items=items,
             started=started,
             notes=f"запросы: {', '.join(queries)}",
-            errors={"serpapi": errors},
+            errors={"serpapi": failures},
         )
         return serp, suggestions or [], queries
 
@@ -915,14 +1016,18 @@ class ResearchService:
             semrush_database,
         )
         errors_by_source = {
-            source: [error.message for error in source_errors] for source, source_errors in errors.items()
+            source: [_failure(error) for error in source_errors] for source, source_errors in errors.items()
         }
-        messages = [message for values in errors_by_source.values() for message in values]
+        failures = [failure for values in errors_by_source.values() for failure in values]
+        await self._trip_cooldowns(
+            providers,
+            [(source, error) for source, source_errors in errors.items() for error in source_errors],
+        )
         items = collected.get("keysso", 0) + collected.get("semrush", 0)
         pipeline.add(
             name="competitors",
             source="keysso+semrush",
-            status=_stage_status(messages, items),
+            status=_stage_status(failures, items),
             items=items,
             started=started,
             notes=f"домены: {len(domains)}",
@@ -1069,6 +1174,41 @@ class ResearchService:
             message = "Добавьте ключ хотя бы одного источника в Настройках"
             raise ValidationFailed(message, code="sources_not_configured")
 
+    async def _cooldown_skip(self, source: str, providers: ProviderSet) -> CooldownActive | None:
+        """Пропустить источник, который стоит на паузе после фатальной ошибки."""
+        cooldown = providers.cooldown
+        if cooldown is None:
+            return None
+        state = await cooldown.active(source)
+        if state is None:
+            return None
+        message = f"{source}: источник на паузе после ошибки ({state.message})"
+        return CooldownActive(source, message)
+
+    async def _trip_cooldowns(
+        self,
+        providers: ProviderSet,
+        failures: Sequence[tuple[str, BaseException]],
+    ) -> None:
+        """Поставить источник на паузу после ошибки авторизации, квоты или лимита."""
+        cooldown = providers.cooldown
+        if cooldown is None:
+            return
+        tripped: set[str] = set()
+        for source, error in failures:
+            if source in tripped:
+                continue
+            seconds = cooldown_seconds(error)
+            if seconds is None:
+                continue
+            tripped.add(source)
+            await cooldown.trip(
+                source,
+                cooldown_code(error),
+                str(getattr(error, "message", error)),
+                ttl=seconds,
+            )
+
 
 async def _safe[T](awaitable: Awaitable[T]) -> tuple[T | None, ProviderError | DomainError | None]:
     try:
@@ -1136,7 +1276,7 @@ def _domain_entry(
     }
 
 
-def _stage_status(errors: list[str], items: int) -> str:
+def _stage_status(errors: Sequence[_SourceFailure], items: int) -> str:
     if errors and items == 0:
         return STAGE_FAILED
     if errors:
@@ -1144,6 +1284,39 @@ def _stage_status(errors: list[str], items: int) -> str:
     if items == 0:
         return STAGE_EMPTY
     return STAGE_SUCCESS
+
+
+def _as_failure(value: str | _SourceFailure) -> _SourceFailure:
+    return value if isinstance(value, _SourceFailure) else _SourceFailure(value)
+
+
+def _failure(error: ProviderError | DomainError | CooldownActive) -> _SourceFailure:
+    return _SourceFailure(error.message, _failure_code(error))
+
+
+def _failure_code(error: BaseException) -> str | None:
+    if isinstance(error, SpendLimitExceeded):
+        return CODE_SPEND_LIMIT
+    if isinstance(error, CooldownActive):
+        return CODE_COOLDOWN
+    return None
+
+
+def _questions_source(semrush_keys: Sequence[str], fallback: Sequence[str]) -> str | None:
+    """Откуда взяты вопросы снимка: из SemRush или из похожих запросов Keys.so."""
+    if fallback:
+        return "keysso"
+    return "semrush" if semrush_keys else None
+
+
+def _questions_from_keywords(rows: Iterable[DemandKeyword]) -> list[str]:
+    """Выделить вопросные фразы из похожих запросов Keys.so."""
+    return _unique(item.keyword for item in rows if _is_question_keyword(item.keyword))
+
+
+def _is_question_keyword(keyword: str) -> bool:
+    tokens = keyword_norm(keyword).split()
+    return bool(tokens) and tokens[0] in _QUESTION_WORDS
 
 
 def _demand_counts_note(counts: dict[str, int], failed: set[str]) -> str | None:
@@ -1213,7 +1386,7 @@ def _run_status(statuses: dict[str, SourceStatus]) -> RunStatus:
     ]
     if not enabled or all(status.status == "error" for status in enabled):
         return RunStatus.ERROR
-    if any(status.status == "error" for status in enabled):
+    if any(status.status in (STAGE_FAILED, STAGE_PARTIAL) for status in enabled):
         return RunStatus.PARTIAL
     return RunStatus.SUCCESS
 

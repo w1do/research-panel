@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from .constants import (
     ExcludedReason,
@@ -195,6 +196,7 @@ class AnalysisResult:
     coverage_matrix: CoverageMatrix
     serp_patterns: SerpPatterns
     summary: AnalysisSummary
+    degradation: dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
