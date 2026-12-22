@@ -280,6 +280,71 @@ class KeywordUnionRead(BaseModel):
     covered_by: list[CoveredDomainRead] = Field(
         description="Домены, покрывающие фразу, с их позициями.",
     )
+    difficulty: int | None = Field(
+        default=None,
+        description="Сложность фразы 0–100; null — источника нет.",
+        examples=[48],
+    )
+    cpc: float | None = Field(
+        default=None,
+        description="Оценка стоимости клика; null — источника нет.",
+        examples=[1.2],
+    )
+    competition: float | None = Field(
+        default=None,
+        description="Рекламная конкуренция от 0 до 1; null — источника нет.",
+        examples=[0.42],
+    )
+    results: int | None = Field(
+        default=None,
+        description="Число результатов выдачи по фразе; null — источника нет.",
+        examples=[125000000],
+    )
+    serp_intent: str | None = Field(
+        default=None,
+        description="Интент из SERP-подсказки провайдера; null — данных нет.",
+        examples=["commercial"],
+    )
+    intents: list[str] = Field(
+        default_factory=list,
+        description="Интенты фразы из SemRush v4; пустой список — данных нет.",
+        examples=[["commercial"]],
+    )
+    position_previous: int | None = Field(
+        default=None,
+        description="Прошлая позиция по фразе; null — данных нет.",
+        examples=[9],
+    )
+    position_change: int | None = Field(
+        default=None,
+        description="Изменение позиции из данных провайдера; null — данных нет.",
+        examples=[-2],
+    )
+    serp_features: list[str] = Field(
+        default_factory=list,
+        description="SERP-фичи фразы из SemRush v4; пустой список — данных нет.",
+        examples=[["people_also_ask"]],
+    )
+    trends: list[int] = Field(
+        default_factory=list,
+        description="Динамика спроса за 12 месяцев по шкале 0–100.",
+        examples=[[10, 20, 30]],
+    )
+    traffic: float | None = Field(
+        default=None,
+        description="Оценка органического трафика по фразе; null — данных нет.",
+        examples=[150.0],
+    )
+    paa: bool | None = Field(
+        default=None,
+        description="Есть ли PAA среди SERP-фич фразы; null — данных нет.",
+        examples=[True],
+    )
+    ai_overview: bool | None = Field(
+        default=None,
+        description="Есть ли AI Overview среди SERP-фич фразы; null — данных нет.",
+        examples=[False],
+    )
 
 
 class MissedKeywordRead(BaseModel):
@@ -307,6 +372,71 @@ class MissedKeywordRead(BaseModel):
             "`tail` — хвостовая фраза из подсказок, `gap` — общая фраза без нашего покрытия."
         ),
         examples=["missed"],
+    )
+    difficulty: int | None = Field(
+        default=None,
+        description="Сложность фразы 0–100; null — источника нет.",
+        examples=[48],
+    )
+    cpc: float | None = Field(
+        default=None,
+        description="Оценка стоимости клика; null — источника нет.",
+        examples=[1.2],
+    )
+    competition: float | None = Field(
+        default=None,
+        description="Рекламная конкуренция от 0 до 1; null — источника нет.",
+        examples=[0.42],
+    )
+    results: int | None = Field(
+        default=None,
+        description="Число результатов выдачи по фразе; null — источника нет.",
+        examples=[125000000],
+    )
+    serp_intent: str | None = Field(
+        default=None,
+        description="Интент из SERP-подсказки провайдера; null — данных нет.",
+        examples=["commercial"],
+    )
+    intents: list[str] = Field(
+        default_factory=list,
+        description="Интенты фразы из SemRush v4; пустой список — данных нет.",
+        examples=[["commercial"]],
+    )
+    position_previous: int | None = Field(
+        default=None,
+        description="Прошлая позиция по фразе; null — данных нет.",
+        examples=[9],
+    )
+    position_change: int | None = Field(
+        default=None,
+        description="Изменение позиции из данных провайдера; null — данных нет.",
+        examples=[-2],
+    )
+    serp_features: list[str] = Field(
+        default_factory=list,
+        description="SERP-фичи фразы из SemRush v4; пустой список — данных нет.",
+        examples=[["people_also_ask"]],
+    )
+    trends: list[int] = Field(
+        default_factory=list,
+        description="Динамика спроса за 12 месяцев по шкале 0–100.",
+        examples=[[10, 20, 30]],
+    )
+    traffic: float | None = Field(
+        default=None,
+        description="Оценка органического трафика по фразе; null — данных нет.",
+        examples=[150.0],
+    )
+    paa: bool | None = Field(
+        default=None,
+        description="Есть ли PAA среди SERP-фич фразы; null — данных нет.",
+        examples=[True],
+    )
+    ai_overview: bool | None = Field(
+        default=None,
+        description="Есть ли AI Overview среди SERP-фич фразы; null — данных нет.",
+        examples=[False],
     )
 
 

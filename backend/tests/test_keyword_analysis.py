@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from typing import Any
 
 import pytest
 
+from research_panel.providers.base import DemandKeyword, DomainKeyword
+from research_panel.services.analysis import (
+    build_keywords_union,
+    compute_missed,
+    demand_from_keywords,
+)
 from research_panel.services.keyword_analysis import (
     GAP_DEPTH,
     RELEVANCE_THRESHOLD,
@@ -1368,49 +1375,94 @@ def test_real_snapshot_excerpt_keeps_adjacent_and_merges_synonyms() -> None:
 
 
 def test_analysis_keeps_v4_fields_and_aggregates_serp_features() -> None:
+    domain_keywords = {
+        "site1.ru": {
+            "пластиковые окна цена": DomainKeyword(
+                keyword="пластиковые окна цена",
+                position=4,
+                volume=900,
+                volume_source="google",
+                url="https://site1.ru/montazh",
+                traffic=120.0,
+                traffic_source="semrush",
+                source="semrush",
+                difficulty=41,
+                cpc=1.2,
+                competition=0.35,
+                results=99000,
+                intents=["commercial"],
+                position_previous=6,
+                position_change=-2,
+                serp_features=["sitelinks", "people_also_ask"],
+                trends=[10, 20, 30],
+                paa=True,
+                ai_overview=False,
+            ),
+        }
+    }
+    union = build_keywords_union(domain_keywords, own_domain="own.ru")
+    demand_items = demand_from_keywords(
+        [
+            DemandKeyword(
+                keyword="пластиковые окна под ключ",
+                volume=3000,
+                source="semrush_fullsearch",
+                difficulty=52,
+                cpc=0.9,
+                competition=0.4,
+                results=55000,
+                serp_intent="commercial",
+                intents=["commercial", "informational"],
+                position_previous=5,
+                position_change=-1,
+                serp_features=["ai_overview"],
+                trends=[11, 22, 33],
+                traffic=150,
+                paa=True,
+                ai_overview=True,
+            )
+        ],
+        source="semrush_fullsearch",
+    )
+    missed = compute_missed(
+        demand_items,
+        domain_keywords,
+        main_query="пластиковые окна",
+        own_domain="own.ru",
+    )
     data: dict[str, Any] = {
         "params": {"query": "пластиковые окна"},
         "serp": {"organic": [], "paa": [], "related_searches": [], "queries": ["пластиковые окна"]},
-        "competitors": [
-            {
-                "domain": "site1.ru",
-                "keywords": [
-                    {
-                        "keyword": "монтаж окон",
-                        "volume": 900,
-                        "position": 4,
-                        "serp_features": ["sitelinks", "people_also_ask"],
-                        "paa": True,
-                        "ai_overview": False,
-                    }
-                ],
-            }
-        ],
-        "keywords_union": [
-            {
-                "keyword": "пластиковые окна",
-                "volume": 12000,
-                "covered_by": [{"domain": "site1.ru", "position": 2}],
-                "intents": ["commercial"],
-                "position_previous": 5,
-                "traffic": 1500,
-                "serp_features": ["ai_overview"],
-                "trends": [10, 20, 30],
-            }
-        ],
-        "missed": [],
+        "competitors": [{"domain": "site1.ru"}],
+        "keywords_union": [asdict(item) for item in union],
+        "missed": [asdict(item) for item in missed],
         "demand": [],
     }
 
     result = build_analysis(data)
-    keyword = next(item for item in result.keywords if item.keyword == "пластиковые окна")
-
-    assert keyword.intents == ["commercial"]
-    assert keyword.position_previous == 5
-    assert keyword.traffic == 1500
-    assert keyword.serp_features == ["ai_overview"]
-    assert keyword.trends == [10, 20, 30]
-    assert result.serp_patterns.serp_features == ["ai_overview", "people_also_ask", "sitelinks"]
+    union_keyword = next(item for item in result.keywords if item.keyword == "пластиковые окна цена")
+    assert union_keyword.intents == ["commercial"]
+    assert union_keyword.position_previous == 6
+    assert union_keyword.traffic == 120
+    assert union_keyword.serp_features == ["sitelinks", "people_also_ask"]
+    assert union_keyword.trends == [10, 20, 30]
+    assert union_keyword.difficulty == 41
+    assert union_keyword.cpc == 1.2
+    assert union_keyword.competition == 0.35
+    missed_keyword = next(item for item in result.keywords if item.keyword == "пластиковые окна под ключ")
+    assert missed_keyword.intents == ["commercial", "informational"]
+    assert missed_keyword.position_previous == 5
+    assert missed_keyword.traffic == 150
+    assert missed_keyword.serp_features == ["ai_overview"]
+    assert missed_keyword.trends == [11, 22, 33]
+    assert missed_keyword.difficulty == 52
+    assert missed_keyword.cpc == 0.9
+    assert missed_keyword.competition == 0.4
+    assert result.serp_patterns.serp_features == [
+        "ai_overview",
+        "people_also_ask",
+        "sitelinks",
+    ]
     assert result.serp_patterns.paa_present is True
     assert result.serp_patterns.ai_overview_present is True
 

@@ -173,7 +173,7 @@ class SemRushInsightsService:
         fetched_at: datetime | None = _latest_fetched(known.values())
         if to_fetch:
             region = resolve_region(project.region, project.city)
-            providers, owned = await self._open_providers(project.id)
+            providers, owned = await self._open_providers(project.id, use_cache=not refresh)
             try:
                 await self._raise_if_paused(providers)
                 provider = self._insights_provider(providers)
@@ -267,7 +267,7 @@ class SemRushInsightsService:
         warnings: list[str] = []
         fetched_any = False
         if to_fetch:
-            providers, owned = await self._open_providers(project.id)
+            providers, owned = await self._open_providers(project.id, use_cache=not refresh)
             try:
                 await self._raise_if_paused(providers)
                 provider = self._insights_provider(providers)
@@ -358,7 +358,11 @@ class SemRushInsightsService:
         row = await self._backlinks.get(project.id, resolved)
         if row is not None and not refresh and _is_fresh(row.fetched_at, ttl):
             return _backlinks_read(resolved, row, source="stored")
-        provider_set, owned = await self._open_providers(project.id, providers)
+        provider_set, owned = await self._open_providers(
+            project.id,
+            providers,
+            use_cache=not refresh,
+        )
         try:
             await self._raise_if_paused(provider_set)
             provider = self._insights_provider(provider_set)
@@ -406,7 +410,7 @@ class SemRushInsightsService:
             and _cached_serp_usable(row.payload, effective_month, limit)
         ):
             return _serp_features_read(row, resolved_keyword, limit, source="stored")
-        providers, owned = await self._open_providers(project.id)
+        providers, owned = await self._open_providers(project.id, use_cache=not refresh)
         try:
             await self._raise_if_paused(providers)
             provider = self._insights_provider(providers)
@@ -508,7 +512,10 @@ class SemRushInsightsService:
             )
         ):
             return _keyword_gap_read(row, limit=limit, offset=offset, source="stored")
-        providers, provider, owned = await self._insights_provider_set(project.id)
+        providers, provider, owned = await self._insights_provider_set(
+            project.id,
+            use_cache=not refresh,
+        )
         try:
             region = resolve_region(project.region, project.city)
             rows, error = await self._invoke(
@@ -591,7 +598,10 @@ class SemRushInsightsService:
                 offset,
                 source="stored",
             )
-        providers, provider, owned = await self._insights_provider_set(project.id)
+        providers, provider, owned = await self._insights_provider_set(
+            project.id,
+            use_cache=not refresh,
+        )
         try:
             region = resolve_region(project.region, project.city)
             rows, error = await self._invoke(
@@ -672,7 +682,10 @@ class SemRushInsightsService:
                 offset,
                 source="stored",
             )
-        providers, provider, owned = await self._insights_provider_set(project.id)
+        providers, provider, owned = await self._insights_provider_set(
+            project.id,
+            use_cache=not refresh,
+        )
         try:
             region = resolve_region(project.region, project.city)
             rows, error = await self._invoke(
@@ -770,7 +783,10 @@ class SemRushInsightsService:
                 offset,
                 source="stored",
             )
-        providers, provider, owned = await self._insights_provider_set(project.id)
+        providers, provider, owned = await self._insights_provider_set(
+            project.id,
+            use_cache=not refresh,
+        )
         try:
             region = resolve_region(project.region, project.city)
             rows, error = await self._invoke(
@@ -886,11 +902,13 @@ class SemRushInsightsService:
         self,
         project_id: int,
         providers: ProviderSet | None = None,
+        *,
+        use_cache: bool = True,
     ) -> tuple[ProviderSet, bool]:
         if providers is not None:
             return providers, False
         factory = self._provider_factory or ConfiguredProviderFactory(self._configs, self._settings)
-        provider_set = await factory.build(use_cache=True, project_id=project_id)
+        provider_set = await factory.build(use_cache=use_cache, project_id=project_id)
         configs = await self._configs.all()
         provider_set.restrict({service for service, config in configs.items() if config.enabled})
         return provider_set, True
@@ -904,8 +922,10 @@ class SemRushInsightsService:
     async def _insights_provider_set(
         self,
         project_id: int,
+        *,
+        use_cache: bool = True,
     ) -> tuple[ProviderSet, SemrushProviderProtocol, bool]:
-        providers, owned = await self._open_providers(project_id)
+        providers, owned = await self._open_providers(project_id, use_cache=use_cache)
         try:
             await self._raise_if_paused(providers)
             provider = self._insights_provider(providers)

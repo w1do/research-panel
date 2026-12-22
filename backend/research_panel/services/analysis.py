@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from research_panel.models.enums import SearchEngine
 from research_panel.providers.base import DemandKeyword, DomainKeyword
@@ -49,6 +50,19 @@ class MissedItem:
     source: str
     covered_by: list[str]
     kind: str
+    difficulty: int | None = None
+    cpc: float | None = None
+    competition: float | None = None
+    results: int | None = None
+    serp_intent: str | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    traffic: float | None = None
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +83,19 @@ class UnionKeyword:
     best_position: int | None
     covered_by: list[CoveredPosition]
     sources: list[str] = field(default_factory=list)
+    difficulty: int | None = None
+    cpc: float | None = None
+    competition: float | None = None
+    results: int | None = None
+    serp_intent: str | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    traffic: float | None = None
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 def demand_from_keywords(
@@ -224,6 +251,7 @@ def compute_missed(
             ]
             gap = len(deep) >= 2
         if gap:
+            extras = [normalized_map[domain][normalized] for domain in covered_by]
             result.append(
                 MissedItem(
                     keyword=item.keyword,
@@ -231,6 +259,7 @@ def compute_missed(
                     source=item.source,
                     covered_by=covered_by,
                     kind="gap",
+                    **_metric_fields(item, extras),
                 )
             )
             continue
@@ -249,6 +278,7 @@ def compute_missed(
                 source=item.source,
                 covered_by=[],
                 kind="tail" if is_tail else "missed",
+                **_metric_fields(item, []),
             )
         )
     result.sort(key=lambda item: (-(item.volume or 0), keyword_norm(item.keyword)))
@@ -263,6 +293,18 @@ class _UnionBucket:
     volume: int | None = None
     covered_by: list[CoveredPosition] = field(default_factory=list)
     sources: set[str] = field(default_factory=set)
+    difficulty: int | None = None
+    cpc: float | None = None
+    competition: float | None = None
+    results: int | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    traffic: float | None = None
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 def build_keywords_union(
@@ -285,6 +327,21 @@ def build_keywords_union(
                 aggregate[normalized] = bucket
             bucket.sources.update(_competitor_source_labels(record.source))
             bucket.volume = _max_volume(bucket.volume, record.volume)
+            bucket.difficulty = _max_volume(bucket.difficulty, record.difficulty)
+            bucket.cpc = _max_float(bucket.cpc, record.cpc)
+            bucket.competition = _max_float(bucket.competition, record.competition)
+            bucket.results = _max_volume(bucket.results, record.results)
+            bucket.intents = _merge_terms(bucket.intents, record.intents)
+            if bucket.position_previous is None:
+                bucket.position_previous = record.position_previous
+            if bucket.position_change is None:
+                bucket.position_change = record.position_change
+            bucket.serp_features = _merge_terms(bucket.serp_features, record.serp_features)
+            if not bucket.trends:
+                bucket.trends = list(record.trends)
+            bucket.traffic = _max_float(bucket.traffic, record.traffic)
+            bucket.paa = _merge_flag(bucket.paa, record.paa)
+            bucket.ai_overview = _merge_flag(bucket.ai_overview, record.ai_overview)
             bucket.covered_by.append(CoveredPosition(domain=domain, position=record.position))
     union: list[UnionKeyword] = []
     for bucket in aggregate.values():
@@ -297,6 +354,18 @@ def build_keywords_union(
                 best_position=min(positions) if positions else None,
                 covered_by=bucket.covered_by,
                 sources=sorted(bucket.sources),
+                difficulty=bucket.difficulty,
+                cpc=bucket.cpc,
+                competition=bucket.competition,
+                results=bucket.results,
+                intents=bucket.intents,
+                position_previous=bucket.position_previous,
+                position_change=bucket.position_change,
+                serp_features=bucket.serp_features,
+                trends=bucket.trends,
+                traffic=bucket.traffic,
+                paa=bucket.paa,
+                ai_overview=bucket.ai_overview,
             )
         )
     union.sort(key=lambda item: (-(item.volume or 0), -item.competitors_count, keyword_norm(item.keyword)))
@@ -332,6 +401,76 @@ def _max_volume(left: int | None, right: int | None) -> int | None:
     if right is None:
         return left
     return max(left, right)
+
+
+def _max_float(left: float | None, right: float | None) -> float | None:
+    if left is None:
+        return right
+    if right is None:
+        return left
+    return max(left, right)
+
+
+def _merge_terms(left: Iterable[str], right: Iterable[str]) -> list[str]:
+    result = list(left)
+    for value in right:
+        if value not in result:
+            result.append(value)
+    return result
+
+
+def _merge_flag(left: bool | None, right: bool | None) -> bool | None:
+    if left is True or right is True:
+        return True
+    if left is False or right is False:
+        return False
+    return None
+
+
+def _metric_fields(
+    item: DemandItem,
+    extras: Iterable[DomainKeyword],
+) -> dict[str, Any]:
+    records: list[DemandItem | DomainKeyword] = [item, *extras]
+
+    def first(name: str) -> Any:
+        for record in records:
+            value = getattr(record, name, None)
+            if value is not None:
+                return value
+        return None
+
+    def first_terms(name: str) -> Any:
+        for record in records:
+            values = getattr(record, name, None)
+            if values:
+                return list(values)
+        return []
+
+    intents: list[str] = []
+    serp_features: list[str] = []
+    paa: bool | None = None
+    ai_overview: bool | None = None
+    for record in records:
+        intents = _merge_terms(intents, getattr(record, "intents", []))
+        serp_features = _merge_terms(serp_features, getattr(record, "serp_features", []))
+        paa = _merge_flag(paa, getattr(record, "paa", None))
+        ai_overview = _merge_flag(ai_overview, getattr(record, "ai_overview", None))
+    return {
+        "difficulty": first("difficulty"),
+        "cpc": first("cpc"),
+        "competition": first("competition"),
+        "results": first("results"),
+        "serp_intent": first("serp_intent"),
+        "intents": intents,
+        "position_previous": first("position_previous"),
+        "position_change": first("position_change"),
+        "serp_features": serp_features,
+        "trends": first_terms("trends"),
+        "traffic": first("traffic"),
+        "paa": paa,
+        "ai_overview": ai_overview,
+    }
 
 
 def _preferred_volume(current: DomainKeyword, record: DomainKeyword, preferred: str) -> int | None:

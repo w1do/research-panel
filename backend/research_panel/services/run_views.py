@@ -183,6 +183,19 @@ def to_run_detail(
                 for covered in item.get("covered_by") or []
                 if isinstance(covered, Mapping)
             ],
+            difficulty=_as_int(item.get("difficulty")),
+            cpc=_as_float(item.get("cpc")),
+            competition=_as_float(item.get("competition")),
+            results=_as_int(item.get("results")),
+            serp_intent=_as_str(item.get("serp_intent")),
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            position_change=_as_int(item.get("position_change")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
+            traffic=_as_float(item.get("traffic")),
+            paa=_as_bool(item.get("paa")),
+            ai_overview=_as_bool(item.get("ai_overview")),
         )
         for item in data.get("keywords_union") or []
     ]
@@ -204,6 +217,19 @@ def to_run_detail(
                 Literal["missed", "tail", "gap"],
                 "missed",
             ),
+            difficulty=_as_int(item.get("difficulty")),
+            cpc=_as_float(item.get("cpc")),
+            competition=_as_float(item.get("competition")),
+            results=_as_int(item.get("results")),
+            serp_intent=_as_str(item.get("serp_intent")),
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            position_change=_as_int(item.get("position_change")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
+            traffic=_as_float(item.get("traffic")),
+            paa=_as_bool(item.get("paa")),
+            ai_overview=_as_bool(item.get("ai_overview")),
         )
         for item in data.get("missed") or []
     ]
@@ -367,3 +393,33 @@ def _as_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _as_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [str(item) for item in value if item is not None and str(item).strip()]
+
+
+def _int_list(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    result: list[int] = []
+    for item in value:
+        parsed = _as_int(item)
+        if parsed is not None:
+            result.append(parsed)
+    return result

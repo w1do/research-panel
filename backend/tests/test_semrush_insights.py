@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 import pytest
@@ -1429,3 +1430,114 @@ async def test_analysis_and_brief_use_saved_semrush_insights(
     assert url in stored.prompt
     assert f"Текущие ключи URL {url}:" in stored.prompt
     assert "Возможная каннибализация:" in stored.prompt
+
+
+async def test_refresh_bypasses_provider_transport_cache_for_all_insights(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure(database, settings)
+    month = _month_offset(0)
+    fake = FakeSemrush(
+        metrics={
+            "пластиковые окна": KeywordMetricData(
+                keyword="пластиковые окна",
+                search_volume=18100,
+                keyword_difficulty=47,
+            ),
+            "монтаж окон": KeywordMetricData(
+                keyword="монтаж окон",
+                search_volume=3200,
+                keyword_difficulty=33,
+            ),
+        },
+        summary_data=DomainMetricData(
+            month=month,
+            rank=12,
+            organic_positions=4500,
+            organic_traffic=120000,
+        ),
+        backlinks_data=DomainBacklinksData(
+            score=42.5,
+            backlinks_count=1200,
+            domains_count=150,
+        ),
+        serp_rows=[SerpResultData(position=1, domain="competitor.ru", url="https://competitor.ru/okna")],
+        gap_rows=[
+            KeywordGapData(
+                keyword="монтаж пластиковых окон",
+                gap_type="missing",
+                competitor_position=3,
+                volume=3200,
+            )
+        ],
+        page_rows=[DomainPageData(url="https://own.ru/okna", organic_positions=120, organic_traffic=2500)],
+        url_keyword_rows=[
+            UrlKeywordData(keyword="пластиковые окна", position=3, volume=12000, url="https://own.ru/okna")
+        ],
+        change_rows=[
+            PositionChangeData(
+                change="rise",
+                keyword="монтаж пластиковых окон",
+                position=12,
+                position_previous=18,
+            )
+        ],
+    )
+    factory = FakeFactory(ProviderSet(semrush=fake))
+    async with database.session() as session:
+        service = SemRushInsightsService(session, settings, provider_factory=factory)
+        calls: list[Callable[[bool], Awaitable[object]]] = [
+            lambda refresh: service.get_keyword_metrics(project_id, refresh=refresh),
+            lambda refresh: service.get_domain_overview(
+                project_id,
+                months=1,
+                refresh=refresh,
+            ),
+            lambda refresh: service.get_domain_backlinks(project_id, refresh=refresh),
+            lambda refresh: service.get_serp_features(project_id, refresh=refresh),
+            lambda refresh: service.get_keyword_gap(
+                project_id,
+                competitor="competitor.ru",
+                refresh=refresh,
+            ),
+            lambda refresh: service.get_domain_pages(project_id, refresh=refresh),
+            lambda refresh: service.get_url_keywords(
+                project_id,
+                url="https://own.ru/okna",
+                refresh=refresh,
+            ),
+            lambda refresh: service.get_position_changes(project_id, refresh=refresh),
+        ]
+
+        def counts() -> dict[str, int]:
+            return {
+                "metrics": len(fake.metric_calls),
+                "summary": len(fake.summary_calls),
+                "backlinks": len(fake.backlinks_calls),
+                "serp": len(fake.serp_calls),
+                "gap": len(fake.gap_calls),
+                "pages": len(fake.page_calls),
+                "url": len(fake.url_keyword_calls),
+                "changes": len(fake.change_calls),
+            }
+
+        for call in calls:
+            await call(False)
+        first_counts = counts()
+        assert factory.use_cache_flags == [True] * len(calls)
+
+        factory.use_cache_flags.clear()
+        for call in calls:
+            await call(False)
+        assert counts() == first_counts
+        assert factory.use_cache_flags == []
+
+        factory.use_cache_flags.clear()
+        for call in calls:
+            await call(True)
+
+    assert factory.use_cache_flags == [False] * len(calls)
+    assert counts() == {name: value + 1 for name, value in first_counts.items()}
