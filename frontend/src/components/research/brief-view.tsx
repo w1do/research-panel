@@ -22,18 +22,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { ContentBrief } from "@/api/types";
-import { formatDateTime, formatModelName } from "@/lib/format";
+import type { ContentBrief, RunAnalysis } from "@/api/types";
+import { formatDateTime, formatModelName, formatNumber } from "@/lib/format";
+import { hasAiOverview, hasPaa } from "@/lib/semrush";
 import { cn } from "@/lib/utils";
 
 import { INTENT_LABELS, PAGE_TYPE_LABELS } from "./analysis-labels";
+import { KdBadge } from "./analysis-metrics";
+import { formatCpc } from "./analysis-sources";
 import { briefFileName, buildBriefMarkdown } from "./brief-markdown";
+import { IntentBadges, SerpFeatureBadges, TrendBars } from "./semrush-insights";
 
 interface BriefViewProps {
   brief: ContentBrief;
   projectId: number | null;
   onRetry?: () => void;
   isRetrying?: boolean;
+  analysis?: RunAnalysis | null;
 }
 
 function BriefSection({
@@ -96,7 +101,7 @@ function downloadMarkdown(brief: ContentBrief) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewProps) {
+export function BriefView({ brief, projectId, onRetry, isRetrying, analysis }: BriefViewProps) {
   const [checked, setChecked] = useState<Set<number>>(new Set());
 
   useEffect(() => {
@@ -158,6 +163,27 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
   }
 
   const markdown = buildBriefMarkdown(brief);
+  const contextKeyword = analysis?.keywords.find(
+    (item) =>
+      item.keyword.toLocaleLowerCase("ru-RU") === payload.target_keyword.toLocaleLowerCase("ru-RU"),
+  );
+  const contextFeatures = Array.from(
+    new Set([
+      ...(contextKeyword?.serp_features ?? []),
+      ...(analysis?.serp_patterns.serp_features ?? []),
+    ]),
+  );
+  const contextPaa = analysis?.serp_patterns.paa_present ?? hasPaa(contextFeatures);
+  const contextAi = analysis?.serp_patterns.ai_overview_present ?? hasAiOverview(contextFeatures);
+  const hasContext = Boolean(
+    analysis &&
+      (contextKeyword ||
+        contextFeatures.length > 0 ||
+        analysis.serp_patterns.paa_present !== null &&
+          analysis.serp_patterns.paa_present !== undefined ||
+        analysis.serp_patterns.ai_overview_present !== null &&
+          analysis.serp_patterns.ai_overview_present !== undefined),
+  );
 
   const copyMarkdown = async () => {
     try {
@@ -226,6 +252,89 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
           </p>
         </section>
       </div>
+
+      {hasContext ? (
+        <BriefSection title="Контекст брифа" icon={Sparkles}>
+          <div className="space-y-3">
+            {contextKeyword ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">Объём</p>
+                  <p className="mt-1 text-[15px] font-medium tabular-nums text-foreground">
+                    {contextKeyword.volume === null ? "—" : formatNumber(contextKeyword.volume)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">Kd</p>
+                  <p className="mt-1 text-[15px] font-medium tabular-nums text-foreground">
+                    <KdBadge value={contextKeyword.difficulty} />
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">CPC</p>
+                  <p className="mt-1 text-[15px] font-medium tabular-nums text-foreground">
+                    {formatCpc(contextKeyword.cpc)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">Трафик</p>
+                  <p className="mt-1 text-[15px] font-medium tabular-nums text-foreground">
+                    {contextKeyword.traffic === null || contextKeyword.traffic === undefined
+                      ? "—"
+                      : formatNumber(contextKeyword.traffic)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">Позиция</p>
+                  <p className="mt-1 text-[15px] font-medium tabular-nums text-foreground">
+                    {contextKeyword.own_position ?? "—"}
+                    {contextKeyword.position_previous !== null &&
+                    contextKeyword.position_previous !== undefined ? (
+                      <span className="ml-1.5 text-[10px] font-normal text-subtle">
+                        было {contextKeyword.position_previous}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-control px-3 py-2">
+                  <p className="text-[10px] text-subtle">Интенты</p>
+                  <div className="mt-1">
+                    <IntentBadges intents={contextKeyword.intents} />
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            {contextKeyword?.trends && contextKeyword.trends.length > 0 ? (
+              <div>
+                <p className="text-[10px] text-subtle">Динамика спроса, 12 месяцев</p>
+                <div className="mt-1">
+                  <TrendBars trends={contextKeyword.trends} />
+                </div>
+              </div>
+            ) : null}
+            {contextFeatures.length > 0 ||
+            analysis?.serp_patterns.paa_present !== null &&
+              analysis?.serp_patterns.paa_present !== undefined ||
+            analysis?.serp_patterns.ai_overview_present !== null &&
+              analysis?.serp_patterns.ai_overview_present !== undefined ? (
+              <div className="space-y-2">
+                <p className="text-[10px] text-subtle">SERP-фичи</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={contextPaa ? "info" : "outline"} className="font-normal">
+                    PAA: {contextPaa ? "есть" : "нет"}
+                  </Badge>
+                  <Badge variant={contextAi ? "violet" : "outline"} className="font-normal">
+                    AI Overview: {contextAi ? "есть" : "нет"}
+                  </Badge>
+                </div>
+                {contextFeatures.length > 0 ? (
+                  <SerpFeatureBadges features={contextFeatures} max={8} />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </BriefSection>
+      ) : null}
 
       <section className="rounded-xl border border-border bg-surface-2 p-4">
         <p className="eyebrow">H1</p>

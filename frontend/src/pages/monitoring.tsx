@@ -25,6 +25,7 @@ import { DiffSummaryChips } from "@/components/monitoring/monitoring-diff";
 import { MonitoringCharts } from "@/components/monitoring/monitoring-charts";
 import { MonitoringDiffView } from "@/components/monitoring/monitoring-diff";
 import { MonitoringRuns } from "@/components/monitoring/monitoring-runs";
+import { SemrushChangesBlock } from "@/components/monitoring/semrush-changes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -472,6 +473,8 @@ export function MonitoringPage() {
           <MonitoringCharts series={series} />
         ) : null}
       </section>
+
+      <SemrushChangesBlock projectId={projectId} domain={project.site_domain} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <MonitoringRuns runs={runs} selectedRunId={activeRunId} onSelect={setSelectedRunId} />

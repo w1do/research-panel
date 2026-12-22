@@ -20,6 +20,7 @@ import { formatNumber } from "@/lib/format";
 import { AnalysisFilterChip } from "./analysis-filter-chip";
 import { KdBadge, SourceBadges } from "./analysis-metrics";
 import { formatCpc } from "./analysis-sources";
+import { IntentBadges, SerpFeatureBadges, TrendBars } from "./semrush-insights";
 import {
   formatPriorityScore,
   INTENT_LABELS,
@@ -59,7 +60,11 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
     const query = search.trim().toLocaleLowerCase("ru-RU");
     return keywords.filter((item) => {
       if (priority !== "all" && item.priority !== priority) return false;
-      if (intent !== "all" && item.intent !== intent) return false;
+      if (intent !== "all") {
+        const intents = item.intents ?? [];
+        const matches = intents.length > 0 ? intents.includes(intent) : item.intent === intent;
+        if (!matches) return false;
+      }
       if (longTailOnly && !item.is_long_tail) return false;
       if (relevantOnly && item.is_relevant === false) return false;
       if (adjacentOnly && item.topic_fit !== "adjacent") return false;
@@ -91,6 +96,9 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
             <div className="mt-1">
               <SourceBadges sources={row.original.sources} />
             </div>
+            <div className="mt-1">
+              <SerpFeatureBadges features={row.original.serp_features} max={3} />
+            </div>
           </div>
         ),
       },
@@ -118,6 +126,13 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         ),
       },
       {
+        id: "trends",
+        header: "Тренд",
+        enableSorting: false,
+        accessorFn: (row) => row.trends?.length ?? 0,
+        cell: ({ row }) => <TrendBars trends={row.original.trends} />,
+      },
+      {
         accessorKey: "intent",
         header: "Интент",
         cell: ({ row }) => (
@@ -125,6 +140,13 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
             {INTENT_LABELS[row.original.intent]}
           </Badge>
         ),
+      },
+      {
+        id: "intents",
+        header: "Интенты",
+        enableSorting: false,
+        accessorFn: (row) => row.intents?.join(",") ?? "",
+        cell: ({ row }) => <IntentBadges intents={row.original.intents} />,
       },
       {
         accessorKey: "relevance",
@@ -174,8 +196,27 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         accessorKey: "own_position",
         header: "Наш сайт",
         cell: ({ row }) => (
-          <span className={`tabular-nums ${positionTone(row.original.own_position)}`}>
-            {row.original.own_position ?? "—"}
+          <div className="flex flex-col">
+            <span className={`tabular-nums ${positionTone(row.original.own_position)}`}>
+              {row.original.own_position ?? "—"}
+            </span>
+            {row.original.position_previous !== null &&
+            row.original.position_previous !== undefined ? (
+              <span className="text-[10px] tabular-nums text-subtle">
+                было {row.original.position_previous}
+              </span>
+            ) : null}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "traffic",
+        header: "Трафик",
+        cell: ({ row }) => (
+          <span className="tabular-nums text-muted-foreground">
+            {row.original.traffic === null || row.original.traffic === undefined
+              ? "—"
+              : formatNumber(row.original.traffic)}
           </span>
         ),
       },
@@ -315,6 +356,30 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
               </span>
             </div>
             <p className="text-[11px] leading-relaxed text-muted-foreground">{item.reason}</p>
+            {item.intents && item.intents.length > 0 ? (
+              <div>
+                <p className="text-[10px] text-subtle">Интенты SemRush</p>
+                <div className="mt-1">
+                  <IntentBadges intents={item.intents} />
+                </div>
+              </div>
+            ) : null}
+            {item.serp_features && item.serp_features.length > 0 ? (
+              <div>
+                <p className="text-[10px] text-subtle">SERP-фичи</p>
+                <div className="mt-1">
+                  <SerpFeatureBadges features={item.serp_features} max={8} />
+                </div>
+              </div>
+            ) : null}
+            {item.trends && item.trends.length > 0 ? (
+              <div>
+                <p className="text-[10px] text-subtle">Динамика спроса, 12 месяцев</p>
+                <div className="mt-1">
+                  <TrendBars trends={item.trends} />
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
         initialSorting={[{ id: "priority_score", desc: true }]}

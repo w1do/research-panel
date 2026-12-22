@@ -46,6 +46,13 @@
 - `MCP_TOKEN` меняется в `.env`; после смены перезапустить `backend` и `mcp-server` (оба читают токен из настроек, `backend/research_panel/core/config.py`). Клиенты MCP обновляют заголовок `Authorization`.
 - `ADMIN_PASSWORD` задаёт пароль администратора; смена требует перезапуска backend.
 
+## SemRush: ключ v4 и переходный период
+
+- Ключ v3 хранится в `service_settings.api_key_encrypted` (поле модуля `api_key`), ключ v4 — в `service_settings.extra.api_key_v4_encrypted` (поле `api_key_v4`), версия — в `extra.api_version`. Схема таблицы не меняется; оба ключа шифруются `SecretCipher`, write-only и возвращаются только масками `mask_secret`; `api_key_v4: null` в `PATCH /api/modules/semrush` или `settings` удаляет ключ v4, `api_version: null` возвращает `auto`.
+- `api_version`: `auto` (по умолчанию) — v4 при заданном ключе v4, иначе v3 при ключе v3; `v4` — только v4; `v3` — только v3. Автоматического переключения v4 → v3 при ошибке нет: ошибка ключа/квоты ставит модуль в cooldown. Для отката на v3 достаточно задать `api_version="v3"` или удалить ключ v4 при `auto`; ключ v3 остаётся. Неизвестное значение версии трактуется как `auto`.
+- Capability `insights` (инструменты SemRush-инсайтов) работает только при включённом и настроенном модуле с ключом v4 и версии не `v3`; иначе REST/MCP отвечают `module_not_available`. Прогон при этом продолжает работать на v3-ключе.
+- v3 устарел с 16.11.2026 и отключается в конце 2027 года; полное удаление v3-кода — отдельная задача.
+
 ## Ретраи и rate limiting внешних API
 
 Общая логика HTTP-запросов — `backend/research_panel/providers/http.py`.
@@ -72,6 +79,8 @@
 
 Модули провайдеров проверяются через `POST /api/modules/{id}/test` и MCP `test_module`: проверка использует сохранённые настройки и работает даже для выключенного модуля, ответ содержит `status`, `message`, `latency_ms`, результат пишется в `last_check`. Включение и настройки меняются через `PATCH /api/modules/{id}` и MCP `update_module` (или в разделе «Модули» `/modules`); запись и проверка попадают в аудит как `settings.service.update` и `settings.service.test` с `actor=ui` или `actor=mcp`. Старые `/api/settings/services/*` и MCP-инструменты настроек сервисов сохранены. Страница «Настройки» (`/settings`) теперь содержит только прикладные параметры — хранение истории, автопоиск конкурентов, расходы — и ссылку на `/modules`; адреса `/settings?tab=serpapi|keysso|semrush|llm` перенаправляются на `/modules?tab=...`. Подробно: [docs/modules.md](modules.md).
 
+SemRush проверяется в выбранной версии (`api_version` и наличие ключей): v4 — `GET {base}/apis/v4/domain-analytics/v1/meta/countries` с заголовком `Authorization: Apikey <key>`, без кэша и без ретраев; при успехе `status="ok"` и сообщение «Ключ SemRush v4 принят» без остатка units (остаток units v4 через API не отдаётся, смотрят в кабинете). v3 — `GET https://www.semrush.com/users/countapiunits.html?key=…`, при успехе возвращает остаток «Доступно API units: N». Без ключа выбранной версии — `warning`/`not_configured` без сетевого вызова. Успешная проверка и изменение настроек снимают cooldown модуля.
+
 ## Коды ошибок
 
 Доменные ошибки (`backend/research_panel/core/exceptions.py`) и HTTP-статусы:
@@ -87,7 +96,7 @@
 | `UpstreamError` | 502 | `provider_error` |
 | `SpendLimitExceeded` | 429 | `spend_limit_exceeded` |
 
-Дополнительно: `sources_not_configured` (422) — нет ни одного включённого и настроенного источника; `llm_not_configured` (422) — не задан ключ LLM; `module_not_available` (422, `details.module`) — режим `semrush` автопоиска при выключенном или ненастроенном SemRush. Лимит расходов — см. «Расходы провайдеров и лимиты».
+Дополнительно: `sources_not_configured` (422) — нет ни одного включённого и настроенного источника; `llm_not_configured` (422) — не задан ключ LLM; `module_not_available` (422, `details.module`) — режим `semrush` автопоиска или инструмент/эндпоинт SemRush-инсайтов при выключенном или ненастроенном SemRush (в том числе при `api_version=v3` или без ключа v4). Лимит расходов — см. «Расходы провайдеров и лимиты».
 
 MCP-ошибки возвращаются через `domain_errors()` (`mcp-server/research_panel_mcp/tools/common.py`). Подтверждение удаления: `delete_project` без `confirm=true` возвращает `confirmation_required`.
 
@@ -102,7 +111,7 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 Реализация: `backend/research_panel/services/competitor_discovery.py` (сбор кандидатов и `score_candidate`), `services/competitor_discovery_service.py` (запуск, `_collect`, автодобавление). Настройки строки: `models/app_settings.py`.
 
-Балл кандидата — взвешенное среднее доступных сигналов (`score_candidate`). Веса: `serp` 0.45, `theme` 0.25, `common` 0.15, `position` 0.15. Если сигнал отсутствует, его вес исключается и остальные веса нормируются на сумму доступных. Исходная формула из `openspec/changes/auto-competitor-discovery-13/` описывает те же веса; перераспределение при отсутствии сигнала — то, что делает код.
+Балл кандидата — взвешенное среднее доступных сигналов (`score_candidate`). Веса: `serp` 0.45, `theme` 0.25, `common` 0.15, `position` 0.15; после backlinks overview добавляется сигнал `authority` с весом `WEIGHT_BACKLINKS = 0.10`. Если сигнал отсутствует, его вес исключается и остальные веса нормируются на сумму доступных. Исходная формула из `openspec/changes/auto-competitor-discovery-13/` описывает первые четыре веса; перераспределение при отсутствии сигнала — то, что делает код.
 
 Автодобавление: кандидат добавляется в реестр с `source=auto` и статусом `auto_added`, только если выполнены все условия:
 
@@ -116,6 +125,8 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 Остальные кандидаты сохраняются как предложения со статусом `pending`. Ключи для выдачи ограничены `competitor_serp_keywords` (по умолчанию `20`, `DEFAULT_COMPETITOR_SERP_KEYWORDS`).
 
+Стадия backlinks (`_collect_candidate_authority`, `SEMRUSH_BACKLINKS_CANDIDATES_LIMIT = 10`): после первого скоринга берутся до 10 кандидатов с наибольшим `score`, для каждого запрашивается `backlinks/v1/overview` (45 units за домен). Свежая строка `domain_backlinks` (в пределах `provider_cache_ttl_seconds`) отдаётся без расхода; `refresh` в автопоиске не передаётся. Из `score` считается `authority = min(max(score / 100, 0), 1)`, он попадает в `signals` вместе с `backlinks_score`, `backlinks_domains`, `backlinks_count` и учитывается в `score_candidate`; при отсутствии данных балл считается по прежним весам. Статус стадии — `source_statuses["semrush_backlinks"]` и `stats["semrush_backlinks"]` (`success`/`empty`/`error`/`disabled`/`skipped`); ошибка или пауза SemRush не отменяет автопоиск и не откатывает кандидатов. При выключенном SemRush стадия получает `disabled`.
+
 Исключения доменов объединяют два источника: `competitor_exclude_domains` из строки настроек (по умолчанию `DEFAULT_COMPETITOR_EXCLUDE_DOMAINS`, например `vk.com`, `youtube.com`) и `project.extra_features["competitor_exclude_domains"]` (`_excluded_domains`, `competitor_discovery_service.py`). Собственный домен проекта исключается при сборке кандидатов.
 
 Повторы: отклонённые кандидаты (`rejected`) при следующих запусках не предлагаются, в статистике запуска считаются в `rejected_skipped`. Конкуренты с `source=manual` поиском не изменяются.
@@ -127,10 +138,16 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 ### Автоподбор из UI
 
 - Страница «Конкуренты» (`frontend/src/components/competitors/competitor-discovery.tsx`, хук `frontend/src/api/hooks/use-competitors.ts`): кнопка «Найти конкурентов» запускает подбор; «Найти заново» — повтор, пока идёт поиск, кнопка показывает «Поиск идёт».
+- В строке конкурента кнопка «Обзор SemRush» открывает панель `frontend/src/components/competitors/competitor-semrush-panel.tsx`: обзор домена (rank, органические позиции и трафик, позиции 1–3/4–10/11–20, новые/потерянные, брендовый трафик), график истории (`frontend/src/components/common/domain-history-chart.tsx`), бэклинки (score, счётчики, follows/nofollows, новые/потерянные), время данных и «Обновить»; предусмотрены загрузка, ошибка модуля и пустые состояния. Данные запрашиваются хуками `frontend/src/api/hooks/use-semrush.ts`.
 - В блоке запуска выбирается режим «SemRush по запросу» (`semrush`) или «Все источники» (`combined`), задаётся ВЧ-запрос (по умолчанию подставляется главный запрос проекта, есть подсказки из запросов проекта) и переключатель `include_keywords` («Автоматически добавить ключи конкурентов в запросы проекта», включён по умолчанию); рядом показаны включённые модули. Если SemRush выключен или не настроен, выводится предупреждение с переходом на «Все источники» или в «Модули» (вкладка `semrush`).
-- В результатах видны режим, запрос, статусы источников (`serpapi`, `keysso`, `semrush`, `semrush_query`, `keywords`), блок «Добавленные ключевые слова» (`stats.keywords`: добавлено, дубли, остаток до лимита 200, пропущено по лимиту, некорректные, список добавленных), список кандидатов с оценкой и причиной, счётчик авто-добавленных и калибровка.
+- В результатах видны режим, запрос, статусы источников (`serpapi`, `keysso`, `semrush`, `semrush_query`, `semrush_backlinks`, `keywords`), блок «Добавленные ключевые слова» (`stats.keywords`: добавлено, дубли, остаток до лимита 200, пропущено по лимиту, некорректные, список добавленных), список кандидатов с оценкой и причиной, счётчик авто-добавленных и калибровка.
 - Кандидаты принимаются или отклоняются кнопками; список авто-добавленных выводится отдельно.
 - Страница «Настройки» (`frontend/src/components/settings/competitor-discovery-settings.tsx`): исключаемые домены (по одному на строку, поддомены исключаются вместе с доменом) и порог авто-добавления от 0 до 1; настройки провайдеров вынесены на страницу «Модули» (`/modules`).
+- В «Модулях» форма SemRush строится из манифеста: `api_key` (v3), `api_key_v4` (маска, «Очистить»), `api_version` (`auto — авто`/`v4`/`v3 (устарел)`), `base_url`, `proxy_url`, «Проверить» с результатом `last_check`.
+- В «Анализе» появились вкладки «Быстрые победы» и «URL-ключи», метрики и SERP-фичи в ключах/разрывах/кластерах, см. [analysis.md](analysis.md#как-читать-вкладку-анализ).
+- В брифе поле `target_url` в диалоге создания уходит в `POST /api/runs/{run_id}/briefs` и промпт; во вью брифа показываются метрики ключа и SERP-фичи контекста.
+- В «Мониторинге» блок «Изменения позиций SemRush» (`frontend/src/components/monitoring/semrush-changes.tsx`) показывает `keywords`/`pages` с фильтрами `new`/`lost`/`rise`/`fall`, сводку и график истории обзора домена; diff снимков не меняется.
+- В «Настройках» карточка расходов (`frontend/src/components/settings/provider-spend-card.tsx`) выводит операции v4 и их ставки в units SemRush с подписью о переопределении через `provider_spend_rates`.
 
 ### Калибровка по истории проекта
 
@@ -143,11 +160,11 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 Калибровка активна, когда есть не менее `MIN_POSITIVES = 3` положительных и не менее `MIN_NEGATIVES = 3` отрицательных примеров. Иначе используются значения по умолчанию, а в UI выводится «Калибровка: мало данных».
 
-Веса: для каждого сигнала вычисляется `mean(pos) − mean(neg)` с нижней границей `MIN_WEIGHT = 0.01`, затем результат смешивается с весами по умолчанию (`0.45 / 0.25 / 0.15 / 0.15`) коэффициентом `n / (n + BLEND_SAMPLES)`, `BLEND_SAMPLES = 10`. `EPSILON = 1e-9` защищает деление.
+Веса: для каждого из четырёх калибруемых сигналов вычисляется `mean(pos) − mean(neg)` с нижней границей `MIN_WEIGHT = 0.01`, затем результат смешивается с весами по умолчанию (`0.45 / 0.25 / 0.15 / 0.15`) коэффициентом `n / (n + BLEND_SAMPLES)`, `BLEND_SAMPLES = 10`. Сигнал `authority` в калибровку не входит и всегда использует `WEIGHT_AUTHORITY = 0.10` (`_component_weight`). `EPSILON = 1e-9` защищает деление.
 
 Порог: середина между медианами баллов принятых и отклонённых кандидатов, зажатая в диапазон `THRESHOLD_MIN = 0.3` … `THRESHOLD_MAX = 0.8`. Если одной из медиан нет, используется глобальный порог `competitor_autoadd_threshold`.
 
-Штраф за сходство с отклонёнными: по одному центроиду на каждый класс (принятые и отклонённые) считается по компонентам оценки, присутствующим в строках класса (`signal_components`: `serp_frequency` с ограничением, `theme / 50`, `common_keywords / 20`, `1 − (avg_position − 1) / 9`). Расстояния (евклидовы) вычисляются только по компонентам, общим для кандидата и обоих центроидов. Штраф применяется только при `d_neg < d_pos`: `closeness = (d_pos − d_neg)/(d_pos + d_neg + EPSILON)`, `factor = 1 − MAX_PENALTY·closeness`, `MAX_PENALTY = 0.3`, то есть множитель не ниже `0.7`. В `reason` добавляется строка «Похож на отклонённых: штраф N%.». При каждом пересчёте прежняя строка штрафа удаляется по регулярному выражению, поэтому штрафы не накапливаются.
+Штраф за сходство с отклонёнными: по одному центроиду на каждый класс (принятые и отклонённые) считается по компонентам оценки, присутствующим в строках класса (`signal_components`: `serp_frequency` с ограничением, `theme / 50`, `common_keywords / 20`, `1 − (avg_position − 1) / 9`, `authority`). Расстояния (евклидовы) вычисляются только по компонентам, общим для кандидата и обоих центроидов. Штраф применяется только при `d_neg < d_pos`: `closeness = (d_pos − d_neg)/(d_pos + d_neg + EPSILON)`, `factor = 1 − MAX_PENALTY·closeness`, `MAX_PENALTY = 0.3`, то есть множитель не ниже `0.7`. В `reason` добавляется строка «Похож на отклонённых: штраф N%.». При каждом пересчёте прежняя строка штрафа удаляется по регулярному выражению, поэтому штрафы не накапливаются.
 
 Опт-аут: `project.extra_features["competitor_calibration"] = false` отключает калибровку для проекта (покрыто тестом). Значение по умолчанию — включено.
 
@@ -173,7 +190,9 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 Стоимость: кредиты за вызов по операции задаёт настройка `provider_spend_rates`. Если ставки нет, используется 1.0. Для v4-операций SemRush дефолты соответствуют единицам API из документации (`v4_keyword_metrics` 20/запрос, `v4_domain_summaries` 10/запрос, `v4_domain_trend` 10/строка, `v4_backlinks_overview` 45/запрос, `v4_keyword_gap` 20/строка, `v4_domain_pages` 10/строка, `v4_domain_keywords` 10/строка, `v4_keyword_changes` 20/строка, `v4_page_changes` 20/строка, `v4_serp_results` 10/строка, `v4_keyword_ideas_broad` 40/строка, `v4_keyword_ideas_related` 40/строка, `v4_domain_competitors` 40/строка, `v4_check` 0). Ставки v3-операций SemRush и остальных провайдеров остаются условными единицами; переопределение в `provider_spend_rates` применяется и к предварительной проверке, и к списанию.
 
-Биллинг v4: перед запросом проверяется лимит с учётом прогноза (`projected` — ставка за запрос или `ставка × limit` для построчных отчётов); после успешного ответа списывается фактическое значение (ставка за запрос либо `ставка × число строк data`). Ответы 200 с ошибкой в теле, пустой `data`, 401/403/402/429 и 5xx units не списывают. Предварительная проверка возвращает `spend_limit_exceeded` до сетевого вызова.
+Биллинг v4: перед запросом проверяется лимит с учётом прогноза (`projected` — ставка за запрос или `ставка × limit` для построчных отчётов); после успешного ответа списывается фактическое значение (ставка за запрос либо `ставка × число строк data`). Ответы 200 с ошибкой в теле, пустой `data`, 401/403/402/429 и 5xx units не списывают. Предварительная проверка возвращает `spend_limit_exceeded` до сетевого вызова. Кредит v4 равен API unit SemRush, поэтому лимит 5000 по умолчанию стоит поднять под тариф через `provider_spend_limits`.
+
+Cooldown SemRush v4: `auth` (401/403 или ошибка ключа) и `quota` (402/сообщение о квоте) ставят паузу на 6 часов, `spend_limit` — до начала следующего месяца UTC; `rate_limit` (429 после ретраев), `unavailable` и таймауты паузу не включают. Cooldown общий с v3 по источнику `semrush`; успешная проверка соединения и изменение настроек его снимают. В прогоне ошибка SemRush даёт `partial` при данных других источников (в `source_statuses` — код ошибки), в REST/MCP SemRush-инсайтов — `502 provider_error` с `details.code` (`auth`, `quota`, `rate_limit`, `timeout`, `unavailable`, `geo_blocked`, `bad_request`, `invalid_response`, `cooldown`, `spend_limit`). Автопоиск backlinks запрашивает до 10 кандидатов по 45 units за домен и не отменяется ошибкой стадии.
 
 Лимиты:
 
@@ -192,13 +211,13 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 - MCP: `get_spend_summary(period?)`, см. [mcp.md](mcp.md);
 - UI: карточка «Расходы провайдеров» на странице настроек.
 
-Ограничения: ставки и лимиты не сверены с тарифами провайдеров; эндпоинта закрытия периода и фильтров по провайдеру и проекту нет.
+Ограничения: ставки v4 SemRush взяты из официальной документации (units API), ставки v3 и остальных провайдеров — условные и с тарифами не сверены; лимит SemRush по умолчанию 5000 кредитов рассчитан на прежние условные единицы, для v4 его стоит поднять через `provider_spend_limits`; эндпоинта закрытия периода и фильтров по провайдеру и проекту нет.
 
 ## Хранение снимков и очистка
 
 - Дефолт глубины хранения: `DEFAULT_RETENTION_DAYS = 365` (`backend/research_panel/models/app_settings.py`).
 - Текущее значение меняется настройкой `retention_days` (диапазон 1..3650) через `update_app_settings` (MCP) или UI-настройки приложения.
-- Очистка: задача `research_panel.purge_expired` (Celery beat, ежедневно в 03:30) удаляет завершённые прогоны старше `retention_days`, а также устаревшие строки `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks` и `semrush_insights` по `fetched_at` (`backend/research_panel/services/maintenance.py`). Строки этих таблиц также удаляются каскадом при удалении проекта (`ON DELETE CASCADE`).
+- Очистка: задача `research_panel.purge_expired` (Celery beat, ежедневно в 03:30) удаляет завершённые прогоны старше `retention_days`, а также устаревшие строки `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks` и `semrush_insights` по `fetched_at` (`backend/research_panel/services/maintenance.py`). Строки этих таблиц также удаляются каскадом при удалении проекта (`ON DELETE CASCADE`). Срок тот же `retention_days` (1..3650, по умолчанию 365).
 - Партиционирование таблиц снимков не реализовано; таблица обычная с индексами (см. `design.md`).
 
 ## Расписание Celery beat
@@ -219,14 +238,14 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 - Схема БД ведётся Alembic в `backend/alembic/versions/`, ревизии `0001`–`0010`; применяются командой `alembic upgrade head` (в Compose сервис `migrations`).
 - `0009_provider_modules` добавляет колонку `competitor_discoveries.mode` (`String(32)`, по умолчанию `combined`) и обратима downgrade. Таблица `service_settings` не менялась: существующие строки, ключи, `enabled` и `extra` читаются без изменений. Модули и capability-маршруты описаны в [docs/modules.md](modules.md).
-- `0010_semrush_v4` создаёт таблицы `keyword_metrics` (метрики ключей по месяцам), `domain_metrics_monthly` (месячные метрики домена), `domain_backlinks` (обзор ссылок) и `semrush_insights` (сохранённые ответы v4: gap, pages, url_keywords, changes и др.) с уникальными ключами по проекту и FK на `projects` с `ON DELETE CASCADE`; downgrade удаляет только эти четыре таблицы. Существующие таблицы, снимки, настройки и ключи не меняются; применяется и на пустую БД.
+- `0010_semrush_v4` создаёт таблицы `keyword_metrics` (метрики ключей по месяцам; уникальность `project_id, keyword_norm, month`), `domain_metrics_monthly` (месячные метрики домена; `project_id, domain, month`), `domain_backlinks` (обзор ссылок; `project_id, domain`) и `semrush_insights` (сохранённые ответы v4: `gap`, `pages`, `url_keywords`, `changes_keywords`, `changes_pages`, `serp_results`; уникальность `project_id, kind, subject`, индекс `(project_id, kind)`) с FK на `projects` с `ON DELETE CASCADE`; downgrade удаляет только эти четыре таблицы. Существующие таблицы, снимки, настройки и ключи не меняются; применяется и на пустую БД.
 - Остальные миграции: `0001` начальная схема, `0002` `site_url` и время создания прогона, `0003` diff мониторинга и системный актор, `0004` прокси сервисов и прокси страниц, `0005` контент-брифы, `0006` автопоиск конкурентов, `0007` калибровка автопоиска, `0008` расходы провайдеров.
 
 ## Секреты
 
 - `.env` содержит администратора, пароль, `MCP_TOKEN`, `SECRET_KEY` и параметры БД; файл исключён из git.
 - `SECRET_KEY` после первого запуска менять нельзя (см. «Ротация секретов»).
-- Ключи сервисов и LLM хранятся в БД зашифрованными и отдаются только масками.
+- Ключи сервисов и LLM хранятся в БД зашифрованными и отдаются только масками; для SemRush это `api_key` (v3), `api_key_v4` (v4) и `proxy_url`, для них действует `mask_secret`, для прокси — `mask_proxy_url`.
 - Маска ключа (`mask_secret`, `core/security.py`): ключи короче 8 символов показываются как `…`; более длинные — первые 3 символа, `…`, последние 4 (например, `sk-…abcd`). Пароль прокси маскируется как `:***@` (`mask_proxy_url`).
 
 ### Маскирование в логах и ошибках

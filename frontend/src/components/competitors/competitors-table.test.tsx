@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Competitor } from "@/api/types";
@@ -58,5 +59,16 @@ describe("CompetitorsTable", () => {
       "href",
       "https://serp.ru/services",
     );
+  });
+
+  it("открывает обзор SemRush выбранного конкурента", async () => {
+    const onInspect = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <CompetitorsTable competitors={competitors} onDelete={vi.fn()} onInspect={onInspect} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Обзор SemRush: serp.ru" }));
+    expect(onInspect).toHaveBeenCalledWith(competitors[1]);
   });
 });

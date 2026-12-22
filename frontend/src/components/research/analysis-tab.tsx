@@ -32,8 +32,18 @@ import { AnalysisExcluded } from "./analysis-excluded";
 import { AnalysisGaps } from "./analysis-gaps";
 import { AnalysisKeywords } from "./analysis-keywords";
 import { AnalysisSerp } from "./analysis-serp";
+import { AnalysisQuickWins, UrlKeywordsPanel } from "./semrush-insights";
 
-type AnalysisSection = "gaps" | "opportunities" | "keywords" | "clusters" | "coverage" | "serp" | "excluded";
+type AnalysisSection =
+  | "gaps"
+  | "opportunities"
+  | "keywords"
+  | "clusters"
+  | "coverage"
+  | "serp"
+  | "quick-wins"
+  | "url-keywords"
+  | "excluded";
 
 const SECTION_TRIGGER_CLASS =
   "gap-1.5";
@@ -211,6 +221,7 @@ function AnalysisOverview({ analysis }: { analysis: RunAnalysis }) {
 
 export function AnalysisTab({
   runId,
+  projectId = null,
   enabled,
   active,
   fallbackQuery,
@@ -220,6 +231,7 @@ export function AnalysisTab({
   onCreateBriefKeyword,
 }: {
   runId: number;
+  projectId?: number | null;
   enabled: boolean;
   active?: boolean;
   fallbackQuery?: string | null;
@@ -271,6 +283,7 @@ export function AnalysisTab({
     analysis.clusters.length > 0 ||
     analysis.coverage_matrix.rows.length > 0 ||
     analysis.serp_patterns.top_size > 0 ||
+    (analysis.quick_wins?.length ?? 0) > 0 ||
     (analysis.opportunities?.length ?? 0) > 0;
 
   return (
@@ -353,6 +366,13 @@ export function AnalysisTab({
             <TabsTrigger value="serp" className={SECTION_TRIGGER_CLASS}>
               SERP
             </TabsTrigger>
+            <TabsTrigger value="quick-wins" className={SECTION_TRIGGER_CLASS}>
+              Быстрые победы
+              <SectionCount value={analysis.quick_wins?.length ?? 0} />
+            </TabsTrigger>
+            <TabsTrigger value="url-keywords" className={SECTION_TRIGGER_CLASS}>
+              URL-ключи
+            </TabsTrigger>
             <TabsTrigger value="excluded" className={SECTION_TRIGGER_CLASS}>
               Отсеяно
               <SectionCount value={excludedTotal} />
@@ -383,7 +403,17 @@ export function AnalysisTab({
             <AnalysisCoverage matrix={analysis.coverage_matrix} />
           </TabsContent>
           <TabsContent value="serp" className="mt-3">
-            <AnalysisSerp patterns={analysis.serp_patterns} />
+            <AnalysisSerp
+              patterns={analysis.serp_patterns}
+              projectId={projectId}
+              query={analysis.query ?? fallbackQuery ?? null}
+            />
+          </TabsContent>
+          <TabsContent value="quick-wins" className="mt-3">
+            <AnalysisQuickWins items={analysis.quick_wins ?? []} />
+          </TabsContent>
+          <TabsContent value="url-keywords" className="mt-3">
+            <UrlKeywordsPanel projectId={projectId} />
           </TabsContent>
           <TabsContent value="excluded" className="mt-3">
             <AnalysisExcluded

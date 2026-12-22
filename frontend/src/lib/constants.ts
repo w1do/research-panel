@@ -59,6 +59,7 @@ export const MODULE_CAPABILITIES: ModuleCapability[] = [
   "related",
   "questions",
   "llm",
+  "insights",
 ];
 
 export const MODULE_CAPABILITY_LABELS: Record<ModuleCapability, string> = {
@@ -69,6 +70,7 @@ export const MODULE_CAPABILITY_LABELS: Record<ModuleCapability, string> = {
   related: "Похожие",
   questions: "Вопросы",
   llm: "Рекомендации",
+  insights: "Инсайты",
 };
 
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {

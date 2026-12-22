@@ -61,6 +61,7 @@ export function BriefCreateDialog({
   const [keyword, setKeyword] = useState("");
   const [pageType, setPageType] = useState<AnalysisPageType>("service");
   const [model, setModel] = useState("");
+  const [targetUrl, setTargetUrl] = useState("");
   const [clusterId, setClusterId] = useState<string>("none");
   const [keywordError, setKeywordError] = useState<string | null>(null);
 
@@ -69,6 +70,7 @@ export function BriefCreateDialog({
     setKeyword(cluster?.main_keyword ?? initial?.keyword ?? "");
     setPageType(cluster?.page_type ?? initial?.pageType ?? "service");
     setModel("");
+    setTargetUrl("");
     setClusterId(fixedClusterId ?? "none");
     setKeywordError(null);
     createBrief.reset();
@@ -93,12 +95,14 @@ export function BriefCreateDialog({
       return;
     }
 
+    const targetUrlValue = targetUrl.trim();
     createBrief.mutate(
       {
         cluster_id: effectiveCluster ?? undefined,
         keyword: target || undefined,
         page_type: pageType,
         model: model.trim() || undefined,
+        ...(targetUrlValue ? { target_url: targetUrlValue } : {}),
       },
       {
         onSuccess: (brief) => {
@@ -198,6 +202,22 @@ export function BriefCreateDialog({
                 className="font-mono text-xs"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="brief-target-url">URL существующей страницы</Label>
+            <Input
+              id="brief-target-url"
+              value={targetUrl}
+              onChange={(event) => setTargetUrl(event.target.value)}
+              placeholder="https://example.ru/uslugi/okna"
+              className="font-mono text-xs"
+              aria-describedby="brief-target-url-hint"
+            />
+            <p id="brief-target-url-hint" className="text-[11px] text-muted-foreground">
+              Необязательно. Адрес уходит в промпт брифа, чтобы учесть ключи и позиции текущей
+              страницы.
+            </p>
           </div>
 
           {error ? (

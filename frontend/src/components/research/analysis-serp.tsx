@@ -5,7 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import type { AnalysisSerpPatterns } from "@/api/types";
 import { formatPercent } from "@/lib/format";
+import { hasAiOverview, hasPaa, serpFeatureLabel } from "@/lib/semrush";
 import { cn } from "@/lib/utils";
+
+import { SerpFeaturesPanel } from "./semrush-insights";
 
 const PAGE_TYPE_LABELS: Record<string, string> = {
   main: "Главная",
@@ -69,15 +72,36 @@ function ShareRow({ label, value }: { label: string; value: number }) {
   );
 }
 
-export function AnalysisSerp({ patterns }: { patterns: AnalysisSerpPatterns }) {
-  if (patterns.top_size === 0) {
+export function AnalysisSerp({
+  patterns,
+  projectId = null,
+  query = null,
+}: {
+  patterns: AnalysisSerpPatterns;
+  projectId?: number | null;
+  query?: string | null;
+}) {
+  const features = patterns.serp_features ?? [];
+  const paa = patterns.paa_present ?? hasPaa(features);
+  const ai = patterns.ai_overview_present ?? hasAiOverview(features);
+  const hasFeatures =
+    features.length > 0 ||
+    (patterns.paa_present !== null && patterns.paa_present !== undefined) ||
+    (patterns.ai_overview_present !== null && patterns.ai_overview_present !== undefined);
+
+  if (patterns.top_size === 0 && !hasFeatures) {
     return (
-      <EmptyState
-        icon={BarChart3}
-        title="Нет данных по выдаче"
-        description="SerpAPI не вернул органические результаты для этого прогона."
-        compact
-      />
+      <div className="space-y-3">
+        <EmptyState
+          icon={BarChart3}
+          title="Нет данных по выдаче"
+          description="SerpAPI не вернул органические результаты для этого прогона."
+          compact
+        />
+        {projectId !== null ? (
+          <SerpFeaturesPanel projectId={projectId} defaultKeyword={query} />
+        ) : null}
+      </div>
     );
   }
 
@@ -85,7 +109,48 @@ export function AnalysisSerp({ patterns }: { patterns: AnalysisSerpPatterns }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 lg:grid-cols-2">
+      {hasFeatures ? (
+        <section className="rounded-xl border border-border bg-surface-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">SERP-фичи SemRush</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={paa ? "info" : "outline"} className="font-normal">
+                PAA: {paa ? "есть" : "нет"}
+              </Badge>
+              <Badge variant={ai ? "violet" : "outline"} className="font-normal">
+                AI Overview: {ai ? "есть" : "нет"}
+              </Badge>
+            </div>
+          </div>
+          {features.length > 0 ? (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {features.map((code) => (
+                <span
+                  key={code}
+                  className="rounded-full border border-border bg-control px-2.5 py-1 text-[11px] text-muted-foreground"
+                >
+                  {serpFeatureLabel(code)}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Список SERP-фич источник не передал.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      {patterns.top_size === 0 ? (
+        <EmptyState
+          icon={BarChart3}
+          title="Нет данных по выдаче"
+          description="SerpAPI не вернул органические результаты для этого прогона."
+          compact
+        />
+      ) : (
+        <>
+          <div className="grid gap-3 lg:grid-cols-2">
         <section className="rounded-xl border border-border bg-surface-2 p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
@@ -221,7 +286,13 @@ export function AnalysisSerp({ patterns }: { patterns: AnalysisSerpPatterns }) {
             </section>
           ) : null}
         </div>
+          )}
+        </>
       )}
+
+      {projectId !== null ? (
+        <SerpFeaturesPanel projectId={projectId} defaultKeyword={query} />
+      ) : null}
     </div>
   );
 }

@@ -59,8 +59,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function stubSpend() {
+function stubSpend(options: { spend?: SpendSummary; settings?: AppSettings } = {}) {
   const calls: { method: string; url: string; body: unknown }[] = [];
+  const currentSettings = options.settings ?? appSettings;
+  const currentSpend = options.spend ?? spend;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -68,11 +70,11 @@ function stubSpend() {
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, url, body });
-      if (url.includes("/spend")) return jsonResponse(spend);
+      if (url.includes("/spend")) return jsonResponse(currentSpend);
       if (url.endsWith("/settings/app") && method === "PATCH") {
-        return jsonResponse({ ...appSettings, ...(body as AppSettingsUpdate) });
+        return jsonResponse({ ...currentSettings, ...(body as AppSettingsUpdate) });
       }
-      if (url.endsWith("/settings/app")) return jsonResponse(appSettings);
+      if (url.endsWith("/settings/app")) return jsonResponse(currentSettings);
       return jsonResponse({});
     }),
   );
@@ -93,6 +95,51 @@ describe("ProviderSpendCard", () => {
       "90",
     );
     expect(screen.getByText("Порог: 80%")).toBeInTheDocument();
+  });
+
+  it("показывает операции v4, их ставки в units и подпись про переопределение", async () => {
+    stubSpend({
+      settings: {
+        ...appSettings,
+        provider_spend_rates: {
+          semrush: {
+            v4_keyword_metrics: 20,
+            v4_backlinks_overview: 45,
+          },
+        },
+      },
+      spend: {
+        period: "2026-12",
+        warn_percent: 80,
+        providers: [
+          {
+            provider: "semrush",
+            requests: 2,
+            credits: 40,
+            limit: 1000,
+            percent: 4,
+            state: "ok",
+            by_project: [],
+            by_operation: [
+              {
+                project_id: null,
+                operation: "v4_keyword_metrics",
+                requests: 2,
+                credits: 40,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    renderWithProviders(<ProviderSpendCard />);
+
+    expect(await screen.findAllByText("Метрики ключей v4")).toHaveLength(2);
+    expect(screen.getByText(/2 запр\. · 40 кред\. · ставка 20/)).toBeInTheDocument();
+    expect(screen.getByText("20 units")).toBeInTheDocument();
+    expect(screen.getByText("45 units")).toBeInTheDocument();
+    expect(screen.getByText(/units SemRush/)).toBeInTheDocument();
+    expect(screen.getByText(/переопределяются в provider_spend_rates/)).toBeInTheDocument();
   });
 
   it("сохраняет лимиты через PATCH", async () => {

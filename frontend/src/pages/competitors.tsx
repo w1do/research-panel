@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { AddCompetitorsCard } from "@/components/competitors/add-competitors-card";
 import { CompetitorDiscoveryPanel } from "@/components/competitors/competitor-discovery";
+import { CompetitorSemrushPanel } from "@/components/competitors/competitor-semrush-panel";
 import { CompetitorsTable } from "@/components/competitors/competitors-table";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -23,6 +24,7 @@ export function CompetitorsPage() {
   const competitorsQuery = useCompetitors(projectId);
   const deleteCompetitor = useDeleteCompetitor(projectId ?? 0);
   const [deleteTarget, setDeleteTarget] = useState<Competitor | null>(null);
+  const [inspectDomain, setInspectDomain] = useState<string | null>(null);
 
   if (projectsLoading) {
     return (
@@ -54,6 +56,7 @@ export function CompetitorsPage() {
     try {
       await deleteCompetitor.mutateAsync(deleteTarget.id);
       toast.success("Конкурент удалён", { description: deleteTarget.domain });
+      if (inspectDomain === deleteTarget.domain) setInspectDomain(null);
       setDeleteTarget(null);
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -99,6 +102,14 @@ export function CompetitorsPage() {
         <CompetitorDiscoveryPanel projectId={projectId} currentCount={validCount} />
       ) : null}
 
+      {projectId !== null && inspectDomain ? (
+        <CompetitorSemrushPanel
+          projectId={projectId}
+          domain={inspectDomain}
+          onClose={() => setInspectDomain(null)}
+        />
+      ) : null}
+
       {competitorsQuery.error ? (
         <ErrorState error={competitorsQuery.error} onRetry={() => void competitorsQuery.refetch()} />
       ) : competitorsQuery.isLoading ? (
@@ -122,7 +133,11 @@ export function CompetitorsPage() {
               </span>
             </div>
             <div className="p-2">
-              <CompetitorsTable competitors={competitors} onDelete={setDeleteTarget} />
+              <CompetitorsTable
+                competitors={competitors}
+                onDelete={setDeleteTarget}
+                onInspect={(competitor) => setInspectDomain(competitor.domain)}
+              />
             </div>
           </section>
         </div>

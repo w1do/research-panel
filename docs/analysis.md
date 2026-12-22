@@ -106,6 +106,13 @@
 
 `_priority_reason` объясняет, из чего складывается оценка, — смотрите поле причины в ключе.
 
+## Поля SemRush v4 и SERP-паттерны
+
+- `AnalysisKeyword` дополнен полями `intents`, `position_previous`, `traffic`, `serp_features`, `trends`; при отсутствии данных — пустой список или `null`, это не деградация. Значения берутся из строк снимка, где они есть (`demand`, `own.keywords`; код также читает их из `keywords_union`/`missed`, если они там присутствуют), и из сохранённых `keyword_metrics`, которые подставляют `volume`, `difficulty`, `cpc`, `intents`, `serp_features`, `trends`, если в снимке их нет.
+- `AnalysisSerpPatterns` дополнен `serp_features`, `paa_present`, `ai_overview_present`. Агрегат собирается из `snapshot.data["semrush"]`, строк `demand`/`keywords_union`/`missed`, сохранённых `serp_results` (их `results`), `serp.organic`, `competitors[].keywords` и `own.keywords`. Коды нормализуются в нижний регистр; PAA распознаётся по `paa`/`people_also_ask`/`people-also-ask`, AI Overview — по `ai_overview`/`ai-overview`. Если данных нет, `serp_features` пуст, а признаки равны `null`.
+- Ограничение текущей сборки снимка: `UnionKeyword` (`keywords_union`) и `MissedItem` (`missed`) не хранят v4-поля, поэтому для ключа, пришедшего только из объединения конкурентов, `AnalysisKeyword` получит пустые `intents`/`serp_features`/`trends` и `null` в `position_previous`/`traffic`, хотя эти же поля есть у `competitors[].keywords` и участвуют в агрегате SERP-фич. Ключи из `demand` и `own` несут поля полностью.
+- `RunService.get_analysis` читает сохранённые `semrush_insights` и `keyword_metrics` репозиторием и передаёт их в `build_analysis`; сетевых вызовов и LLM в анализе нет. В `RunAnalysis` нет поля `fetched_at`: время данных хранится в таблицах и отдаётся в ответах SemRush-инсайтов (`fetched_at`, `source`). В анализе источник виден по `AnalysisGap.source` (`snapshot`/`semrush_gap`) и `AnalysisQuickWin.source` (`semrush`), а происхождение ключа — по `AnalysisKeyword.sources`. Контекст конкурентов (`backlinks_score`, `domain_rank`, `organic_traffic` и др.) добавляется в `snapshot.data["competitors"]` из БД при прогоне, брифе и рекомендации (`attach_competitor_context`), а не в `RunService.get_analysis`.
+
 ## Тип разрыва (gap)
 
 Сравнение позиции вашего сайта с лидером (`_gap_type`):
@@ -118,12 +125,13 @@
 
 ### Слияние Keyword Gap
 
-- Сохранённый `gap`-инсайт SemRush v4 (типы `missing`, `weak`, `strong`; `common` не является разрывом и в `gaps` не попадает) обогащает существующие разрывы полями `own_url`, `competitor_url`, `keyword_difficulty`, `intents` и `source="semrush_gap"`.
-- Отсутствующие в снимке ключи из gap добавляются в анализ только если проходят существующие фильтры релевантности (`topic_fit = core`) и имеют позицию/частотность; приоритет и причина считаются той же формулой. Разрывы снимка без инсайтов остаются с `source="snapshot"`.
+- Сохранённый `gap`-инсайт SemRush v4 (типы `missing`, `weak`, `strong`; `common` не является разрывом и в `gaps` не попадает) обогащает существующие разрывы полями `own_url`, `competitor_url`, `keyword_difficulty`, `intents` и `source="semrush_gap"`; тип существующего разрыва и приоритет не пересчитываются.
+- Отсутствующие в снимке ключи из gap добавляются в анализ только если ключ уже прошёл оценку как `topic_fit = core` (то есть есть в релевантных ключах анализа) и лучшая позиция конкурента известна и не хуже `GAP_DEPTH = 20` (если в строке gap позиции нет, берётся лучшая позиция из покрытия анализа); приоритет и причина считаются той же формулой (`scoring.py`), `reason` дополняется URL и позициями. Разрывы снимка без инсайтов остаются с `source="snapshot"`.
+- Ключи из gap с `common` и нерелевантные (`topic_fit` не `core`) в `gaps` не попадают; старые снимки без сохранённых инсайтов дают прежний результат.
 
 ### Быстрые победы 8–20
 
-`RunAnalysis.quick_wins` строится из сохранённых изменений ключей (`changes_keywords`): позиция 8–20 и `change` `rise` или `new`, до 20 строк, сортировка по частотности (из анализа или `keyword_metrics`). Без сохранённых изменений список пуст; секция `quick_wins` отдаётся `GET /api/runs/{run_id}/analysis` и MCP `get_run_analysis`.
+`RunAnalysis.quick_wins` строится из сохранённых изменений ключей (`changes_keywords`): позиция 8–20 и `change` `rise` или `new`, до 20 строк. Дубликаты по ключу схлопываются с приоритетом большего `volume`; `volume` берётся из релевантных ключей анализа, затем из `keyword_metrics` (`search_volume`/`volume`), затем из самой строки изменения. Сортировка — по `volume` по убыванию (строки без объёма в конце), поле `source = "semrush"`. Изменения страниц (`changes_pages`) в `quick_wins` не участвуют. Без сохранённых изменений список пуст; секция `quick_wins` отдаётся `GET /api/runs/{run_id}/analysis` и MCP `get_run_analysis`.
 
 ## Кластеры
 
@@ -137,18 +145,24 @@
 
 ### Существующие страницы и каннибализация
 
-- Сохранённые страницы домена (`semrush_insights` kind `pages`) сопоставляются кластеру по токенам пути URL: все значимые токены главного ключа кластера встречаются в пути или совпадают не меньше двух токенов ключей кластера. Берутся до трёх страниц по убыванию `organic_traffic` — они попадают в `AnalysisCluster.target_pages` и в промпт брифа блоком «Существующие страницы кластера».
-- Сохранённые ключи URL (`url_keywords`) пересекаются с ключами кластера: при совпадении в `AnalysisCluster.cannibalization` появляется запись `url` и `keywords` с пересекающимися ключами, а в промпте брифа — блок «Возможная каннибализация».
+- Сохранённые страницы домена (`semrush_insights` kind `pages`) сопоставляются кластеру по стемам пути URL (`content_stems` по `unquote(urlsplit(url).path)`): все значимые стемы главного ключа кластера встречаются в пути или совпадает не меньше двух стемов ключей кластера. Берутся до трёх страниц (`TARGET_PAGE_LIMIT`) по убыванию `organic_traffic` — они попадают в `AnalysisCluster.target_pages` (`url`, `organic_traffic`, `traffic_percent`, `intent_breakdown`) и в промпт брифа блоком «Существующие страницы кластера».
+- Сохранённые ключи URL (`url_keywords`) того же хоста, что свой домен, пересекаются с ключами кластера по `keyword_norm`: при совпадении в `AnalysisCluster.cannibalization` появляется запись `url` и `keywords` с пересекающимися ключами, а в промпте брифа — блок «Возможная каннибализация».
+- Ограничения: учитывается только путь URL (без query и хоста), совпадение идёт по стемам без транслитерации — латинский путь не сопоставится с кириллическим ключом; используются только уже сохранённые в БД `pages`/`url_keywords` (анализ сам SemRush не вызывает); страницы чужого домена отфильтровываются по `payload.domain`, если он указан. Устаревшие сохранённые строки не мешают анализу, но и не обновляются без `refresh` в соответствующем инструменте.
 
 ## Как читать вкладку «Анализ»
 
-Вкладка показывает те же данные, что API:
+Вкладка (`frontend/src/components/research/analysis-tab.tsx`) показывает те же данные, что API, в разделах:
 
 1. **Сводка** (`summary`) — число ключей, покрытие, число разрывов.
-2. **Разрывы** — сначала `high`, затем `missing`: это ключи, по которым конкуренты есть, а вашего сайта нет.
-3. **Кластеры** — кандидаты на страницы. Бриф строится по кластеру (см. `docs/mcp.md`, раздел «Контент-брифы»).
-4. **Матрица покрытия** (`coverage_matrix`) — ключи × домены; ограничена `COVERAGE_MATRIX_LIMIT = 20` ключами и `MATRIX_DOMAIN_LIMIT = 10` доменами.
-5. **Исключённые** — проверьте, если пропали нужные ключи.
+2. **Gaps** — сначала `high`, затем `missing`: ключи, по которым конкуренты есть, а вашего сайта нет. В таблице видны `own_url`, `competitor_url`, Kd, интенты и источник (`snapshot`/`semrush_gap`).
+3. **Свободный спрос** — ключи без покрытия выдачей.
+4. **Ключи** — метрики SemRush v4: Kd, CPC, интенты, тренды, трафик, прошлая позиция, бейджи SERP-фич (PAA, AI Overview).
+5. **Кластеры** — кандидаты на страницы; у кластера показываются целевые страницы (`target_pages`) и признак каннибализации. Бриф строится по кластеру (см. `docs/mcp.md`, раздел «Контент-брифы»).
+6. **Матрица** (`coverage_matrix`) — ключи × домены; ограничена `COVERAGE_MATRIX_LIMIT = 20` ключами и `MATRIX_DOMAIN_LIMIT = 10` доменами.
+7. **SERP** — паттерны выдачи и агрегат SERP-фич (`serp_features`, PAA/AI Overview).
+8. **Быстрые победы** — `quick_wins` 8–20 из сохранённых изменений позиций.
+9. **URL-ключи** — панель запроса ключей URL через `GET /api/projects/{project_id}/semrush/url-keywords` с вводом URL, позициями, Kd и трафиком.
+10. **Отсеяно** — проверьте, если пропали нужные ключи.
 
 Ключи с `topic_fit = core` — основа; `adjacent` стоит проверить вручную.
 
@@ -179,6 +193,7 @@
 4. **Бриф** — по кластеру или ключу (`POST /api/runs/{run_id}/briefs`). Без настроенного LLM-ключа ошибка проявляется двумя способами:
    - синхронно, при создании брифа — API отвечает **422** с кодом `llm_not_configured` (`services/brief.py`);
    - в фоновой задаче генерации — запись брифа получает статус `error` и `error_code="not_configured"` (`services/brief.py`, `generate`). Этот код читается через `GET /api/briefs/{id}`. Состав — `BriefPayload` (`backend/research_panel/schemas/brief.py`): `target_keyword`, `outline` с объёмом, `faq`, `competitor_analysis`, `checklist`.
+   Промпт брифа (`services/brief.py`) дополнительно получает SERP-фичи запроса, метрики ключей кластера (Kd, CPC, интенты, тренды, SERP-фичи), существующие страницы кластера (`target_pages`), признаки каннибализации, контекст конкурентов (авторитет, трафик, рейтинг домена из БД) и при переданном `target_url` — сохранённые ключи URL (`url_keywords`). Бриф сам SemRush не вызывает: при отсутствии сохранённых данных блоки просто отсутствуют. `ContentBriefCreate.target_url` попадает только в промпт; отдельной колонки в `content_briefs` нет.
 5. **Markdown** — бриф сохраняется как структурированные данные; текст в Markdown формируется на клиенте (`frontend/src/components/research/brief-markdown.ts`).
 
 LLM не считает ключи и не меняет их частотность: все числа берутся из анализа, а текст плана и брифа пишет модель.

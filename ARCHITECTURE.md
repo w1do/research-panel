@@ -21,18 +21,18 @@ SEO-панель: REST API (FastAPI), фоновые задачи (Celery), MCP-
 
 Пакет `backend/research_panel/`:
 
-- `api/` — FastAPI-роутеры и HTTP-контракты; исключения переводятся в JSON-ошибки (`api/errors.py`).
-- `schemas/` — Pydantic-схемы запросов и ответов, включая `schemas/modules.py`.
+- `api/` — FastAPI-роутеры и HTTP-контракты; исключения переводятся в JSON-ошибки (`api/errors.py`); SemRush-инсайты — `api/semrush.py`.
+- `schemas/` — Pydantic-схемы запросов и ответов, включая `schemas/modules.py` и `schemas/semrush.py`.
 - `modules/` — реестр модулей провайдеров: `manifest.py` (манифесты, capabilities, схемы настроек), `service.py` (`ModuleService`: чтение, обновление, проверка).
-- `services/` — бизнес-логика: ресерч, рекомендации, брифы, настройки, автопоиск, анализ, расходы, мониторинг; `factory.py` собирает `Services` для API и MCP.
+- `services/` — бизнес-логика: ресерч, рекомендации, брифы, настройки, автопоиск, анализ, расходы, мониторинг; `semrush_insights.py` — возможности SemRush v4 (метрики ключей, обзор домена, бэклинки, SERP-фичи, gap, страницы, ключи URL, изменения позиций); `factory.py` собирает `Services` для API и MCP.
 - `providers/` — адаптеры SerpAPI, Keys.so, SemRush (`semrush.py` — фасад v3/v4, `semrush_v4.py` — JSON-клиент API v4), LLM и страниц, HTTP-транспорт, кэш, cooldown, `registry.py` (сборка `ProviderSet` по манифестам и capability-маршруты).
-- `repositories/` и `models/` — SQLAlchemy-модели и доступ к данным.
+- `repositories/` и `models/` — SQLAlchemy-модели и доступ к данным; данные SemRush v4 — `models/semrush.py`, `repositories/semrush.py`.
 - `tasks/` — Celery-приложение и задачи (`research.py`, `maintenance.py`).
 - `core/` — настройки окружения (`config.py`), БД, шифрование, логирование, исключения.
 
 MCP-сервер (`mcp-server/research_panel_mcp/`) — отдельный пакет, который использует `research_panel.services` и модели напрямую; инструменты лежат в `tools/`, транспорт и авторизация — в `server.py`, `auth.py`, `runtime.py`, `db.py`.
 
-Фронтенд (`frontend/src/`) — `pages/` (маршруты), `components/` (layout, research, competitors, modules, settings, monitoring, projects, common, ui), `api/` (клиент и хуки React Query), `lib/` (маршруты, константы, форматирование).
+Фронтенд (`frontend/src/`) — `pages/` (маршруты), `components/` (layout, research, competitors, modules, settings, monitoring, projects, common, ui), `api/` (клиент и хуки React Query, включая `use-semrush.ts`), `lib/` (маршруты, константы, форматирование, `semrush.ts`). SemRush v4 в UI: панель обзора домена и бэклинков у конкурентов, метрики/разрывы/кластеры/SERP-фичи/быстрые победы/ключи URL в анализе, контекст и `target_url` в брифе, блок изменений позиций в мониторинге, ставки v4 в карточке расходов.
 
 ## Потоки данных
 
@@ -52,12 +52,21 @@ MCP-сервер (`mcp-server/research_panel_mcp/`) — отдельный па�
    - `mode=combined` — сигналы `serpapi`, `keysso`, `semrush` (`domain_organic_organic`) и запросный сигнал `semrush_query` (`phrase_organic`); выключенные модули получают статус `disabled`.
    - `mode=semrush` — только SemRush: `phrase_organic` по запросу (`query`, иначе главный запрос проекта) и `domain_organic_organic`, если задан `site_url`; при выключенном или ненастроенном SemRush — `422 module_not_available`.
 3. Кандидаты собираются и скорируются `services/competitor_discovery.py` (`build_candidates`, `score_candidate`), исключаются свой домен, чёрный список, порталы и отклонённые ранее. Сильные кандидаты автоматически добавляются в реестр (не более 30 валидных, `source=auto`), остальные сохраняются предложениями.
-4. При `include_keywords=true` после конкурентов выполняется стадия `keywords`: маршрут capability `keywords` (SemRush `domain_organic`, фолбэк — Keys.so `organic_keywords`), нормализация и дедупликация ключей без учёта регистра, лимит 200 запросов на проект; запись идёт через `QueryService.add_queries`. Ошибка стадии ключей не откатывает конкурентов и даёт `partial`.
-5. Результат: `mode`, `source_statuses` (`serpapi`, `keysso`, `semrush`, `semrush_query`, `keywords`), `stats` (включая `stats.keywords`), кандидаты, `calibration`.
+4. После первого скоринга стадия backlinks (`_collect_candidate_authority`): до 10 кандидатов с лучшим `score` получают `backlinks/v1/overview` (45 units за домен, свежая строка БД бесплатна), `authority` входит в `score_candidate` с весом 0.10 и перераспределяется между доступными сигналами; статус — `source_statuses["semrush_backlinks"]`, ошибка не отменяет поиск.
+5. При `include_keywords=true` после конкурентов выполняется стадия `keywords`: маршрут capability `keywords` (SemRush `domain_organic`, фолбэк — Keys.so `organic_keywords`), нормализация и дедупликация ключей без учёта регистра, лимит 200 запросов на проект; запись идёт через `QueryService.add_queries`. Ошибка стадии ключей не откатывает конкурентов и даёт `partial`.
+6. Результат: `mode`, `source_statuses` (`serpapi`, `keysso`, `semrush`, `semrush_query`, `semrush_backlinks`, `keywords`), `stats` (включая `stats.keywords`), кандидаты, `calibration`.
 
 ### Модули и настройки
 
-`ServiceConfigService` читает `service_settings` и применяет дефолты из манифестов. `ModuleService` отдаёт модули с состоянием (`ok`, `paused`, `unconfigured`, `error`), маскированными секретами, `last_check` и `cooldown_until`; `PATCH /api/modules/{id}` и MCP `update_module` пишут настройки через `SettingsService` (шифрование `SecretCipher`, аудит `settings.service.update`), `POST /api/modules/{id}/test` и `test_module` — через `SettingsService.test_service` (`settings.service.test`). Старые `/api/settings/services/*` и MCP-инструменты настроек сервисов работают через те же `SettingsService` и `ServiceConfigService`. Подробно: [docs/modules.md](docs/modules.md).
+`ServiceConfigService` читает `service_settings` и применяет дефолты из манифестов. `ModuleService` отдаёт модули с состоянием (`ok`, `paused`, `unconfigured`, `error`), маскированными секретами, `last_check` и `cooldown_until`; `PATCH /api/modules/{id}` и MCP `update_module` пишут настройки через `SettingsService` (шифрование `SecretCipher`, аудит `settings.service.update`), `POST /api/modules/{id}/test` и `test_module` — через `SettingsService.test_service` (`settings.service.test`). Для SemRush в манифесте `api_key` (v3), `api_key_v4` (v4) и `api_version` (`auto`/`v4`/`v3`); `configured` считается по выбранной версии, capability `insights` доступна только с ключом v4. Старые `/api/settings/services/*` и MCP-инструменты настроек сервисов работают через те же `SettingsService` и `ServiceConfigService`. Подробно: [docs/modules.md](docs/modules.md).
+
+### SemRush v4-инсайты
+
+1. `POST /api/projects/{project_id}/semrush/keyword-metrics`, `GET /api/projects/{project_id}/semrush/domains/{domain}/overview`, `.../backlinks`, `.../pages`, `GET .../semrush/serp`, `.../gap`, `.../url-keywords`, `.../changes` или MCP-инструменты `tools/semrush.py` → `SemRushInsightsService` (`services/semrush_insights.py`).
+2. Сервис проверяет проект, активность модуля `semrush` с capability `insights` и наличием ключа v4 (`422 module_not_available` без сетевых вызовов), активный cooldown (`502 provider_error`, `code=cooldown`), затем читает свежие сохранённые строки (`semrush_insights`, `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks`) по `fetched_at` и TTL `provider_cache_ttl_seconds`. Свежий ответ отдаётся без вызова провайдера (`source="stored"`).
+3. При промахе создаётся провайдер через `ConfiguredProviderFactory` (capability `insights`, `SemRushV4Client`), параметры региона/устройства — `resolve_region(...).semrush_database` и `project.device.value`. Транспорт `providers/http.py` считает операции `v4_*` и списывает units по ставкам `DEFAULT_PROVIDER_SPEND_RATES`/`provider_spend_rates`, проверяет лимит по `projected`, кэширует успешные JSON-ответы по пути и публичным параметрам. Ошибки `auth`/`quota`/`spend_limit` ставят общий cooldown `semrush`; `rate_limit`/`unavailable` паузу не включают.
+4. Успешный ответ сохраняется в соответствующую таблицу (upsert по уникальному ключу) и возвращается с `fetched_at`, `source`, `warnings`, `total`; `dry_run` в метриках ключей и gap не вызывает провайдера, `refresh=true` обходит строки БД (Redis-кэш транспорта с TTL при этом остаётся).
+5. Сохранённые данные читает анализ: `RunService.get_analysis` передаёт `keyword_metrics` и `semrush`-инсайты в `build_analysis` (`services/keyword_analysis/semrush.py`) — обогащение/слияние gap, `target_pages` и каннибализация кластеров, `quick_wins` 8–20, агрегат SERP-фич. Бриф и рекомендация получают контекст конкурентов (`attach_competitor_context`), SERP-фичи/метрики/страницы/ключи URL (`target_url`) из БД; сетевых вызовов SemRush при этом нет. Автопоиск конкурентов использует `get_domain_backlinks` для стадии `semrush_backlinks`.
 
 ## База данных и миграции
 

@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowUpRight, Globe2, Trash2 } from "lucide-react";
+import { ArrowUpRight, BarChart3, Globe2, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 
 import { DataTable } from "@/components/common/data-table";
@@ -11,9 +11,10 @@ import { formatDateTime } from "@/lib/format";
 interface CompetitorsTableProps {
   competitors: Competitor[];
   onDelete: (competitor: Competitor) => void;
+  onInspect?: (competitor: Competitor) => void;
 }
 
-export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProps) {
+export function CompetitorsTable({ competitors, onDelete, onInspect }: CompetitorsTableProps) {
   const columns = useMemo<ColumnDef<Competitor>[]>(
     () => [
       {
@@ -121,7 +122,19 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
         header: "",
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-1">
+            {onInspect ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 text-subtle hover:text-primary"
+                onClick={() => onInspect(row.original)}
+                aria-label={`Обзор SemRush: ${row.original.domain}`}
+                title="Обзор SemRush"
+              >
+                <BarChart3 />
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="icon"
@@ -135,7 +148,7 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
         ),
       },
     ],
-    [onDelete],
+    [onDelete, onInspect],
   );
 
   return (

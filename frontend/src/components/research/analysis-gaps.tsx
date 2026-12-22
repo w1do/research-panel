@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { ShieldAlert } from "lucide-react";
+import { ExternalLink, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { DataTable } from "@/components/common/data-table";
@@ -22,6 +22,8 @@ import type {
 import { formatNumber } from "@/lib/format";
 
 import { AnalysisFilterChip } from "./analysis-filter-chip";
+import { KdBadge } from "./analysis-metrics";
+import { IntentBadges } from "./semrush-insights";
 import {
   formatPriorityScore,
   GAP_TYPE_LABELS,
@@ -50,6 +52,11 @@ const GAP_TYPE_OPTIONS: { value: GapTypeFilter; label: string }[] = [
   { value: "strong", label: "Ниже лидера" },
 ];
 
+const SOURCE_LABELS: Record<string, string> = {
+  snapshot: "Снимок",
+  semrush_gap: "SemRush Gap",
+};
+
 interface AnalysisGapsProps {
   gaps: AnalysisGap[];
   keywords: AnalysisKeyword[];
@@ -70,7 +77,14 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
       gaps.filter((gap) => {
         if (priority !== "all" && gap.priority !== priority) return false;
         if (gapType !== "all" && gap.gap_type !== gapType) return false;
-        if (intent !== "all" && intentByKeyword.get(gap.keyword) !== intent) return false;
+        if (intent !== "all") {
+          const intents = gap.intents ?? [];
+          const matches =
+            intents.length > 0
+              ? intents.includes(intent)
+              : intentByKeyword.get(gap.keyword) === intent;
+          if (!matches) return false;
+        }
         return true;
       }),
     [gaps, priority, gapType, intent, intentByKeyword],
@@ -105,6 +119,11 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
         ),
       },
       {
+        accessorKey: "keyword_difficulty",
+        header: "Kd",
+        cell: ({ row }) => <KdBadge value={row.original.keyword_difficulty} />,
+      },
+      {
         id: "severity",
         header: "Разрыв",
         enableSorting: false,
@@ -121,6 +140,10 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
         enableSorting: false,
         accessorFn: (row) => intentByKeyword.get(row.keyword) ?? "",
         cell: ({ row }) => {
+          const intents = row.original.intents ?? [];
+          if (intents.length > 0) {
+            return <IntentBadges intents={intents} />;
+          }
           const value = intentByKeyword.get(row.original.keyword);
           return value ? (
             <Badge variant={INTENT_VARIANTS[value]} className="font-normal">
@@ -188,6 +211,62 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
             ))}
           </div>
         ),
+      },
+      {
+        id: "urls",
+        header: "URL",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const { own_url: ownUrl, competitor_url: competitorUrl } = row.original;
+          if (!ownUrl && !competitorUrl) {
+            return <span className="text-subtle">—</span>;
+          }
+          return (
+            <div className="flex max-w-[220px] flex-col gap-1">
+              {competitorUrl ? (
+                <a
+                  href={competitorUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 truncate font-mono text-[10px] text-primary hover:underline"
+                  title={`Конкурент: ${competitorUrl}`}
+                >
+                  <span className="truncate">{competitorUrl}</span>
+                  <ExternalLink className="size-3 shrink-0" aria-hidden />
+                </a>
+              ) : null}
+              {ownUrl ? (
+                <a
+                  href={ownUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 truncate font-mono text-[10px] text-muted-foreground hover:underline"
+                  title={`Наш сайт: ${ownUrl}`}
+                >
+                  <span className="truncate">{ownUrl}</span>
+                  <ExternalLink className="size-3 shrink-0" aria-hidden />
+                </a>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        id: "source",
+        header: "Источник",
+        enableSorting: false,
+        accessorFn: (row) => row.source ?? "snapshot",
+        cell: ({ row }) => {
+          const source = row.original.source ?? "snapshot";
+          return (
+            <Badge
+              variant={source === "semrush_gap" ? "info" : "outline"}
+              className="font-normal"
+            >
+              {SOURCE_LABELS[source] ?? source}
+            </Badge>
+          );
+        },
       },
     ],
     [intentByKeyword],

@@ -26,6 +26,9 @@ function buildDefaults(module: Module): Record<string, FieldValue> {
       if (field.type === "boolean") {
         return [field.key, Boolean(field.value ?? field.default ?? false)];
       }
+      if (field.type === "select") {
+        return [field.key, field.value == null ? defaultText(field) ?? "" : String(field.value)];
+      }
       return [field.key, field.value == null ? "" : String(field.value)];
     }),
   );
@@ -38,6 +41,15 @@ function defaultText(field: ModuleSetting): string | undefined {
 
 function originalText(field: ModuleSetting): string {
   return field.value == null ? "" : String(field.value);
+}
+
+function optionLabel(field: ModuleSetting, option: string): string {
+  if (field.key === "api_version") {
+    if (option === "auto") return "auto — авто";
+    if (option === "v3") return "v3 (устарел)";
+    return option;
+  }
+  return option;
 }
 
 export function ModuleSettingsForm({ module }: { module: Module }) {
@@ -185,9 +197,10 @@ export function ModuleSettingsForm({ module }: { module: Module }) {
           disabled={isBusy}
           aria-label={`Очистить ${field.label}`}
           title={`Очистить ${field.label}`}
-          className="rounded-md p-1 text-subtle transition-colors hover:text-destructive disabled:opacity-50"
+          className="tap-target inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-subtle transition-colors hover:text-destructive disabled:opacity-50"
         >
           <Trash2 className="size-3.5" aria-hidden />
+          Очистить
         </button>
       ) : null}
     </div>
@@ -247,7 +260,7 @@ export function ModuleSettingsForm({ module }: { module: Module }) {
             <SelectContent>
               {field.options.map((option) => (
                 <SelectItem key={option} value={option}>
-                  {option}
+                  {optionLabel(field, option)}
                 </SelectItem>
               ))}
             </SelectContent>

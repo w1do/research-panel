@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getErrorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
+import { spendOperationLabel } from "@/lib/semrush";
 
 const PROVIDERS = ["serpapi", "keysso", "semrush", "llm"] as const;
 const TITLES: Record<string, string> = {
@@ -127,6 +128,7 @@ export function ProviderSpendCard() {
                   : item.state === "warning"
                     ? "bg-warning"
                     : "bg-primary";
+              const providerRates = appSettings.data?.provider_spend_rates?.[item.provider] ?? {};
               return (
                 <div key={item.provider} className="space-y-1.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
@@ -156,6 +158,28 @@ export function ProviderSpendCard() {
                       </>
                     ) : null}
                   </div>
+                  {item.by_operation.length > 0 ? (
+                    <ul className="mt-1 space-y-1">
+                      {item.by_operation.map((operation) => {
+                        const code = operation.operation ?? "request";
+                        const rate = providerRates[code];
+                        return (
+                          <li
+                            key={code}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-control px-2.5 py-1.5 text-[11px]"
+                          >
+                            <span className="text-muted-foreground">
+                              {spendOperationLabel(code)}
+                            </span>
+                            <span className="tabular-nums text-foreground">
+                              {operation.requests} запр. · {formatNumber(operation.credits)} кред.
+                              {rate !== undefined ? ` · ставка ${rate}` : ""}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
                 </div>
               );
             })}
@@ -195,14 +219,39 @@ export function ProviderSpendCard() {
           </div>
         </div>
         {data && Object.keys(data.provider_spend_rates ?? {}).length > 0 ? (
-          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-            <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-            Ставки: {Object.entries(data.provider_spend_rates ?? {}).map(([provider, rates]) => {
-              const values = Object.values(rates);
-              const unique = [...new Set(values)];
-              return `${TITLES[provider] ?? provider} ${unique.join("/")} кредита`;
-            }).join(" · ")}
-          </p>
+          <div className="space-y-2 border-t border-border pt-4">
+            <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+              Ставки SemRush указаны в units SemRush, остальные провайдеры — в своих кредитах.
+              Ставки переопределяются в provider_spend_rates через PATCH /api/settings/app.
+            </p>
+            {Object.entries(data.provider_spend_rates ?? {}).flatMap(([provider, rates]) => {
+              const entries = Object.entries(rates).filter(([operation]) =>
+                provider === "semrush" ? operation.startsWith("v4_") : false,
+              );
+              if (entries.length === 0) return [];
+              return (
+                <div key={provider} className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-foreground">
+                    {TITLES[provider] ?? provider} v4
+                  </p>
+                  <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
+                    {entries.map(([operation, rate]) => (
+                      <div
+                        key={operation}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-control px-2.5 py-1.5 text-[11px]"
+                      >
+                        <span className="text-muted-foreground">
+                          {spendOperationLabel(operation)}
+                        </span>
+                        <span className="tabular-nums text-foreground">{rate} units</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : null}
       </div>
     </section>

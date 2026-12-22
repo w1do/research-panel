@@ -22,7 +22,7 @@
 |---|---|---|---|---|---|
 | `serpapi` | SerpAPI | 30 | `serp`, `demand`, `related`, `questions` | `https://serpapi.com` | `api_key` (secret, обязателен), `base_url` (url), `proxy_url` (secret) |
 | `keysso` | Keys.so | 20 | `demand`, `keywords`, `competitors`, `related`, `questions` | `https://api.keys.so` | `api_key` (secret, обязателен), `base_url` (url), `proxy_url` (secret) |
-| `semrush` | SemRush | 10 | `demand`, `keywords`, `competitors`, `related`, `questions`, `insights` | `https://api.semrush.com` | `api_key` (secret, необязателен, ключ v3), `api_key_v4` (secret, необязателен, ключ v4), `api_version` (select `auto`/`v4`/`v3`, по умолчанию `auto`), `base_url` (url), `proxy_url` (secret) |
+| `semrush` | SemRush | 10 | `demand`, `keywords`, `competitors`, `related`, `questions`, `insights` | `https://api.semrush.com` | `api_key` (secret, необязателен, ключ v3, устарел), `api_key_v4` (secret, необязателен, ключ v4), `api_version` (select `auto`/`v4`/`v3`, по умолчанию `auto`), `base_url` (url), `proxy_url` (secret) |
 | `llm` | LLM (OpenCode Go) | 10 | `llm` | `https://opencode.ai/inference/go/openai/v1` | `api_key` (secret, обязателен), `base_url` (url), `model` (text, по умолчанию `deepseek-v4.1-flash`), `proxy_url` (secret) |
 
 Прокси для входа в SemRush используется для обхода географической блокировки; API v4, маппинг v3/v4 и проверка ключей описаны в [providers.md](providers.md).
@@ -39,7 +39,7 @@
 | `competitors` | `semrush` → `keysso` | `_stage_competitors`, сбор доменов в автопоиске |
 | `related` / `questions` | `semrush` → `keysso` → `serpapi` | спрос, вопросы, похожие запросы |
 | `llm` | `llm` | рекомендации (`services/recommendation.py`) и брифы (`services/brief.py`) через `build_llm_provider` |
-| `insights` | `semrush` | данные возможностей SemRush v4 (обзоры домена, бэклинки, разрывы, страницы, ключи URL, изменения позиций) |
+| `insights` | `semrush` | данные возможностей SemRush v4 (обзоры домена, бэклинки, разрывы, страницы, ключи URL, изменения позиций). Доступна только при включённом и настроенном SemRush с ключом v4 и версии не `v3`; иначе сервис отвечает `module_not_available` |
 
 Если модуль выключен или не настроен, он не попадает в маршрут; при выключенном SemRush прогон продолжается на Keys.so и SerpAPI и сохраняет статус не хуже `partial` ([providers.md](providers.md#отказ-источника-и-деградация)).
 
@@ -56,7 +56,7 @@
 
 Поля ответа модуля: `id`, `name`, `description`, `capabilities`, `priority`, `enabled`, `configured`, `state`, `settings`, `last_check`, `cooldown_until`. В `settings` каждый элемент: `key`, `label`, `type`, `value` (для несекретных), `masked` (только для секретов), `default`, `required`, `hint`, `options`.
 
-Cooldown (`providers/breaker.py`): после фатальной ошибки провайдер ставится на паузу; снимается успешной проверкой `test_module`/`test_service_connection` или обновлением настроек модуля. `rate_limit`, `unavailable` и таймауты паузу не включают.
+Cooldown (`providers/breaker.py`): после фатальной ошибки провайдер ставится на паузу; снимается успешной проверкой `test_module`/`test_service_connection` или обновлением настроек модуля. `rate_limit`, `unavailable` и таймауты паузу не включают. Для SemRush cooldown общий для v3 и v4 по источнику `semrush`: `auth`/`quota` — 6 часов, `spend_limit` — до начала следующего месяца UTC; активная пауза видна в `cooldown_until` и `state="paused"`, а SemRush-инсайты отвечают `provider_error` с `details.code="cooldown"`.
 
 ## Выключение модуля
 
@@ -156,7 +156,7 @@ Authorization: Bearer <token>
 
 ## Что заменено
 
-- Вместо вкладок сервисов на `/settings` появился раздел «Модули» (`/modules`): список модулей, состояния, переключатель, форма настроек из манифеста (секретные поля только на запись, «Сохранить», «Проверить»). Старые адреса `/settings?tab=serpapi|keysso|semrush|llm` перенаправляются на `/modules?tab=...`.
+- Вместо вкладок сервисов на `/settings` появился раздел «Модули» (`/modules`): список модулей, состояния, переключатель, форма настроек из манифеста (секретные поля только на запись, «Сохранить», «Проверить»). Для SemRush форма показывает `api_key`, `api_key_v4` (маска и «Очистить»), `api_version` (`auto — авто`, `v4`, `v3 (устарел)`), `base_url`, `proxy_url`; «Проверить» выводит результат `last_check`. Старые адреса `/settings?tab=serpapi|keysso|semrush|llm` перенаправляются на `/modules?tab=...`.
 - На странице «Настройки» остались прикладные параметры: хранение истории, настройки автопоиска конкурентов, расходы провайдеров и ссылка на «Модули».
 - Старые REST-эндпоинты и MCP-инструменты настроек сервисов оставлены без изменения контракта.
 - Миграция `0009_provider_modules` добавляет `competitor_discoveries.mode` (`combined` по умолчанию); `service_settings` не менялась.

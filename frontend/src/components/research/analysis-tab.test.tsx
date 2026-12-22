@@ -37,6 +37,11 @@ const analysis: RunAnalysis = {
       topic_fit: "core",
       cpc: 0.42,
       sources: ["semrush_fullsearch", "serp_related"],
+      intents: ["commercial", "informational"],
+      position_previous: 15,
+      traffic: 900,
+      serp_features: ["people_also_ask", "ai_overview"],
+      trends: [45, 52, 60, 68, 70, 75, 80, 85, 88, 92, 95, 100],
     },
     {
       keyword: "монтаж окон",
@@ -87,6 +92,11 @@ const analysis: RunAnalysis = {
       competitors_in_top: 2,
       covered_by: ["site1.ru", "site2.ru"],
       reason: "Сайта нет в выдаче, лидер конкурентов на 2-м месте.",
+      own_url: null,
+      competitor_url: "https://competitor.ru/okna",
+      keyword_difficulty: 62,
+      intents: ["commercial"],
+      source: "semrush_gap",
     },
     {
       keyword: "монтаж окон",
@@ -128,6 +138,20 @@ const analysis: RunAnalysis = {
       page_type: "landing",
       competitors_covering: ["site1.ru", "site2.ru"],
       long_tail_keywords: ["монтаж окон"],
+      target_pages: [
+        {
+          url: "https://oursite.ru/uslugi/okna",
+          organic_traffic: 1500,
+          traffic_percent: 12.5,
+          intent_breakdown: { commercial: 3 },
+        },
+      ],
+      cannibalization: [
+        {
+          url: "https://oursite.ru/okna",
+          keywords: ["купить окна"],
+        },
+      ],
     },
   ],
   coverage_matrix: {
@@ -159,6 +183,9 @@ const analysis: RunAnalysis = {
     repeated_domains: ["site1.ru"],
     questions: ["Сколько стоят окна?"],
     related_searches: ["окна цена"],
+    serp_features: ["people_also_ask", "ai_overview"],
+    paa_present: true,
+    ai_overview_present: true,
   },
   summary: {
     total_keywords: 3,
@@ -178,6 +205,16 @@ const analysis: RunAnalysis = {
     { name: "serp", source: "serpapi", status: "success", items: 10, duration_ms: 940, notes: null },
     { name: "competitors", source: "keysso+semrush", status: "partial", items: 14, duration_ms: 2300, notes: "SemRush без части доменов" },
     { name: "final", source: "internal", status: "success", items: 3, duration_ms: 120, notes: "3 разрыва" },
+  ],
+  quick_wins: [
+    {
+      keyword: "монтаж окон",
+      position: 14,
+      position_previous: 18,
+      url: "https://oursite.ru/okna",
+      volume: 5400,
+      source: "semrush",
+    },
   ],
   opportunities: [
     {
@@ -381,6 +418,66 @@ describe("AnalysisTab", () => {
     await user.click(screen.getByRole("button", { name: "Смежные" }));
     expect(screen.getByText("окна отзывы")).toBeInTheDocument();
     expect(screen.queryByText("купить окна")).not.toBeInTheDocument();
+  });
+
+  it("показывает интенты, тренд, трафик, прошлую позицию и SERP-бейджи ключей", async () => {
+    stubAnalysisApi();
+    const user = userEvent.setup();
+    renderWithProviders(<AnalysisTab runId={20} enabled active={false} />);
+
+    await screen.findByText("купить окна");
+    await user.click(screen.getByRole("tab", { name: /^Ключи/ }));
+
+    expect(await screen.findByText("Тренд")).toBeInTheDocument();
+    expect(screen.getByText("Трафик")).toBeInTheDocument();
+    expect(screen.getByText("было 15")).toBeInTheDocument();
+    expect(screen.getByText("AI Overview")).toBeInTheDocument();
+    expect(screen.getAllByText("PAA").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Коммерческий").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Информационный").length).toBeGreaterThan(0);
+  });
+
+  it("показывает разрывы с URL, Kd, интентами и источником", async () => {
+    stubAnalysisApi();
+    renderWithProviders(<AnalysisTab runId={20} enabled active={false} />);
+
+    expect(await screen.findByText("купить окна")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /competitor\.ru\/okna/ })).toBeInTheDocument();
+    expect(screen.getByText("SemRush Gap")).toBeInTheDocument();
+    expect(screen.getByText("62")).toBeInTheDocument();
+    expect(screen.getAllByText("Снимок").length).toBeGreaterThan(0);
+  });
+
+  it("показывает быстрые победы и целевые страницы кластера", async () => {
+    stubAnalysisApi();
+    const user = userEvent.setup();
+    renderWithProviders(<AnalysisTab runId={20} enabled active={false} />);
+
+    await screen.findByText("купить окна");
+    await user.click(screen.getByRole("tab", { name: /^Быстрые победы/ }));
+    expect(await screen.findByText("монтаж окон")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /oursite\.ru\/okna/ })).toBeInTheDocument();
+    expect(screen.getByText("Было")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /^Кластеры/ }));
+    await user.click(await screen.findByRole("button", { name: /Купить окна/ }));
+    expect(await screen.findByText("Целевые страницы")).toBeInTheDocument();
+    expect(screen.getByText("Возможная каннибализация")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /oursite\.ru\/uslugi\/okna/ })).toBeInTheDocument();
+    expect(screen.getAllByText("купить окна").length).toBeGreaterThan(0);
+  });
+
+  it("показывает агрегат SERP-фич SemRush", async () => {
+    stubAnalysisApi();
+    const user = userEvent.setup();
+    renderWithProviders(<AnalysisTab runId={20} enabled active={false} />);
+
+    await screen.findByText("купить окна");
+    await user.click(screen.getByRole("tab", { name: /^SERP/ }));
+
+    expect(await screen.findByText("SERP-фичи SemRush")).toBeInTheDocument();
+    expect(screen.getByText("PAA: есть")).toBeInTheDocument();
+    expect(screen.getByText("AI Overview: есть")).toBeInTheDocument();
   });
 
   it("по умолчанию скрывает нерелевантные ключи и показывает отсеянные с причиной", async () => {

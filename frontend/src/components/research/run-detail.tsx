@@ -131,6 +131,7 @@ export function RunDetailView({ run }: { run: RunDetail }) {
         <TabsContent value="analysis">
           <AnalysisTab
             runId={run.id}
+            projectId={run.project_id}
             enabled={!isActive}
             active={isActive}
             fallbackQuery={run.query_text}

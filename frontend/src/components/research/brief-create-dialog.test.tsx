@@ -91,6 +91,46 @@ describe("BriefCreateDialog", () => {
     );
   });
 
+  it("передаёт target_url существующей страницы", async () => {
+    const calls: { method: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          method: init?.method ?? "GET",
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return jsonResponse(completedBrief, 202);
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <BriefCreateDialog
+        runId={20}
+        projectId={1}
+        open
+        onOpenChange={() => undefined}
+        cluster={conceptCluster}
+        onCreated={() => undefined}
+      />,
+    );
+
+    await user.type(
+      screen.getByLabelText("URL существующей страницы"),
+      "https://own.ru/uslugi/okna",
+    );
+    await user.click(screen.getByRole("button", { name: "Создать бриф" }));
+
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+        cluster_id: "cluster-1",
+        keyword: "купить окна",
+        page_type: "landing",
+        target_url: "https://own.ru/uslugi/okna",
+      }),
+    );
+  });
+
   it("показывает ошибку llm_not_configured со ссылкой на настройки", async () => {
     vi.stubGlobal(
       "fetch",

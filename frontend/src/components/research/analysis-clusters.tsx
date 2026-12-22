@@ -1,4 +1,11 @@
-import { ChevronDown, ClipboardCopy, FileText, Layers } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ClipboardCopy,
+  ExternalLink,
+  FileText,
+  Layers,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -6,7 +13,7 @@ import { EmptyState } from "@/components/common/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { AnalysisCluster } from "@/api/types";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import {
@@ -122,6 +129,16 @@ export function AnalysisClusters({
                 <Badge variant={PRIORITY_VARIANTS[priority]} className="font-normal">
                   {PRIORITY_LABELS[priority]} · {formatPriorityScore(cluster.avg_priority)}
                 </Badge>
+                {cluster.target_pages && cluster.target_pages.length > 0 ? (
+                  <Badge variant="outline" className="font-normal">
+                    страниц: {cluster.target_pages.length}
+                  </Badge>
+                ) : null}
+                {cluster.cannibalization && cluster.cannibalization.length > 0 ? (
+                  <Badge variant="warning" className="font-normal">
+                    каннибализация
+                  </Badge>
+                ) : null}
               </div>
               <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                 <span>{cluster.keywords.length} ключей</span>
@@ -184,6 +201,83 @@ export function AnalysisClusters({
                         >
                           {domain}
                         </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {cluster.target_pages && cluster.target_pages.length > 0 ? (
+                  <div>
+                    <p className="text-[10px] text-subtle">
+                      Целевые страницы
+                    </p>
+                    <div className="mt-1.5 space-y-1.5">
+                      {cluster.target_pages.map((page) => (
+                        <div
+                          key={page.url}
+                          className="rounded-lg border border-border bg-control px-2.5 py-2"
+                        >
+                          <a
+                            href={page.url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex max-w-full items-center gap-1 truncate font-mono text-[10px] text-primary hover:underline"
+                            title={page.url}
+                          >
+                            <span className="truncate">{page.url}</span>
+                            <ExternalLink className="size-3 shrink-0" aria-hidden />
+                          </a>
+                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                            {page.organic_traffic !== null ? (
+                              <span>трафик {formatNumber(page.organic_traffic)}</span>
+                            ) : null}
+                            {page.traffic_percent !== null ? (
+                              <span>доля {formatPercent(page.traffic_percent)}</span>
+                            ) : null}
+                            {Object.entries(page.intent_breakdown).map(([intent, count]) => (
+                              <span key={intent}>
+                                {intent}: {count}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {cluster.cannibalization && cluster.cannibalization.length > 0 ? (
+                  <div className="rounded-lg border border-warning/25 bg-warning/[0.05] px-2.5 py-2">
+                    <p className="flex items-center gap-1.5 text-[10px] text-warning">
+                      <AlertTriangle className="size-3" aria-hidden />
+                      Возможная каннибализация
+                    </p>
+                    <div className="mt-1.5 space-y-1.5">
+                      {cluster.cannibalization.map((item) => (
+                        <div key={item.url}>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex max-w-full items-center gap-1 truncate font-mono text-[10px] text-primary hover:underline"
+                            title={item.url}
+                          >
+                            <span className="truncate">{item.url}</span>
+                            <ExternalLink className="size-3 shrink-0" aria-hidden />
+                          </a>
+                          {item.keywords.length > 0 ? (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {item.keywords.map((keyword) => (
+                                <span
+                                  key={keyword}
+                                  className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted-foreground"
+                                >
+                                  {keyword}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
                       ))}
                     </div>
                   </div>

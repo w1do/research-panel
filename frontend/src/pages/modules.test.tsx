@@ -108,9 +108,31 @@ const modulesFixture: Module[] = [
         value: null,
         masked: null,
         default: null,
-        required: true,
-        hint: "Ключ из личного кабинета SemRush",
+        required: false,
+        hint: "Ключ API v3 (устарел с 16.11.2026, отключается в конце 2027 года)",
         options: [],
+      },
+      {
+        key: "api_key_v4",
+        label: "API-ключ v4",
+        type: "secret",
+        value: null,
+        masked: null,
+        default: null,
+        required: false,
+        hint: "Ключ API v4 из раздела API keys личного кабинета SemRush",
+        options: [],
+      },
+      {
+        key: "api_version",
+        label: "Версия API",
+        type: "select",
+        value: "auto",
+        masked: null,
+        default: "auto",
+        required: false,
+        hint: "auto — v4 при заданном ключе v4, иначе v3; v4; v3 (устарел)",
+        options: ["auto", "v4", "v3"],
       },
       {
         key: "base_url",
@@ -120,7 +142,18 @@ const modulesFixture: Module[] = [
         masked: null,
         default: "https://api.semrush.com",
         required: false,
-        hint: null,
+        hint: "Адрес API SemRush без завершающего слэша; пути v4 добавляются как /apis/v4/...",
+        options: [],
+      },
+      {
+        key: "proxy_url",
+        label: "Прокси",
+        type: "secret",
+        value: null,
+        masked: "http://****",
+        default: null,
+        required: false,
+        hint: "Прокси для обхода географической блокировки SemRush",
         options: [],
       },
       {
@@ -377,5 +410,34 @@ describe("ModulesPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("API-ключ")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Сохранить" })).not.toBeInTheDocument();
+  });
+
+  it("показывает поля SemRush v4, маску секрета и подсказку про версию API", async () => {
+    stubModulesApi();
+    const user = userEvent.setup();
+    renderWithProviders(<ModulesPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Настроить модуль SemRush" }));
+
+    const keyV4 = await screen.findByLabelText("API-ключ v4");
+    expect(keyV4).toHaveAttribute("type", "password");
+    expect(keyV4).toHaveAttribute("placeholder", "Не задан");
+    expect(
+      screen.getByText("Ключ API v4 из раздела API keys личного кабинета SemRush"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("auto — v4 при заданном ключе v4, иначе v3; v4; v3 (устарел)"),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Прокси")).toHaveAttribute("placeholder", "http://****");
+    expect(
+      screen.getByRole("button", { name: "Очистить Прокси" }),
+    ).toBeInTheDocument();
+
+    const version = screen.getByRole("combobox", { name: "Версия API" });
+    expect(version).toHaveTextContent("auto — авто");
+    await user.click(version);
+    expect(await screen.findByRole("option", { name: "v4" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "v3 (устарел)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "auto — авто" })).toBeInTheDocument();
   });
 });

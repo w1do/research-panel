@@ -673,7 +673,8 @@ export type ModuleCapability =
   | "competitors"
   | "related"
   | "questions"
-  | "llm";
+  | "llm"
+  | "insights";
 
 export interface ModuleSetting {
   key: string;
@@ -781,6 +782,11 @@ export interface AnalysisKeyword {
   cpc?: number | null;
   competition?: number | null;
   sources?: string[];
+  intents?: string[];
+  position_previous?: number | null;
+  traffic?: number | null;
+  serp_features?: string[];
+  trends?: number[];
 }
 
 export type AnalysisTopicFit = "core" | "adjacent" | "off";
@@ -808,6 +814,11 @@ export interface AnalysisGap {
   competitors_in_top: number;
   covered_by: string[];
   reason: string;
+  own_url?: string | null;
+  competitor_url?: string | null;
+  keyword_difficulty?: number | null;
+  intents?: string[];
+  source?: "snapshot" | "semrush_gap";
 }
 
 export interface AnalysisClusterKeyword {
@@ -827,6 +838,20 @@ export interface AnalysisCluster {
   page_type: AnalysisPageType;
   competitors_covering: string[];
   long_tail_keywords: string[];
+  target_pages?: AnalysisTargetPage[];
+  cannibalization?: AnalysisCannibalization[];
+}
+
+export interface AnalysisTargetPage {
+  url: string;
+  organic_traffic: number | null;
+  traffic_percent: number | null;
+  intent_breakdown: Record<string, number>;
+}
+
+export interface AnalysisCannibalization {
+  url: string;
+  keywords: string[];
 }
 
 export interface AnalysisCoverageRow {
@@ -860,6 +885,9 @@ export interface AnalysisSerpPatterns {
   repeated_domains: string[];
   questions: string[];
   related_searches: string[];
+  serp_features?: string[];
+  paa_present?: boolean | null;
+  ai_overview_present?: boolean | null;
 }
 
 export interface AnalysisSummary {
@@ -888,6 +916,16 @@ export interface RunAnalysis {
   excluded_keywords?: AnalysisExcludedKeyword[];
   opportunities?: AnalysisOpportunity[];
   pipeline?: AnalysisPipelineStage[];
+  quick_wins?: AnalysisQuickWin[];
+}
+
+export interface AnalysisQuickWin {
+  keyword: string;
+  position: number | null;
+  position_previous: number | null;
+  url: string | null;
+  volume: number | null;
+  source: string;
 }
 
 export interface AnalysisOpportunity {
@@ -986,4 +1024,201 @@ export interface ContentBriefCreatePayload {
   keyword?: string | null;
   page_type?: AnalysisPageType | null;
   model?: string | null;
+  target_url?: string | null;
+}
+
+export type SemrushSource = "semrush" | "stored";
+export type SemrushGapKind = "missing" | "weak" | "strong" | "common";
+export type SemrushChangesKind = "keywords" | "pages";
+export type SemrushChangeType = "new" | "lost" | "rise" | "fall";
+
+export interface KeywordMetricsRequest {
+  query_ids?: number[] | null;
+  keywords?: string[] | null;
+  month?: string | null;
+  refresh?: boolean;
+  dry_run?: boolean;
+}
+
+export interface KeywordMetric {
+  keyword: string;
+  month: string | null;
+  search_volume: number | null;
+  cpc: number | null;
+  keyword_difficulty: number | null;
+  competitive_density: number | null;
+  intents: string[];
+  trends: number[];
+  serp_features: string[];
+}
+
+export interface KeywordMetrics {
+  items: KeywordMetric[];
+  missing: string[];
+  requests: number;
+  dry_run: boolean;
+  estimated_units: number;
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface DomainMetric {
+  month: string;
+  rank: number | null;
+  organic_positions: number | null;
+  organic_traffic: number | null;
+  positions_top3: number | null;
+  positions_top4_10: number | null;
+  positions_top11_20: number | null;
+  new_keywords: number | null;
+  lost_keywords: number | null;
+  branded_traffic: number | null;
+}
+
+export interface DomainOverview {
+  domain: string;
+  latest: DomainMetric | null;
+  history: DomainMetric[];
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface DomainBacklinks {
+  domain: string;
+  score: number | null;
+  backlinks_count: number | null;
+  domains_count: number | null;
+  follows: number | null;
+  nofollows: number | null;
+  new_backlinks: number | null;
+  lost_backlinks: number | null;
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+}
+
+export interface SerpResult {
+  position: number;
+  domain: string;
+  url: string | null;
+  traffic: number | null;
+  keyword_serp_features: string[];
+  serp_feature: string | null;
+}
+
+export interface SerpFeatures {
+  keyword: string;
+  month: string | null;
+  results: SerpResult[];
+  paa_present: boolean;
+  ai_overview_present: boolean;
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface KeywordGapItem {
+  keyword: string;
+  gap_type: SemrushGapKind;
+  competitor_position: number | null;
+  own_position: number | null;
+  competitor_url: string | null;
+  own_url: string | null;
+  volume: number | null;
+  keyword_difficulty: number | null;
+  intents: string[];
+}
+
+export interface KeywordGap {
+  competitor: string;
+  own_domain: string;
+  gap_type: SemrushGapKind;
+  month: string;
+  limit: number;
+  offset: number;
+  dry_run: boolean;
+  estimated_units: number | null;
+  items: KeywordGapItem[];
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface DomainPage {
+  url: string;
+  organic_positions: number | null;
+  organic_traffic: number | null;
+  traffic_percent: number | null;
+  intent_breakdown: Record<string, number>;
+}
+
+export interface DomainPages {
+  domain: string;
+  month: string;
+  limit: number;
+  offset: number;
+  items: DomainPage[];
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface UrlKeyword {
+  keyword: string;
+  position: number | null;
+  position_previous: number | null;
+  volume: number | null;
+  keyword_difficulty: number | null;
+  intents: string[];
+  traffic: number | null;
+  url: string | null;
+}
+
+export interface UrlKeywords {
+  url: string;
+  month: string;
+  limit: number;
+  offset: number;
+  items: UrlKeyword[];
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
+}
+
+export interface PositionChange {
+  keyword: string | null;
+  url: string | null;
+  position: number | null;
+  position_previous: number | null;
+  change: SemrushChangeType;
+}
+
+export interface PositionChangeSummary {
+  new: number;
+  lost: number;
+  rise: number;
+  fall: number;
+}
+
+export interface PositionChanges {
+  kind: SemrushChangesKind;
+  domain: string;
+  change: SemrushChangeType | null;
+  month: string;
+  limit: number;
+  offset: number;
+  items: PositionChange[];
+  summary: PositionChangeSummary;
+  fetched_at: string | null;
+  source: SemrushSource;
+  warnings: string[];
+  total: number | null;
 }

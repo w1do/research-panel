@@ -193,6 +193,7 @@ export function BriefsTab({
             <BriefView
               brief={selectedBrief.data}
               projectId={projectId}
+              analysis={analysisQuery.data ?? null}
               onRetry={() => void retry(selectedBrief.data)}
               isRetrying={createBrief.isPending}
             />
