@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 from urllib.parse import urlparse
 
 
@@ -123,6 +123,16 @@ class CompetitorDomain:
 
 
 @dataclass(frozen=True, slots=True)
+class PhraseCompetitor:
+    """A domain ranking for a phrase in organic search."""
+
+    domain: str
+    position: int
+    url: str | None
+    source: str
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardItem:
     """Domain position in the Keys.so keyword dashboard."""
 
@@ -176,6 +186,7 @@ def code_for_provider_error(kind: ProviderKind) -> CheckCode:
     return mapping[kind]
 
 
+@runtime_checkable
 class SerpProviderProtocol(Protocol):
     """Search engine provider."""
 
@@ -195,6 +206,7 @@ class SerpProviderProtocol(Protocol):
     async def check_connection(self) -> CheckResult: ...
 
 
+@runtime_checkable
 class KeysProviderProtocol(Protocol):
     """Keys.so provider."""
 
@@ -218,6 +230,7 @@ class KeysProviderProtocol(Protocol):
     async def check_connection(self) -> CheckResult: ...
 
 
+@runtime_checkable
 class SemrushProviderProtocol(Protocol):
     """SemRush provider."""
 
@@ -238,6 +251,14 @@ class SemrushProviderProtocol(Protocol):
         database: str,
         limit: int = 50,
     ) -> list[CompetitorDomain]: ...
+
+    async def phrase_organic(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int = 100,
+    ) -> list[PhraseCompetitor]: ...
 
     async def check_connection(self) -> CheckResult: ...
 
@@ -260,6 +281,7 @@ class PageFetcherProtocol(Protocol):
     async def fetch_many(self, urls: Iterable[str]) -> dict[str, PageMeta]: ...
 
 
+@runtime_checkable
 class LlmClientProtocol(Protocol):
     """OpenAI-compatible LLM client."""
 

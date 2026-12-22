@@ -6,6 +6,7 @@ import type {
   Competitor,
   CompetitorDiscovery,
   CompetitorDiscoveryDetail,
+  CompetitorDiscoveryStartPayload,
   CompetitorsAddResult,
   CompetitorsPayload,
 } from "@/api/types";
@@ -88,8 +89,8 @@ export function useDiscovery(projectId: number | null, discoveryId: number | nul
 export function useStartDiscovery(projectId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      api.post<CompetitorDiscovery>(`/projects/${projectId}/competitors/discover`),
+    mutationFn: (payload: CompetitorDiscoveryStartPayload) =>
+      api.post<CompetitorDiscovery>(`/projects/${projectId}/competitors/discover`, payload),
     onSuccess: (discovery) => {
       queryClient.setQueryData<CompetitorDiscoveryDetail | null>(
         queryKeys.latestDiscovery(projectId),

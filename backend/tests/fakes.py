@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from research_panel.core.exceptions import DomainError
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
@@ -13,6 +14,7 @@ from research_panel.providers.base import (
     DomainKeyword,
     KeywordDashboard,
     PageMeta,
+    PhraseCompetitor,
     ProviderError,
     SerpResult,
 )
@@ -120,16 +122,23 @@ class FakeSemrush:
     questions: list[DemandKeyword] = field(default_factory=list)
     fullsearch: list[DemandKeyword] = field(default_factory=list)
     competitors: list[CompetitorDomain] = field(default_factory=list)
-    error: ProviderError | None = None
+    phrase_results: dict[str, list[PhraseCompetitor]] = field(default_factory=dict)
+    error: ProviderError | DomainError | None = None
+    domain_error: ProviderError | DomainError | None = None
     name: str = "semrush"
     calls: int = 0
     databases: list[str] = field(default_factory=list)
     phrases: list[str] = field(default_factory=list)
     limits: list[int] = field(default_factory=list)
+    domain_calls: list[str] = field(default_factory=list)
+    phrase_calls: list[str] = field(default_factory=list)
 
     async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
         self.calls += 1
+        self.domain_calls.append(domain)
         self.databases.append(database)
+        if self.domain_error is not None:
+            raise self.domain_error
         if self.error is not None:
             raise self.error
         return self.domain.get(domain, [])
@@ -168,6 +177,20 @@ class FakeSemrush:
         if self.error is not None:
             raise self.error
         return self.competitors
+
+    async def phrase_organic(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int = 100,
+    ) -> list[PhraseCompetitor]:
+        self.phrase_calls.append(phrase)
+        self.databases.append(database)
+        self.limits.append(limit)
+        if self.error is not None:
+            raise self.error
+        return self.phrase_results.get(phrase, [])
 
     async def check_connection(self) -> CheckResult:
         return CheckResult(status="ok", message="ok")

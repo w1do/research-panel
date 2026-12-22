@@ -139,10 +139,27 @@ export interface Competitor {
 
 export type CandidateStatus = "pending" | "accepted" | "rejected" | "auto_added";
 export type DiscoveryStatus = "pending" | "running" | "success" | "partial" | "error";
+export type DiscoveryMode = "combined" | "semrush";
 
 export interface DiscoverySourceStatus {
   status: string;
   items?: number;
+  error?: string | null;
+  [key: string]: unknown;
+}
+
+export interface DiscoveryKeywordStats {
+  status?: string;
+  domains?: number;
+  requests?: number;
+  candidates?: number;
+  added?: number;
+  duplicates?: number;
+  skipped_limit?: number;
+  skipped_invalid?: number;
+  remaining?: number;
+  added_items?: string[];
+  reason?: string | null;
   error?: string | null;
   [key: string]: unknown;
 }
@@ -153,6 +170,9 @@ export interface DiscoveryStats {
   suggestions?: number;
   rejected_skipped?: number;
   valid_competitors?: number;
+  keywords?: DiscoveryKeywordStats;
+  query?: string | null;
+  include_keywords?: boolean;
 }
 
 export interface CompetitorCandidate {
@@ -182,6 +202,7 @@ export interface CompetitorDiscovery {
   id: number;
   project_id: number;
   status: DiscoveryStatus;
+  mode: DiscoveryMode;
   error: string | null;
   source_statuses: Record<string, DiscoverySourceStatus>;
   stats: DiscoveryStats;
@@ -193,6 +214,12 @@ export interface CompetitorDiscovery {
 
 export interface CompetitorDiscoveryDetail extends CompetitorDiscovery {
   candidates: CompetitorCandidate[];
+}
+
+export interface CompetitorDiscoveryStartPayload {
+  mode: DiscoveryMode;
+  query: string | null;
+  include_keywords: boolean;
 }
 
 export interface CandidateIdsPayload {
@@ -634,6 +661,59 @@ export interface AppSettingsUpdate {
   provider_spend_limits?: Record<string, number>;
   provider_spend_rates?: Record<string, Record<string, number>>;
   provider_spend_warn_percent?: number;
+}
+
+export type ModuleState = "ok" | "paused" | "unconfigured" | "error";
+export type ModuleCheckStatus = "ok" | "warning" | "error";
+export type ModuleSettingType = "secret" | "url" | "text" | "select" | "number" | "boolean";
+export type ModuleCapability =
+  | "serp"
+  | "demand"
+  | "keywords"
+  | "competitors"
+  | "related"
+  | "questions"
+  | "llm";
+
+export interface ModuleSetting {
+  key: string;
+  label: string;
+  type: ModuleSettingType;
+  value: unknown;
+  masked: string | null;
+  default: unknown;
+  required: boolean;
+  hint: string | null;
+  options: string[];
+}
+
+export interface Module {
+  id: string;
+  name: string;
+  description: string;
+  capabilities: ModuleCapability[];
+  priority: number;
+  enabled: boolean;
+  configured: boolean;
+  state: ModuleState;
+  settings: ModuleSetting[];
+  last_check: ServiceCheck | null;
+  cooldown_until: string | null;
+}
+
+export interface ModuleList {
+  items: Module[];
+}
+
+export interface ModuleUpdatePayload {
+  enabled?: boolean;
+  settings?: Record<string, unknown>;
+}
+
+export interface ModuleTestResult {
+  status: ModuleCheckStatus;
+  message: string;
+  latency_ms: number;
 }
 
 export type SpendState = "ok" | "warning" | "blocked" | "unlimited";

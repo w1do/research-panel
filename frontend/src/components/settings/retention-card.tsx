@@ -73,11 +73,11 @@ export function RetentionCard() {
   };
 
   return (
-    <section className="glass-panel overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+    <section className="panel overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-            <Settings2 className="size-4 text-primary" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+            <Settings2 className="size-4 text-subtle" />
           </div>
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground">Приложение</h3>
@@ -87,7 +87,7 @@ export function RetentionCard() {
           </div>
         </div>
         {data?.updated_at ? (
-          <p className="text-[11px] text-muted-foreground/60">
+          <p className="text-[11px] text-subtle">
             обновлено {formatDateTime(data.updated_at)}
           </p>
         ) : null}
@@ -104,8 +104,8 @@ export function RetentionCard() {
         ) : data ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+              <div className="rounded-xl border border-border bg-surface-2 px-4 py-3">
+                <p className="flex items-center gap-1.5 text-[10px] text-subtle">
                   <CalendarClock className="size-3" />
                   Расписание мониторинга
                 </p>
@@ -113,8 +113,8 @@ export function RetentionCard() {
                   Ежедневно в {data.monitoring_schedule} · {data.timezone}
                 </p>
               </div>
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+              <div className="rounded-xl border border-border bg-surface-2 px-4 py-3">
+                <p className="flex items-center gap-1.5 text-[10px] text-subtle">
                   <Database className="size-3" />
                   Хранение истории
                 </p>
@@ -154,11 +154,11 @@ export function RetentionCard() {
               </div>
             </div>
 
-            <div className="space-y-3 border-t border-white/[0.06] pt-5">
+            <div className="space-y-3 border-t border-border pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                    <Network className="size-4 text-primary" />
+                    <Network className="size-4 text-subtle" />
                     Прокси страниц
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">

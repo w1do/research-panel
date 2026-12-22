@@ -10,6 +10,12 @@
 - Расширенные рекомендации LLM, вкладка «Анализ», MCP-инструменты — см. [mcp.md](mcp.md).
 - Хранение снимков: `retention_days` (365 по умолчанию), ежедневная очистка `purge_expired`. Партиционирование таблиц отложено; порог — около 10 млн строк снимков.
 
+## Реализовано (#99)
+
+- Реестр модулей провайдеров: манифесты SerpAPI, Keys.so, SemRush и LLM с capabilities, приоритетами фолбэка и схемой настроек; capability-маршрутизация прогона, выключенный модуль не вызывается и получает статус `disabled` — см. [modules.md](modules.md).
+- REST `/api/modules` и MCP `list_modules`, `get_module`, `update_module`, `test_module`; старые `/api/settings/services/*` и MCP-инструменты настроек сохранены. Страница «Модули» (`/modules`), «Настройки» — прикладные параметры.
+- SemRush `phrase_organic`, автопоиск конкурентов в режимах `combined` и `semrush`, автодобавление до 30 валидных и авто-ключи конкурентов в запросы проекта до лимита 200 — см. [providers.md](providers.md) и [operations.md](operations.md).
+
 ## Запланировано (#11, не реализовано)
 
 Данные собственного сайта и рост. Подробный план — в `openspec/changes/site-data-growth-webmaster-metrika-gsc-11/`.

@@ -63,14 +63,14 @@ export function MissedTab({ items }: { items: MissedKeyword[] }) {
         accessorKey: "keyword",
         header: "Ключ",
         cell: ({ row }) => (
-          <span className="text-[13px] text-foreground/90">{row.original.keyword}</span>
+          <span className="text-[13px] text-foreground">{row.original.keyword}</span>
         ),
       },
       {
         accessorKey: "volume",
         header: "Частотность",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -97,14 +97,14 @@ export function MissedTab({ items }: { items: MissedKeyword[] }) {
               {row.original.covered_by.map((domain) => (
                 <span
                   key={domain}
-                  className="rounded border border-white/[0.07] bg-white/[0.02] px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted-foreground"
                 >
                   {domain}
                 </span>
               ))}
             </div>
           ) : (
-            <span className="text-[11px] text-muted-foreground/60">Никем</span>
+            <span className="text-[11px] text-subtle">Никем</span>
           ),
       },
       {
@@ -142,8 +142,8 @@ export function MissedTab({ items }: { items: MissedKeyword[] }) {
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
               filter === item.value
-                ? "border-primary/30 bg-primary/10 text-primary"
-                : "border-white/[0.07] bg-white/[0.02] text-muted-foreground hover:text-foreground",
+                ? "border-transparent bg-white text-black"
+                : "border-border bg-surface-2 text-muted-foreground hover:text-foreground",
             )}
           >
             {item.label}

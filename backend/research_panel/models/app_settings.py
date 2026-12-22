@@ -29,6 +29,7 @@ DEFAULT_PROVIDER_SPEND_RATES: dict[str, dict[str, float]] = {
     "semrush": {
         "domain_organic": 1.0,
         "domain_organic_organic": 1.0,
+        "phrase_organic": 1.0,
         "phrase_fullsearch": 1.0,
         "phrase_related": 1.0,
         "phrase_questions": 1.0,

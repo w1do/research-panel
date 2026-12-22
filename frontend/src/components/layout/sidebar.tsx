@@ -1,4 +1,13 @@
-import { Activity, LayoutDashboard, LogOut, Search, Settings, Swords } from "lucide-react";
+import {
+  Activity,
+  Blocks,
+  LayoutDashboard,
+  LogOut,
+  Search,
+  Settings,
+  Swords,
+  type LucideIcon,
+} from "lucide-react";
 import { Link, useLocation } from "react-router";
 
 import { ROUTES, routeTo, type AppPath } from "@/lib/routes";
@@ -6,94 +15,195 @@ import { useAuth } from "@/providers/auth-context";
 import { cn } from "@/lib/utils";
 
 import { BrandMark } from "./brand-mark";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
-const NAV_ITEMS = [
+interface NavItem {
+  to: AppPath;
+  label: string;
+  icon: LucideIcon;
+}
+
+const MAIN_ITEMS: NavItem[] = [
   { to: ROUTES.workspace, label: "Workspace", icon: LayoutDashboard },
   { to: ROUTES.competitors, label: "Конкуренты", icon: Swords },
-  { to: ROUTES.research, label: "Поиск", icon: Search },
+  { to: ROUTES.research, label: "Ресерч", icon: Search },
   { to: ROUTES.monitoring, label: "Мониторинг", icon: Activity },
-  { to: ROUTES.settings, label: "Настройки", icon: Settings },
-] satisfies { to: AppPath; label: string; icon: typeof LayoutDashboard }[];
+  { to: ROUTES.modules, label: "Модули", icon: Blocks },
+];
+
+const SETTINGS_ITEM: NavItem = {
+  to: ROUTES.settings,
+  label: "Настройки",
+  icon: Settings,
+};
 
 interface SidebarProps {
   projectId: number | null;
   onNavigate?: () => void;
   className?: string;
+  variant?: "rail" | "bottom";
 }
 
-export function Sidebar({ projectId, onNavigate, className }: SidebarProps) {
+function isActivePath(pathname: string, to: AppPath): boolean {
+  return to === "/" ? pathname === "/" : pathname.startsWith(to);
+}
+
+function RailLink({
+  item,
+  active,
+  projectId,
+  onNavigate,
+  side,
+  className,
+}: {
+  item: NavItem;
+  active: boolean;
+  projectId: number | null;
+  onNavigate?: () => void;
+  side: "right" | "top";
+  className?: string;
+}) {
+  const Icon = item.icon;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link
+          to={routeTo(item.to, { project: projectId })}
+          onClick={onNavigate}
+          aria-label={item.label}
+          aria-current={active ? "page" : undefined}
+          className={cn(
+            "tap-target flex items-center justify-center rounded-[10px] transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white",
+            active
+              ? "bg-white text-black"
+              : "text-subtle hover:bg-surface-3 hover:text-foreground",
+            className,
+          )}
+        >
+          <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+          <span className="sr-only">{item.label}</span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent side={side} align="center">
+        {item.label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export function Sidebar({ projectId, onNavigate, className, variant = "rail" }: SidebarProps) {
   const location = useLocation();
   const { email, signOut } = useAuth();
 
-  return (
-    <div className={cn("flex h-full flex-col", className)}>
-      <div className="flex items-center gap-3 px-5 py-5">
-        <BrandMark />
-        <div className="min-w-0">
-          <p className="font-display text-[13px] font-semibold tracking-[0.14em] text-foreground">
-            RESEARCH PANEL
-          </p>
-          <p className="text-[11px] text-muted-foreground">SEO workspace</p>
-        </div>
-      </div>
+  const allItems = [...MAIN_ITEMS, SETTINGS_ITEM];
 
-      <div className="px-4 pb-2 pt-4">
-        <p className="eyebrow px-2">Навигация</p>
-      </div>
-      <nav className="flex flex-1 flex-col gap-1 px-3">
-        {NAV_ITEMS.map((item) => {
-          const active =
-            item.to === "/" ? location.pathname === "/" : location.pathname.startsWith(item.to);
-          const Icon = item.icon;
-          return (
-            <Link
+  if (variant === "bottom") {
+    return (
+      <TooltipProvider delayDuration={200}>
+        <nav
+          aria-label="Основная навигация"
+          className={cn("flex items-center justify-around gap-1 px-2 py-1.5", className)}
+        >
+          {allItems.map((item) => (
+            <RailLink
               key={item.to}
-              to={routeTo(item.to, { project: projectId })}
-              onClick={onNavigate}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors",
-                active
-                  ? "bg-white/[0.06] text-foreground"
-                  : "text-muted-foreground hover:bg-white/[0.035] hover:text-foreground",
-              )}
-            >
-              {active ? (
-                <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-gradient-to-b from-primary to-accent" />
-              ) : null}
-              <Icon
-                className={cn(
-                  "size-4 shrink-0 transition-colors",
-                  active ? "text-primary" : "text-muted-foreground/80 group-hover:text-foreground",
-                )}
-              />
-              <span className="flex-1 truncate text-sm font-medium">{item.label}</span>
-              {active ? <span className="size-1.5 rounded-full bg-primary/80" /> : null}
-            </Link>
-          );
-        })}
-      </nav>
+              item={item}
+              active={isActivePath(location.pathname, item.to)}
+              projectId={projectId}
+              onNavigate={onNavigate}
+              side="top"
+              className="size-10"
+            />
+          ))}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={signOut}
+                aria-label="Выйти"
+                className="tap-target flex size-10 items-center justify-center rounded-[10px] text-subtle transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                <span className="sr-only">Выйти</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" align="center">
+              Выйти{email ? ` · ${email}` : ""}
+            </TooltipContent>
+          </Tooltip>
+        </nav>
+      </TooltipProvider>
+    );
+  }
 
-      <div className="m-3 space-y-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-white/[0.09] to-white/[0.02] text-xs font-semibold uppercase text-foreground">
-            {email ? email.charAt(0) : "A"}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-foreground">{email ?? "Администратор"}</p>
-            <p className="text-[11px] text-muted-foreground">Полный доступ</p>
-          </div>
-          <button
-            type="button"
-            onClick={signOut}
-            title="Выйти"
-            aria-label="Выйти"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
-          >
-            <LogOut className="size-4" />
-          </button>
+  return (
+    <div className={cn("flex h-full flex-col items-center gap-4 py-4", className)}>
+      <TooltipProvider delayDuration={200}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              to={routeTo(ROUTES.workspace, { project: projectId })}
+              onClick={onNavigate}
+              aria-label="Research Panel — на главную"
+              className="rounded-[10px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <BrandMark />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right" align="center">
+            Research Panel
+          </TooltipContent>
+        </Tooltip>
+
+        <nav
+          aria-label="Основная навигация"
+          className="flex flex-1 flex-col items-center gap-1.5"
+        >
+          {MAIN_ITEMS.map((item) => (
+            <RailLink
+              key={item.to}
+              item={item}
+              active={isActivePath(location.pathname, item.to)}
+              projectId={projectId}
+              onNavigate={onNavigate}
+              side="right"
+              className="size-9"
+            />
+          ))}
+        </nav>
+
+        <div className="flex flex-col items-center gap-1.5">
+          <RailLink
+            item={SETTINGS_ITEM}
+            active={isActivePath(location.pathname, SETTINGS_ITEM.to)}
+            projectId={projectId}
+            onNavigate={onNavigate}
+            side="right"
+            className="size-9"
+          />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={signOut}
+                aria-label="Выйти"
+                className="tap-target flex size-9 items-center justify-center rounded-[10px] text-subtle transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                <span className="sr-only">Выйти</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" align="center">
+              Выйти{email ? ` · ${email}` : ""}
+            </TooltipContent>
+          </Tooltip>
         </div>
-      </div>
+      </TooltipProvider>
     </div>
   );
 }

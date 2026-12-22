@@ -5,7 +5,7 @@ import { SOURCE_LABELS } from "./analysis-sources";
 
 export function KdBadge({ value }: { value: number | null | undefined }) {
   if (value === null || value === undefined) {
-    return <span className="text-muted-foreground/40">—</span>;
+    return <span className="text-subtle">—</span>;
   }
   const variant = value <= 30 ? "success" : value <= 69 ? "warning" : "danger";
   return (
@@ -17,7 +17,7 @@ export function KdBadge({ value }: { value: number | null | undefined }) {
 
 export function SourceBadges({ sources }: { sources?: string[] }) {
   if (!sources || sources.length === 0) {
-    return <span className="text-muted-foreground/40">—</span>;
+    return <span className="text-subtle">—</span>;
   }
   return (
     <div className="flex max-w-[260px] flex-wrap gap-1">

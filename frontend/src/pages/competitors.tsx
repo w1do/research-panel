@@ -26,11 +26,8 @@ export function CompetitorsPage() {
 
   if (projectsLoading) {
     return (
-      <div className="space-y-6">
-        <div className="space-y-3">
-          <div className="h-7 w-48 animate-pulse rounded-md bg-white/[0.06]" />
-          <div className="h-4 w-96 max-w-full animate-pulse rounded-md bg-white/[0.06]" />
-        </div>
+      <div className="space-y-5">
+        <div className="h-4 w-96 max-w-full animate-pulse rounded-md bg-surface-2" />
         <TableSkeleton rows={8} />
       </div>
     );
@@ -64,30 +61,26 @@ export function CompetitorsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Конкуренты</p>
-          <h2 className="page-title mt-1.5">Реестр конкурентов</h2>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            {project ? `Проект «${project.name}»` : "Проект не выбран"} · домены, по
-            которым собирается выдача, тайтлы и семантика.
-          </p>
-        </div>
-        <Badge variant={ready ? "success" : "warning"} className="h-7 px-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-2xl text-base leading-relaxed text-muted-foreground nav:text-xs">
+          {project ? `Проект «${project.name}»` : "Проект не выбран"} · домены, по
+          которым собирается выдача, тайтлы и семантика.
+        </p>
+        <Badge variant={ready ? "success" : "warning"} className="h-7 px-3 text-[10px]">
           {ready ? <CheckCircle2 className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
           {ready ? "Анализ полный" : "Анализ неполный"}
         </Badge>
-      </header>
+      </div>
 
-      <section className="glass-panel space-y-3 p-5">
+      <section className="panel space-y-3 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm font-medium text-foreground">
               {validCount} {pluralRu(validCount, ["валидный конкурент", "валидных конкурента", "валидных конкурентов"])}
               <span className="text-muted-foreground"> из {COMPETITOR_LIMITS.max}</span>
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground nav:text-xs">
               Рекомендуется {COMPETITOR_LIMITS.min}–{COMPETITOR_LIMITS.max} доменов.{" "}
               {ready
                 ? "Анализ будет полным."
@@ -95,7 +88,7 @@ export function CompetitorsPage() {
               Всего ссылок: {count}.
             </p>
           </div>
-          <span className="text-[11px] text-muted-foreground/70">
+          <span className="text-[11px] text-subtle">
             заполнено {Math.round(progress)}%
           </span>
         </div>
@@ -111,13 +104,13 @@ export function CompetitorsPage() {
       ) : competitorsQuery.isLoading ? (
         <TableSkeleton rows={8} />
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-[360px_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
           {projectId !== null ? (
             <AddCompetitorsCard projectId={projectId} currentCount={validCount} />
           ) : null}
 
-          <section className="glass-panel overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+          <section className="panel overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
               <div>
                 <h3 className="font-display text-sm font-semibold text-foreground">Домены проекта</h3>
                 <p className="mt-0.5 text-xs text-muted-foreground">

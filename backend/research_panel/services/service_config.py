@@ -12,18 +12,14 @@ from research_panel.core.logging import get_logger
 from research_panel.core.security import SecretCipher
 from research_panel.models.enums import ServiceName
 from research_panel.models.service_setting import ServiceSetting
-from research_panel.providers.llm import DEFAULT_BASE_URL as LLM_DEFAULT_BASE_URL
-from research_panel.providers.llm import DEFAULT_MODEL as LLM_DEFAULT_MODEL
+from research_panel.modules.manifest import MANIFEST_BY_ID, MANIFESTS, ModuleManifest
 from research_panel.repositories.app_settings import AppSettingsRepository
 from research_panel.repositories.service_setting import ServiceSettingRepository
 
 logger = get_logger(__name__)
 
 DEFAULT_BASE_URLS: dict[ServiceName, str] = {
-    ServiceName.SERPAPI: "https://serpapi.com",
-    ServiceName.KEYSSO: "https://api.keys.so",
-    ServiceName.SEMRUSH: "https://api.semrush.com",
-    ServiceName.LLM: LLM_DEFAULT_BASE_URL,
+    manifest.id: str(manifest.default("base_url")) for manifest in MANIFESTS
 }
 
 
@@ -73,8 +69,9 @@ class ServiceConfigService:
         return self._decrypt(row.pages_proxy_url_encrypted, "pages proxy")
 
     def _build(self, service: ServiceName, row: ServiceSetting | None) -> ServiceConfig:
-        base_url = DEFAULT_BASE_URLS[service]
-        model = LLM_DEFAULT_MODEL if service is ServiceName.LLM else None
+        manifest = MANIFEST_BY_ID[service]
+        base_url = str(manifest.default("base_url"))
+        model = _default_model(manifest)
         proxy_url = None
         options: dict[str, Any] = {}
         enabled = True
@@ -113,6 +110,11 @@ class ServiceConfigService:
         except ValueError:
             logger.warning("cannot decrypt %s: wrong SECRET_KEY", label)
             return None
+
+
+def _default_model(manifest: ModuleManifest) -> str | None:
+    value = manifest.default("model")
+    return str(value) if value is not None else None
 
 
 def _as_optional_str(value: Any) -> str | None:

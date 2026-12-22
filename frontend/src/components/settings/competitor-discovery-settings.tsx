@@ -127,11 +127,11 @@ export function CompetitorDiscoverySettings() {
   };
 
   return (
-    <section className="glass-panel overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+    <section className="panel overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-            <Radar className="size-4 text-primary" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+            <Radar className="size-4 text-subtle" />
           </div>
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground">

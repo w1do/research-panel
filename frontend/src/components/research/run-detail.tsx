@@ -20,7 +20,7 @@ import { formatDateTime } from "@/lib/format";
 
 function TabCount({ value }: { value: number }) {
   return (
-    <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+    <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
       {value}
     </span>
   );
@@ -55,15 +55,15 @@ export function RunDetailView({ run }: { run: RunDetail }) {
               {run.finished_at ? ` → ${formatDateTime(run.finished_at)}` : ""}
             </span>
           </div>
-          <h3 className="mt-1.5 font-display text-lg font-semibold tracking-tight text-foreground">
+          <h3 className="mt-1.5 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
             {run.query_text ?? "Без запроса"}
           </h3>
         </div>
-        <span className="text-[11px] tabular-nums text-muted-foreground/60">#{run.id}</span>
+        <span className="text-[11px] tabular-nums text-subtle">#{run.id}</span>
       </div>
 
       {isActive ? (
-        <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.04] px-4 py-3">
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
           <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-foreground">Прогон выполняется</p>
@@ -71,7 +71,7 @@ export function RunDetailView({ run }: { run: RunDetail }) {
               Собираем выдачу, семантику и рекомендацию. Данные обновляются автоматически.
             </p>
           </div>
-          <div className="hidden h-1 w-28 overflow-hidden rounded-full bg-white/[0.06] sm:block">
+          <div className="hidden h-1 w-28 overflow-hidden rounded-full bg-surface-3 sm:block">
             <div className="h-full w-1/2 animate-shimmer rounded-full bg-gradient-to-r from-primary/40 to-primary" />
           </div>
         </div>
@@ -106,7 +106,7 @@ export function RunDetailView({ run }: { run: RunDetail }) {
       <SourceStatuses statuses={run.source_statuses} />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="h-auto w-full flex-wrap justify-start">
+        <TabsList className="h-auto w-full justify-start overflow-x-auto scrollbar-none">
           <TabsTrigger value="analysis">Анализ</TabsTrigger>
           <TabsTrigger value="briefs">Брифы</TabsTrigger>
           <TabsTrigger value="serp">

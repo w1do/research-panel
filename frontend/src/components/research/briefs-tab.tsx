@@ -157,8 +157,8 @@ export function BriefsTab({
               className={cn(
                 "w-full rounded-xl border p-3 text-left transition-colors",
                 selectedId === brief.id
-                  ? "border-primary/30 bg-primary/[0.06]"
-                  : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.12]",
+                  ? "border-strong bg-surface-3"
+                  : "border-border bg-surface-2 hover:border-border",
               )}
             >
               <div className="flex items-center justify-between gap-2">
@@ -176,7 +176,7 @@ export function BriefsTab({
                 <span>{formatModelName(brief.model)}</span>
               </div>
               {brief.cluster_id ? (
-                <p className="mt-1 text-[10px] text-muted-foreground/60">
+                <p className="mt-1 text-[10px] text-subtle">
                   кластер {brief.cluster_id}
                 </p>
               ) : null}

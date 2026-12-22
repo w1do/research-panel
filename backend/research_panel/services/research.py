@@ -34,11 +34,13 @@ from research_panel.models.project import Project
 from research_panel.models.query import KeyQuery
 from research_panel.models.run import Run
 from research_panel.models.snapshot import Snapshot
+from research_panel.modules.manifest import Capability
 from research_panel.providers.base import (
     DemandKeyword,
     DomainKeyword,
     KeysProviderProtocol,
     KeywordDashboard,
+    LlmClientProtocol,
     PageMeta,
     ProviderError,
     SemrushProviderProtocol,
@@ -210,9 +212,9 @@ class _Pipeline:
 
     def statuses(self, providers: ProviderSet) -> dict[str, SourceStatus]:
         available = {
-            "serpapi": providers.serpapi is not None,
-            "keysso": providers.keysso is not None,
-            "semrush": providers.semrush is not None,
+            "serpapi": providers.provider(ServiceName.SERPAPI) is not None,
+            "keysso": providers.provider(ServiceName.KEYSSO) is not None,
+            "semrush": providers.provider(ServiceName.SEMRUSH) is not None,
         }
         duration: dict[str, int] = {}
         for entry in self.entries:
@@ -396,6 +398,8 @@ class ResearchService:
             use_cache=not run.force_refresh,
             project_id=run.project_id,
         )
+        configs = await self._configs.all()
+        providers.restrict({service for service, config in configs.items() if config.enabled})
         try:
             await self._collect(run, project, query_text, providers)
         except DomainError as error:
@@ -631,13 +635,18 @@ class ResearchService:
             }
             await self._session.commit()
             return
-        llm = providers.llm
-        if llm is None:
+        llm_providers = [
+            provider
+            for _, provider in providers.for_capability(Capability.LLM)
+            if isinstance(provider, LlmClientProtocol)
+        ]
+        if not llm_providers:
             snapshot.source_statuses = {
                 **snapshot.source_statuses,
                 "llm": {"status": "disabled", "error": None, "items": 0, "duration_ms": None},
             }
             return
+        llm = llm_providers[0]
         started = time.monotonic()
         try:
             await RecommendationService(self._session, self._settings).generate(
@@ -672,8 +681,15 @@ class ResearchService:
         tasks: list[
             Awaitable[tuple[str, str, list[DomainKeyword] | None, ProviderError | DomainError | None]]
         ] = []
-        keysso = providers.keysso
-        semrush = providers.semrush
+        provider_entries = providers.for_capability(Capability.COMPETITORS)
+        keysso = next(
+            (provider for _, provider in provider_entries if isinstance(provider, KeysProviderProtocol)),
+            None,
+        )
+        semrush = next(
+            (provider for _, provider in provider_entries if isinstance(provider, SemrushProviderProtocol)),
+            None,
+        )
         keysso_skip = await self._cooldown_skip("keysso", providers) if keysso is not None else None
         semrush_skip = await self._cooldown_skip("semrush", providers) if semrush is not None else None
         for domain in domains:
@@ -764,8 +780,16 @@ class ResearchService:
         similar: list[DemandKeyword] = []
         failed_sources: set[str] = set()
         seeds = [query_text] if monitoring else self._demand_seeds(query_text)
-        semrush = providers.semrush
-        semrush_skip = await self._cooldown_skip("semrush", providers)
+        demand_entries = providers.for_capability(Capability.DEMAND)
+        semrush = next(
+            (provider for _, provider in demand_entries if isinstance(provider, SemrushProviderProtocol)),
+            None,
+        )
+        keysso = next(
+            (provider for _, provider in demand_entries if isinstance(provider, KeysProviderProtocol)),
+            None,
+        )
+        semrush_skip = await self._cooldown_skip("semrush", providers) if semrush is not None else None
         if semrush is None:
             pipeline.disabled.add("semrush")
         elif semrush_skip is not None:
@@ -822,8 +846,7 @@ class ResearchService:
             counts_note = _demand_counts_note(source_counts, failed_sources)
             if counts_note is not None:
                 notes.append(counts_note)
-        keysso = providers.keysso
-        keysso_skip = await self._cooldown_skip("keysso", providers)
+        keysso_skip = await self._cooldown_skip("keysso", providers) if keysso is not None else None
         if keysso is None:
             pipeline.disabled.add("keysso")
         elif keysso_skip is not None:
@@ -916,20 +939,26 @@ class ResearchService:
         monitoring: bool,
     ) -> tuple[SerpResult, list[str], list[str]]:
         started = time.monotonic()
-        provider = providers.serpapi
-        if provider is None:
+        serp_entries = [
+            (manifest, provider)
+            for manifest, provider in providers.for_capability(Capability.SERP)
+            if isinstance(provider, SerpProviderProtocol)
+        ]
+        if not serp_entries:
             pipeline.disabled.add("serpapi")
             return SerpResult(), [], []
-        skipped = await self._cooldown_skip("serpapi", providers)
+        manifest, provider = serp_entries[0]
+        source = manifest.id.value
+        skipped = await self._cooldown_skip(source, providers)
         if skipped is not None:
             pipeline.add(
                 name="serp",
-                source="serpapi",
+                source=source,
                 status=STAGE_FAILED,
                 items=0,
                 started=started,
                 notes=skipped.message,
-                errors={"serpapi": [_failure(skipped)]},
+                errors={source: [_failure(skipped)]},
             )
             return SerpResult(), [], []
         extra = 0 if monitoring else self._settings.research_serp_extra_queries
@@ -949,12 +978,12 @@ class ResearchService:
         except TimeoutError:
             pipeline.add(
                 name="serp",
-                source="serpapi",
+                source=source,
                 status=STAGE_FAILED,
                 items=0,
                 started=started,
                 notes="превышено время ожидания",
-                errors={"serpapi": ["serpapi: превышено время ожидания этапа serp"]},
+                errors={source: [f"{source}: превышено время ожидания этапа serp"]},
             )
             return SerpResult(), [], queries
         organic: list[SerpItem] = []
@@ -964,7 +993,7 @@ class ResearchService:
         for result, error in search_results:
             if error is not None:
                 failures.append(_failure(error))
-                raised.append(("serpapi", error))
+                raised.append((source, error))
                 continue
             rows = result.organic if result is not None else []
             for item in rows:
@@ -977,7 +1006,7 @@ class ResearchService:
         suggestions, suggestions_error = suggestions_result
         if suggestions_error is not None:
             failures.append(_failure(suggestions_error))
-            raised.append(("serpapi", suggestions_error))
+            raised.append((source, suggestions_error))
         organic.sort(key=lambda item: item.position)
         serp = SerpResult(
             organic=organic,
@@ -988,12 +1017,12 @@ class ResearchService:
         await self._trip_cooldowns(providers, raised)
         pipeline.add(
             name="serp",
-            source="serpapi",
+            source=source,
             status=_stage_status(failures, items),
             items=items,
             started=started,
             notes=f"запросы: {', '.join(queries)}",
-            errors={"serpapi": failures},
+            errors={source: failures},
         )
         return serp, suggestions or [], queries
 
@@ -1171,7 +1200,7 @@ class ResearchService:
         configs = await self._configs.all()
         sources = (ServiceName.SERPAPI, ServiceName.KEYSSO, ServiceName.SEMRUSH)
         if not any(configs[source].configured for source in sources):
-            message = "Добавьте ключ хотя бы одного источника в Настройках"
+            message = "Добавьте ключ и включите хотя бы один источник в Настройках"
             raise ValidationFailed(message, code="sources_not_configured")
 
     async def _cooldown_skip(self, source: str, providers: ProviderSet) -> CooldownActive | None:

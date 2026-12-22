@@ -484,3 +484,43 @@ async def test_domain_organic_organic_nothing_found_is_empty() -> None:
         competitors = await provider.domain_organic_organic("example.ru", database="ru", limit=50)
 
     assert competitors == []
+
+
+async def test_phrase_organic_csv_is_parsed() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_phrase_organic.csv"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("key", base_url="https://semrush.test", client=client)
+        competitors = await provider.phrase_organic("разработка ии агентов", database="ru", limit=100)
+
+    assert [(item.domain, item.position) for item in competitors] == [
+        ("competitor.ru", 1),
+        ("small.ru", 5),
+        ("weak.ru", 15),
+    ]
+    assert competitors[0].url == "https://competitor.ru/services"
+    assert competitors[0].source == "semrush"
+    params = captured[0].url.params
+    assert params["type"] == "phrase_organic"
+    assert params["database"] == "ru"
+    assert params["phrase"] == "разработка ии агентов"
+    assert params["export_columns"] == "Po,Ur,Dn"
+    assert params["display_limit"] == "100"
+
+
+async def test_phrase_organic_nothing_found_is_empty() -> None:
+    async with mock_client(lambda request: text_response("ERROR 50 :: NOTHING FOUND")) as client:
+        provider = SemRushProvider("key", base_url="https://semrush.test", client=client)
+        competitors = await provider.phrase_organic("нет такого запроса", database="ru", limit=50)
+
+    assert competitors == []
+
+
+def test_phrase_organic_has_spend_rate() -> None:
+    from research_panel.models.app_settings import DEFAULT_PROVIDER_SPEND_RATES
+
+    assert DEFAULT_PROVIDER_SPEND_RATES["semrush"]["phrase_organic"] == 1.0

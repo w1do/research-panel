@@ -14,8 +14,8 @@ interface MonitoringRunsProps {
 
 export function MonitoringRuns({ runs, selectedRunId, onSelect }: MonitoringRunsProps) {
   return (
-    <section className="glass-panel overflow-hidden">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3.5">
+    <section className="panel overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
         <div className="flex items-center gap-2">
           <History className="size-4 text-muted-foreground" />
           <h3 className="text-sm font-medium text-foreground">Снимки мониторинга</h3>
@@ -42,15 +42,15 @@ export function MonitoringRuns({ runs, selectedRunId, onSelect }: MonitoringRuns
                   type="button"
                   onClick={() => onSelect(run.id)}
                   className={cn(
-                    "w-full rounded-lg border px-2.5 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                    "w-full rounded-lg border px-2.5 py-2.5 text-left transition-colors   ",
                     active
-                      ? "border-primary/25 bg-primary/[0.06]"
-                      : "border-transparent hover:bg-white/[0.03]",
+                      ? "border-strong bg-surface-3"
+                      : "border-transparent hover:bg-surface-3",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <RunStatusBadge status={run.status} />
-                    <span className="text-[10px] tabular-nums text-muted-foreground/60">
+                    <span className="text-[10px] tabular-nums text-subtle">
                       #{run.id}
                     </span>
                   </div>

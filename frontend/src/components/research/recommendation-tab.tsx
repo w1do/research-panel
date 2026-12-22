@@ -180,7 +180,7 @@ export function RecommendationTab({
       ) : null}
 
       {awaiting ? (
-        <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.04] px-4 py-3">
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
           <Loader2 className="size-4 animate-spin text-primary" />
           <div>
             <p className="text-sm font-medium text-foreground">Генерируем рекомендацию</p>
@@ -208,7 +208,7 @@ export function RecommendationTab({
             onRetry={() => void handleRegenerate()}
             isRetrying={awaiting || regenerate.isPending}
           />
-          <p className="px-1 text-[11px] text-muted-foreground/70">
+          <p className="px-1 text-[11px] text-subtle">
             Аналитика конкурентов и ключей сохранена — она доступна на остальных вкладках.
           </p>
         </div>
@@ -217,22 +217,22 @@ export function RecommendationTab({
       {liveRecommendation?.status === "success" ? (
         <>
           {liveRecommendation.h1 ? (
-            <section className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
-              <p className="eyebrow text-primary">H1</p>
-              <p className="mt-1.5 font-display text-lg font-semibold leading-snug text-foreground">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
+              <p className="eyebrow">H1</p>
+              <p className="mt-1.5 text-[15px] font-semibold leading-snug text-foreground">
                 {liveRecommendation.h1}
               </p>
             </section>
           ) : null}
 
           {liveRecommendation.summary ? (
-            <p className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-sm leading-relaxed text-muted-foreground">
+            <p className="rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
               {liveRecommendation.summary}
             </p>
           ) : null}
 
           <div className="grid gap-3 lg:grid-cols-2">
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="eyebrow">Title</p>
                 {liveRecommendation.title ? (
@@ -249,7 +249,7 @@ export function RecommendationTab({
               ) : null}
             </section>
 
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="eyebrow">Description</p>
                 {liveRecommendation.description ? (
@@ -259,7 +259,7 @@ export function RecommendationTab({
                   />
                 ) : null}
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-foreground/90">
+              <p className="mt-2 text-sm leading-relaxed text-foreground">
                 {liveRecommendation.description || "—"}
               </p>
               {liveRecommendation.description ? (
@@ -271,27 +271,27 @@ export function RecommendationTab({
           </div>
 
           {liveRecommendation.keyword_strategy ? (
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
-                <Target className="size-4 text-primary" />
+                <Target className="size-4 text-subtle" />
                 <p className="text-sm font-medium text-foreground">Стратегия ключей</p>
               </div>
-              <div className="mt-3 rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2.5">
-                <p className="text-[10px] uppercase tracking-[0.14em] text-primary">Основной ключ</p>
+              <div className="mt-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+                <p className="text-[10px] text-blue">Основной ключ</p>
                 <p className="mt-1 text-sm font-medium text-foreground">
                   {liveRecommendation.keyword_strategy.primary}
                 </p>
               </div>
               {liveRecommendation.keyword_strategy.secondary.length > 0 ? (
                 <div className="mt-3">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+                  <p className="text-[10px] text-subtle">
                     Второстепенные
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {liveRecommendation.keyword_strategy.secondary.map((keyword) => (
                       <span
                         key={keyword}
-                        className="rounded-full border border-white/[0.07] bg-black/20 px-2.5 py-1 text-[11px] text-muted-foreground"
+                        className="rounded-full border border-border bg-control px-2.5 py-1 text-[11px] text-muted-foreground"
                       >
                         {keyword}
                       </span>
@@ -301,14 +301,14 @@ export function RecommendationTab({
               ) : null}
               {liveRecommendation.keyword_strategy.long_tail.length > 0 ? (
                 <div className="mt-3">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+                  <p className="text-[10px] text-subtle">
                     Длинный хвост
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {liveRecommendation.keyword_strategy.long_tail.map((keyword) => (
                       <span
                         key={keyword}
-                        className="rounded-full border border-white/[0.07] bg-black/20 px-2.5 py-1 text-[11px] text-muted-foreground"
+                        className="rounded-full border border-border bg-control px-2.5 py-1 text-[11px] text-muted-foreground"
                       >
                         {keyword}
                       </span>
@@ -318,13 +318,13 @@ export function RecommendationTab({
               ) : null}
               {liveRecommendation.keyword_strategy.excluded.length > 0 ? (
                 <div className="mt-3">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+                  <p className="text-[10px] text-subtle">
                     Не брать
                   </p>
                   <div className="mt-1.5 space-y-1.5">
                     {liveRecommendation.keyword_strategy.excluded.map((item) => (
                       <div key={item.keyword} className="flex flex-wrap items-baseline gap-2 text-[11px]">
-                        <span className="text-foreground/80">{item.keyword}</span>
+                        <span className="text-foreground">{item.keyword}</span>
                         <span className="text-muted-foreground">— {item.reason}</span>
                       </div>
                     ))}
@@ -335,16 +335,16 @@ export function RecommendationTab({
           ) : null}
 
           {(liveRecommendation.cluster_plan?.length ?? 0) > 0 ? (
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
-                <ListChecks className="size-4 text-primary" />
+                <ListChecks className="size-4 text-subtle" />
                 <p className="text-sm font-medium text-foreground">План по кластерам</p>
               </div>
-              <div className="mt-3 grid gap-2 lg:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {liveRecommendation.cluster_plan?.map((item) => (
                   <article
                     key={item.cluster_id}
-                    className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                    className="rounded-lg border border-border bg-control p-3"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="outline" className="font-normal">
@@ -356,9 +356,9 @@ export function RecommendationTab({
                       >
                         {PRIORITY_LABELS[item.priority as AnalysisPriority] ?? item.priority}
                       </Badge>
-                      <span className="text-[10px] text-muted-foreground/60">{item.cluster_id}</span>
+                      <span className="text-[10px] text-subtle">{item.cluster_id}</span>
                     </div>
-                    <p className="mt-2 font-mono text-[11px] text-foreground/80">
+                    <p className="mt-2 font-mono text-[11px] text-foreground">
                       {item.target_url_hint}
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
@@ -388,16 +388,16 @@ export function RecommendationTab({
           ) : null}
 
           {(liveRecommendation.opportunity_plan?.length ?? 0) > 0 ? (
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <Target className="size-4 text-accent" />
                 <p className="text-sm font-medium text-foreground">План по свободному спросу</p>
               </div>
-              <div className="mt-3 grid gap-2 lg:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {liveRecommendation.opportunity_plan?.map((item) => (
                   <article
                     key={`${item.keyword}-${item.action}`}
-                    className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                    className="rounded-lg border border-border bg-control p-3"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
@@ -464,14 +464,14 @@ export function RecommendationTab({
           ) : null}
 
           {liveRecommendation.content_plan ? (
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
-                <ListChecks className="size-4 text-primary" />
+                <ListChecks className="size-4 text-subtle" />
                 <p className="text-sm font-medium text-foreground">План контента</p>
               </div>
               <div className="mt-4 space-y-4">
-                <div className="rounded-lg border border-primary/20 bg-primary/[0.04] px-3 py-2.5">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-primary">H1</p>
+                <div className="rounded-lg border border-border bg-surface-2 px-3 py-2.5">
+                  <p className="text-[10px] text-subtle">H1</p>
                   <p className="mt-1 text-sm font-medium text-foreground">
                     {liveRecommendation.content_plan.h1}
                   </p>
@@ -481,10 +481,10 @@ export function RecommendationTab({
                     {liveRecommendation.content_plan.sections.map((section, index) => (
                       <li
                         key={`${section.h2}-${index}`}
-                        className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                        className="rounded-lg border border-border bg-control p-3"
                       >
                         <p className="flex items-start gap-2 text-[13px] font-medium text-foreground">
-                          <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-white/[0.06] text-[10px] tabular-nums text-muted-foreground">
+                          <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-surface-3 text-[10px] tabular-nums text-muted-foreground">
                             {index + 1}
                           </span>
                           {section.h2}
@@ -507,7 +507,7 @@ export function RecommendationTab({
                 ) : null}
                 {liveRecommendation.content_plan.lsi.length > 0 ? (
                   <div>
-                    <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                    <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                       <Lightbulb className="size-3" />
                       LSI-запросы
                     </p>
@@ -515,7 +515,7 @@ export function RecommendationTab({
                       {liveRecommendation.content_plan.lsi.map((term) => (
                         <span
                           key={term}
-                          className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] text-foreground/80"
+                          className="rounded-full border border-border bg-surface-2 px-2.5 py-1 text-[11px] text-foreground"
                         >
                           {term}
                         </span>
@@ -524,7 +524,7 @@ export function RecommendationTab({
                   </div>
                 ) : null}
                 {liveRecommendation.content_plan.notes ? (
-                  <p className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <p className="rounded-lg border border-border bg-control px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                     {liveRecommendation.content_plan.notes}
                   </p>
                 ) : null}
@@ -533,16 +533,16 @@ export function RecommendationTab({
           ) : null}
 
           {liveRecommendation.competitor_insights.length > 0 ? (
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-accent" />
                 <p className="text-sm font-medium text-foreground">Инсайты по конкурентам</p>
               </div>
-              <div className="mt-3 grid gap-2 lg:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-2">
                 {liveRecommendation.competitor_insights.map((insight) => (
                   <article
                     key={insight.domain}
-                    className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                    className="rounded-lg border border-border bg-control p-3"
                   >
                     <p className="text-xs font-medium text-foreground">{insight.domain}</p>
                     <dl className="mt-2 space-y-1.5 text-[11px] leading-relaxed">
@@ -568,14 +568,14 @@ export function RecommendationTab({
                       ) : null}
                       {insight.title_suggestion ? (
                         <div>
-                          <dt className="text-muted-foreground/60">Title</dt>
-                          <dd className="text-foreground/80">{insight.title_suggestion}</dd>
+                          <dt className="text-subtle">Title</dt>
+                          <dd className="text-foreground">{insight.title_suggestion}</dd>
                         </div>
                       ) : null}
                       {insight.description_suggestion ? (
                         <div>
-                          <dt className="text-muted-foreground/60">Description</dt>
-                          <dd className="text-foreground/80">{insight.description_suggestion}</dd>
+                          <dt className="text-subtle">Description</dt>
+                          <dd className="text-foreground">{insight.description_suggestion}</dd>
                         </div>
                       ) : null}
                     </dl>

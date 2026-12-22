@@ -62,7 +62,7 @@ describe("ResearchPage: конкуренты не блокируют ресер�
     stubResearchApi(buildProject({ competitors_ready: false, competitors_count: 4 }));
     renderWithProviders(<ResearchPage />, { route: "/research?project=1" });
 
-    expect(await screen.findByRole("heading", { name: "Ресерч выдачи" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Запустить ресерч" })).toBeInTheDocument();
     expect(
       screen.getByText(/Меньше 10 конкурентов — анализ будет неполным\. Сейчас 4\./),
     ).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("ResearchPage: конкуренты не блокируют ресер�
     stubResearchApi(buildProject({ competitors_ready: true, competitors_count: 12 }));
     renderWithProviders(<ResearchPage />, { route: "/research?project=1" });
 
-    expect(await screen.findByRole("heading", { name: "Ресерч выдачи" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Запустить ресерч" })).toBeInTheDocument();
     expect(screen.queryByText(/Меньше 10 конкурентов/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Запустить ресерч" })).toBeEnabled();
   });

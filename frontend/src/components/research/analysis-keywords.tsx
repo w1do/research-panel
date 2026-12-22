@@ -39,7 +39,7 @@ const PRIORITY_OPTIONS: { value: PriorityFilter; label: string }[] = [
 ];
 
 function positionTone(position: number | null): string {
-  if (position === null) return "text-muted-foreground/40";
+  if (position === null) return "text-subtle";
   if (position <= 3) return "text-success";
   if (position <= 10) return "text-primary";
   if (position <= 20) return "text-warning";
@@ -76,7 +76,7 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         cell: ({ row }) => (
           <div className="max-w-[300px]">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-[13px] text-foreground/90">{row.original.keyword}</span>
+              <span className="truncate text-[13px] text-foreground">{row.original.keyword}</span>
               {row.original.topic_fit === "adjacent" ? (
                 <Badge variant="warning" className="shrink-0 px-1.5 py-0 text-[9px] font-normal">
                   смежный
@@ -98,7 +98,7 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         accessorKey: "volume",
         header: "Объём",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -132,7 +132,7 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         cell: ({ row }) => {
           const relevance = row.original.relevance;
           if (relevance === undefined) {
-            return <span className="text-muted-foreground/40">—</span>;
+            return <span className="text-subtle">—</span>;
           }
           const isRelevant = row.original.is_relevant !== false;
           return (
@@ -223,9 +223,9 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
 
   return (
     <div className="space-y-3">
-      <div className="space-y-2 rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-3">
+      <div className="space-y-2 rounded-xl border border-border bg-surface-2 px-3 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="mr-1 text-[10px] text-subtle">
             Приоритет
           </span>
           {PRIORITY_OPTIONS.map((option) => (
@@ -237,7 +237,7 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
               {option.label}
             </AnalysisFilterChip>
           ))}
-          <span className="mx-1 h-3 w-px bg-white/10" />
+          <span className="mx-1 h-3 w-px bg-surface-3" />
           <AnalysisFilterChip active={longTailOnly} onClick={() => setLongTailOnly(!longTailOnly)}>
             Только long tail
           </AnalysisFilterChip>
@@ -263,7 +263,7 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
             </SelectContent>
           </Select>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/60" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle" />
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -289,14 +289,14 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
         expandedRowId={expanded}
         renderExpandedRow={(item) => (
           <div className="space-y-2">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+            <p className="text-[10px] text-subtle">
               Покрытие по доменам
             </p>
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(item.coverage).map(([domain, position]) => (
                 <span
                   key={domain}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.02] px-2 py-0.5 text-[11px] text-muted-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-muted-foreground"
                 >
                   {domain}
                   <span className={`tabular-nums ${positionTone(position)}`}>
@@ -305,11 +305,11 @@ export function AnalysisKeywords({ keywords }: { keywords: AnalysisKeyword[] }) 
                 </span>
               ))}
               {Object.keys(item.coverage).length === 0 ? (
-                <span className="text-[11px] text-muted-foreground/60">
+                <span className="text-[11px] text-subtle">
                   Конкуренты не покрывают ключ
                 </span>
               ) : null}
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/[0.05] px-2 py-0.5 text-[11px] text-primary">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-blue">
                 наш сайт
                 <span className="tabular-nums">{item.own_position ?? "—"}</span>
               </span>

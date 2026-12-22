@@ -18,7 +18,8 @@ from research_panel.models.recommendation import Recommendation
 from research_panel.models.run import Run
 from research_panel.models.snapshot import Snapshot
 from research_panel.providers.base import LlmClientProtocol, ProviderError
-from research_panel.providers.llm import DEFAULT_MODEL, MAX_ATTEMPTS, RETRY_BUDGET, LlmProvider
+from research_panel.providers.llm import DEFAULT_MODEL, MAX_ATTEMPTS, RETRY_BUDGET
+from research_panel.providers.registry import build_llm_provider
 from research_panel.repositories.project import ProjectRepository
 from research_panel.repositories.query import QueryRepository
 from research_panel.repositories.recommendation import RecommendationRepository
@@ -66,15 +67,10 @@ class RecommendationService:
         client = llm
         owned_client: LlmClientProtocol | None = None
         if client is None:
-            if not config.configured or config.api_key is None:
+            client = build_llm_provider(config)
+            if client is None:
                 message = "LLM не настроен — добавьте ключ OpenCode Go в настройках"
                 raise ValidationFailed(message, code="llm_not_configured")
-            client = LlmProvider(
-                config.api_key,
-                base_url=config.base_url,
-                model=config.model or DEFAULT_MODEL,
-                proxy_url=config.proxy_url,
-            )
             owned_client = client
         query_text = await self._query_text(run, project)
         model = config.model or DEFAULT_MODEL

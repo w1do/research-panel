@@ -1,8 +1,10 @@
+import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CompetitorDiscoveryDetail } from "@/api/types";
+import type { CompetitorDiscoveryDetail, Module, Project } from "@/api/types";
+import { queryKeys } from "@/api/query-keys";
 import { renderWithProviders } from "@/test/test-utils";
 
 import { CompetitorDiscoveryPanel } from "./competitor-discovery";
@@ -18,6 +20,7 @@ const discovery: CompetitorDiscoveryDetail = {
   id: 5,
   project_id: 1,
   status: "success",
+  mode: "semrush",
   error: null,
   source_statuses: {
     serpapi: { status: "success", items: 10 },
@@ -61,11 +64,64 @@ const discovery: CompetitorDiscoveryDetail = {
   ],
 };
 
+function moduleFixture(overrides: Partial<Module>): Module {
+  return {
+    id: "semrush",
+    name: "SemRush",
+    description: "",
+    capabilities: ["competitors", "keywords"],
+    priority: 10,
+    enabled: true,
+    configured: true,
+    state: "ok",
+    settings: [],
+    last_check: null,
+    cooldown_until: null,
+    ...overrides,
+  };
+}
+
+const defaultModules: Module[] = [
+  moduleFixture({ id: "serpapi", name: "SerpAPI", capabilities: ["serp"] }),
+  moduleFixture({ id: "keysso", name: "Keys.so", capabilities: ["keywords"] }),
+  moduleFixture({ id: "semrush", name: "SemRush" }),
+];
+
+const project: Project = {
+  id: 1,
+  name: "Проект",
+  description: "",
+  region: null,
+  city: null,
+  language: "ru",
+  serp_type: "organic",
+  search_engine: "google",
+  device: "desktop",
+  competitor_criteria: null,
+  site_url: "https://example.ru",
+  site_domain: "example.ru",
+  extra_features: {},
+  main_query_id: 101,
+  monitoring_enabled: false,
+  created_at: "2026-12-01T09:00:00Z",
+  updated_at: "2026-12-01T09:00:00Z",
+  queries: [
+    { id: 101, text: "разработка ии агентов", position: 0, is_main: true },
+    { id: 102, text: "ии агенты для бизнеса", position: 1, is_main: false },
+  ],
+  last_run: null,
+  competitors_count: 0,
+  competitors_ready: false,
+  warnings: [],
+};
+
 interface StubOptions {
   latest?: CompetitorDiscoveryDetail | null;
   start?: () => Response;
   accept?: (body: unknown) => Response;
   recalibrate?: () => Response;
+  modules?: Module[];
+  projects?: Project[];
 }
 
 function stubDiscovery(options: StubOptions = {}) {
@@ -83,11 +139,17 @@ function stubDiscovery(options: StubOptions = {}) {
           ? options.start()
           : jsonResponse({ ...discovery, candidates: undefined }, 202);
       }
+      if (url.endsWith("/modules")) {
+        return jsonResponse({ items: options.modules ?? defaultModules });
+      }
+      if (url.endsWith("/projects")) {
+        return jsonResponse(options.projects ?? [project]);
+      }
       if (url.endsWith("/competitors/discoveries/latest")) {
         return latest ? jsonResponse(latest) : jsonResponse({ error: { code: "not_found", message: "Нет", details: null } }, 404);
       }
       if (url.includes("/competitors/discoveries/5")) {
-        return jsonResponse(discovery);
+        return jsonResponse(latest ?? discovery);
       }
       if (url.endsWith("/candidates/accept")) {
         return options.accept
@@ -118,12 +180,13 @@ describe("CompetitorDiscoveryPanel", () => {
     await screen.findByText("Готово");
     await waitFor(() => expect(screen.getByText("site1.ru")).toBeInTheDocument());
     expect(screen.getByText("site2.ru")).toBeInTheDocument();
-    expect(screen.getByText("SerpAPI")).toBeInTheDocument();
+    expect(screen.getAllByText("SerpAPI").length).toBeGreaterThan(0);
     expect(screen.getByText("SemRush недоступен")).toBeInTheDocument();
     expect(screen.getByText("Кандидатов: 2")).toBeInTheDocument();
     expect(screen.getByText("Добавлены автоматически: 1")).toBeInTheDocument();
     expect(screen.getByText("https://site1.ru/services")).toBeInTheDocument();
     expect(screen.getByText("72%")).toBeInTheDocument();
+    expect(screen.getByText("Режим: SemRush по запросу")).toBeInTheDocument();
     expect(
       screen.getByText("Калибровка: порог 62%, по 3 принятым / 2 отклонённым"),
     ).toBeInTheDocument();
@@ -199,5 +262,137 @@ describe("CompetitorDiscoveryPanel", () => {
       );
     });
   });
-});
 
+  it("показывает режим, запрос, переключатель и включённые модули", async () => {
+    stubDiscovery();
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    expect(screen.getByRole("button", { name: "SemRush по запросу" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Все источники" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    const queryInput = await screen.findByLabelText("Запрос для поиска");
+    await waitFor(() => expect(queryInput).toHaveValue("разработка ии агентов"));
+    expect(
+      screen.getByRole("switch", {
+        name: "Автоматически добавить ключи конкурентов в запросы проекта",
+      }),
+    ).toBeChecked();
+    expect((await screen.findAllByText("Keys.so")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Пусто — главный запрос проекта/)).toBeInTheDocument();
+  });
+
+  it("отправляет режим, запрос и include_keywords", async () => {
+    const calls = stubDiscovery({ latest: null });
+    const user = userEvent.setup();
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    const queryInput = await screen.findByLabelText("Запрос для поиска");
+    await waitFor(() => expect(queryInput).toHaveValue("разработка ии агентов"));
+    await user.click(screen.getByRole("button", { name: "Все источники" }));
+    await user.clear(queryInput);
+    await user.type(queryInput, "свой запрос");
+    await user.click(
+      screen.getByRole("switch", {
+        name: "Автоматически добавить ключи конкурентов в запросы проекта",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Найти конкурентов" }));
+
+    await waitFor(() => {
+      const start = calls.find((call) => call.url.endsWith("/competitors/discover"));
+      expect(start?.body).toEqual({
+        mode: "combined",
+        query: "свой запрос",
+        include_keywords: false,
+      });
+    });
+  });
+
+  it("показывает добавленные ключевые слова и остаток лимита", async () => {
+    stubDiscovery({
+      latest: {
+        ...discovery,
+        stats: {
+          ...discovery.stats,
+          keywords: {
+            status: "success",
+            domains: 12,
+            requests: 3,
+            candidates: 40,
+            added: 2,
+            duplicates: 3,
+            skipped_limit: 5,
+            skipped_invalid: 1,
+            remaining: 197,
+            added_items: ["ключ первый", "ключ второй"],
+          },
+        },
+      },
+    });
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    expect(await screen.findByText("Добавленные ключевые слова")).toBeInTheDocument();
+    expect(screen.getByText("Добавлено: 2")).toBeInTheDocument();
+    expect(screen.getByText("Дубли: 3")).toBeInTheDocument();
+    expect(screen.getByText("Осталось до лимита 200: 197")).toBeInTheDocument();
+    expect(screen.getByText("Пропущено по лимиту: 5")).toBeInTheDocument();
+    expect(screen.getByText("Некорректных: 1")).toBeInTheDocument();
+    expect(screen.getByText("ключ первый")).toBeInTheDocument();
+    expect(screen.getByText("ключ второй")).toBeInTheDocument();
+  });
+
+  it("предупреждает, если SemRush выключен", async () => {
+    stubDiscovery({
+      latest: null,
+      modules: defaultModules.map((module) =>
+        module.id === "semrush"
+          ? moduleFixture({ id: "semrush", name: "SemRush", enabled: false, state: "paused" })
+          : module,
+      ),
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    expect(await screen.findByText("SemRush выключен")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Открыть Модули/ })).toHaveAttribute(
+      "href",
+      "/modules?project=1&tab=semrush",
+    );
+    expect(screen.getByRole("button", { name: "Найти конкурентов" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Искать по всем источникам" }));
+    expect(screen.getByRole("button", { name: "Все источники" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Найти конкурентов" })).toBeEnabled();
+  });
+
+  it("после завершения поиска помечает запросы, конкурентов, модули и расходы устаревшими", async () => {
+    const calls = stubDiscovery();
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: Number.POSITIVE_INFINITY },
+        mutations: { retry: false },
+      },
+    });
+    queryClient.setQueryData(queryKeys.competitors(1), []);
+    queryClient.setQueryData(["projects", 1, "queries"], []);
+    queryClient.setQueryData(["spend", "current"], {});
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />, {
+      queryClient,
+    });
+
+    await screen.findByText("Готово");
+    await waitFor(() => {
+      expect(queryClient.getQueryState(queryKeys.competitors(1))?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(["projects", 1, "queries"])?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(["spend", "current"])?.isInvalidated).toBe(true);
+      expect(calls.filter((call) => call.url.endsWith("/modules")).length).toBeGreaterThan(1);
+    });
+  });
+});

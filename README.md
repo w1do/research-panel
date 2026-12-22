@@ -4,7 +4,7 @@ SEO-панель для ресерча: проекты, ключевые зап�
 
 **Права на использование:** код и документация проекта защищены авторским правом; использовать, копировать, изменять, развёртывать или распространять их без письменного разрешения правообладателя нельзя. Подробности — в [LICENSE](LICENSE).
 
-Подробности по MCP: [docs/mcp.md](docs/mcp.md). Провайдеры данных и LLM: [docs/providers.md](docs/providers.md). Архитектура и решения: `openspec/changes/seo-panel-resercha-workspace-konkurenty-poisk-monitoring-mcp-8/design.md`.
+Устройство: [ARCHITECTURE.md](ARCHITECTURE.md) (сервисы, слои, потоки данных, БД, окружение), [STRUCTURE.md](STRUCTURE.md) (дерево каталогов), [MAP.md](MAP.md) (фича → файлы, эндпоинты, MCP-инструменты). Подробности по MCP: [docs/mcp.md](docs/mcp.md). Провайдеры: [docs/providers.md](docs/providers.md). Модули провайдеров и настройки: [docs/modules.md](docs/modules.md). Архитектурные решения изменения #8: `openspec/changes/seo-panel-resercha-workspace-konkurenty-poisk-monitoring-mcp-8/design.md`.
 
 ## Состав стека
 
@@ -47,7 +47,7 @@ curl -s http://localhost:8090/api/health   # backend
 curl -s http://localhost:8091/health   # MCP, ответ {"status":"ok"}
 ```
 
-Фронтенд: `http://localhost:5180`. Адрес фронтенда для CORS задаётся `CORS_ORIGINS`.
+Фронтенд: `http://localhost:5180`. Адрес фронтенда для CORS задаётся `CORS_ORIGINS`. Ключи и подключения провайдеров задаются в разделе «Модули» (`/modules`); старые вкладки `/settings?tab=…` перенаправляют туда.
 
 ## MCP-сервер
 
@@ -72,13 +72,13 @@ curl -s http://localhost:8091/health   # MCP, ответ {"status":"ok"}
 
 Локальный запуск без контейнера: консольная команда `research-panel-mcp` (точка входа `research_panel_mcp.main:main`, `mcp-server/pyproject.toml`). Нужны доступная PostgreSQL и `DATABASE_URL`.
 
-Инструменты MCP сгруппированы по модулям в `mcp-server/research_panel_mcp/tools/`: projects, queries, competitors, monitoring, research, runs, recommendations, reports, regions, settings, analysis, briefs. Полный список, аргументы и коды ошибок — в [docs/mcp.md](docs/mcp.md).
+Инструменты MCP сгруппированы по модулям в `mcp-server/research_panel_mcp/tools/`: projects, queries, competitors, discovery, modules, monitoring, research, runs, recommendations, reports, regions, settings, analysis, briefs, spend. Полный список, аргументы и коды ошибок — в [docs/mcp.md](docs/mcp.md).
 
 ## Типовой сценарий через MCP
 
-1. `list_service_settings`, `test_service_connection` — готовность источников.
+1. `list_modules` или `list_service_settings`, `test_module`/`test_service_connection` — готовность источников и включённых модулей; `update_module` меняет `enabled` и настройки.
 2. `list_projects` → `create_project`, если проекта нет.
-3. `add_queries`, `add_competitors` (рекомендуется 10–30, не более 30 валидных).
+3. `add_queries`, `add_competitors` (рекомендуется 10–30, не более 30 валидных) либо `discover_competitors(project_id, wait=true)` для автопоиска и авто-ключей.
 4. `research_keyword(project_id, query)` либо `start_research` + `wait_run`.
 5. `get_research_report(run_id)`.
 6. `get_recommendation(run_id)` или `regenerate_recommendation`.
@@ -105,7 +105,11 @@ pnpm test         # vitest
 
 ## Документация
 
-- [docs/mcp.md](docs/mcp.md) — MCP-сервер: транспорт, конфигурация, ошибки, инструменты.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — сервисы, слои, потоки данных, БД, миграции, окружение, деплой.
+- [STRUCTURE.md](STRUCTURE.md) — дерево репозитория и назначение каталогов.
+- [MAP.md](MAP.md) — фича → модуль → файлы, REST-эндпоинты и MCP-инструменты.
+- [docs/modules.md](docs/modules.md) — реестр модулей провайдеров, манифест, capabilities, состояния, API и MCP.
+- [docs/mcp.md](docs/mcp.md) — MCP-сервер: транспорт, конфигурация, ошибки, инструменты (включая `modules_*` и автопоиск).
 - [docs/analysis.md](docs/analysis.md) — анализ ключей: релевантность, интент, приоритет, разрывы, кластеры, исключённые ключи.
 - [docs/providers.md](docs/providers.md) — провайдеры SerpAPI, Keys.so, SemRush и LLM: настройки, проверка, коды ошибок.
 - [docs/operations.md](docs/operations.md) — эксплуатация: ретраи, rate limiting, хранение снимков, расписание Celery beat.

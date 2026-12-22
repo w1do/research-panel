@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Response, status
+from fastapi import APIRouter, Body, Path, Response, status
 
 from research_panel.api.deps import DispatcherDep, SessionDep, SettingsDep
 from research_panel.api.errors import NOT_FOUND_RESPONSE, UNAUTHORIZED_RESPONSE, VALIDATION_RESPONSE
@@ -15,6 +15,7 @@ from research_panel.schemas.competitor_discovery import (
     CandidateRejectResult,
     CompetitorDiscoveryDetail,
     CompetitorDiscoveryRead,
+    CompetitorDiscoveryStart,
 )
 from research_panel.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate
 from research_panel.schemas.query import QueryBulkCreate, QueryBulkResult, QueryRead, QueryUpdate
@@ -277,15 +278,24 @@ async def discover_competitors(
     session: SessionDep,
     settings: SettingsDep,
     dispatcher: DispatcherDep,
+    payload: Annotated[CompetitorDiscoveryStart | None, Body()] = None,
 ) -> CompetitorDiscoveryRead:
-    """Находит конкурентов по SERP, Keys.so и SemRush.
+    """Находит конкурентов по SERP, Keys.so и SemRush и собирает их ключи.
 
-    Сильные кандидаты добавляются автоматически, остальные остаются предложениями.
+    Режим `combined` использует все включённые источники и запросный сигнал
+    SemRush, режим `semrush` — только SemRush по переданному ВЧ-запросу или
+    главному запросу проекта. Сильные кандидаты добавляются автоматически,
+    остальные остаются предложениями; ключи конкурентов добавляются в запросы
+    проекта до лимита 200, если `include_keywords=true`.
     Если поиск уже выполняется, вернётся `409` с кодом `discovery_in_progress` и
     `details.discovery_id`. Требует авторизации администратора.
     """
     services = build_services(session, settings, dispatcher=dispatcher)
-    return await services.discoveries.start(project_id, actor=Actor.UI)
+    return await services.discoveries.start(
+        project_id,
+        actor=Actor.UI,
+        payload=payload or CompetitorDiscoveryStart(),
+    )
 
 
 @router.get(

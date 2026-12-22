@@ -28,6 +28,7 @@ from research_panel.models.app_settings import (
 )
 from research_panel.models.enums import Actor, ServiceName
 from research_panel.models.service_setting import ServiceSetting
+from research_panel.modules.manifest import MANIFESTS
 from research_panel.providers.base import CheckResult, ProviderError, code_for_provider_error
 from research_panel.providers.breaker import build_provider_cooldown
 from research_panel.providers.llm import DEFAULT_MODEL as LLM_DEFAULT_MODEL
@@ -51,12 +52,7 @@ from research_panel.services.spend import SpendMeter
 logger = get_logger(__name__)
 
 CHECK_TIMEOUT = 20.0
-SERVICE_TITLES: dict[ServiceName, str] = {
-    ServiceName.SERPAPI: "SerpAPI",
-    ServiceName.KEYSSO: "Keys.so",
-    ServiceName.SEMRUSH: "SemRush",
-    ServiceName.LLM: "LLM (OpenCode Go)",
-}
+SERVICE_TITLES: dict[ServiceName, str] = {manifest.id: manifest.name for manifest in MANIFESTS}
 WARNING_UNREADABLE = "Ключ не расшифровывается — введите заново"
 WARNING_DISABLED = "Сервис выключен"
 WARNING_NO_KEY = "Ключ не задан — источник недоступен в поиске"

@@ -21,6 +21,13 @@ class ProjectRepository(BaseRepository):
         result = await self._session.execute(select(Project).where(Project.id == project_id))
         return result.scalar_one_or_none()
 
+    async def get_for_update(self, project_id: int) -> Project | None:
+        """Lock the project row until the current transaction ends."""
+        result = await self._session.execute(
+            select(Project).where(Project.id == project_id).with_for_update()
+        )
+        return result.scalar_one_or_none()
+
     async def reload(self, project_id: int) -> Project | None:
         """Re-read a project and its collections, overwriting cached state."""
         result = await self._session.execute(

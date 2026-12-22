@@ -33,7 +33,7 @@ export function ConfigRequiredNotice({ code, message, projectId }: ConfigRequire
         </div>
       </div>
       <Button asChild variant="secondary" size="sm" className="shrink-0">
-        <Link to={routeTo(ROUTES.settings, { project: projectId, tab: isLlm ? "llm" : "serpapi" })}>
+        <Link to={routeTo(ROUTES.modules, { project: projectId, tab: isLlm ? "llm" : "serpapi" })}>
           Открыть настройки
           <ArrowRight />
         </Link>

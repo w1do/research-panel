@@ -80,3 +80,15 @@ def test_exclusions_cover_own_subdomains_and_portals() -> None:
 def test_normalize_domain_accepts_urls() -> None:
     assert normalize_domain("https://www.Example.ru/path") == "example.ru"
     assert normalize_domain("WWW.Example.ru") == "example.ru"
+
+
+def test_limit_query_hits_keeps_best_domains_and_top10() -> None:
+    from research_panel.services.competitor_discovery import limit_query_hits
+
+    hits = [
+        SerpHit(keyword="q", domain="later.ru", position=10, url="https://later.ru/"),
+        SerpHit(keyword="q", domain="top.ru", position=1, url="https://top.ru/"),
+        SerpHit(keyword="q", domain="first.ru", position=2, url="https://first.ru/"),
+    ]
+    limited = limit_query_hits(hits, limit=2)
+    assert {item.domain for item in limited} == {"top.ru", "first.ru"}

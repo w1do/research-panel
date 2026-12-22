@@ -83,7 +83,7 @@ function DomainCell({ domain, url }: { domain: string; url: string | null }) {
     <div className="min-w-0">
       <p className="truncate font-medium text-foreground">{domain}</p>
       {url ? (
-        <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground/60" title={url}>
+        <p className="mt-0.5 truncate font-mono text-[10px] text-subtle" title={url}>
           {url}
         </p>
       ) : null}
@@ -93,7 +93,7 @@ function DomainCell({ domain, url }: { domain: string; url: string | null }) {
 
 function KeywordChips({ items, tone }: { items: KeywordDiff[]; tone: "success" | "danger" }) {
   if (items.length === 0) {
-    return <p className="text-[11px] text-muted-foreground/60">Нет изменений</p>;
+    return <p className="text-[11px] text-subtle">Нет изменений</p>;
   }
   return (
     <ul className="space-y-1.5">
@@ -107,10 +107,10 @@ function KeywordChips({ items, tone }: { items: KeywordDiff[]; tone: "success" |
           </Badge>
           {item.domain ? <span className="text-muted-foreground">{item.domain}</span> : null}
           {item.volume !== null ? (
-            <span className="tabular-nums text-muted-foreground/60">{formatNumber(item.volume)}</span>
+            <span className="tabular-nums text-subtle">{formatNumber(item.volume)}</span>
           ) : null}
           {item.position !== null ? (
-            <span className="tabular-nums text-muted-foreground/60">#{item.position}</span>
+            <span className="tabular-nums text-subtle">#{item.position}</span>
           ) : null}
         </li>
       ))}
@@ -120,12 +120,12 @@ function KeywordChips({ items, tone }: { items: KeywordDiff[]; tone: "success" |
 
 function SerpDiffList({ items }: { items: SerpDiffItem[] }) {
   if (items.length === 0) {
-    return <p className="text-[11px] text-muted-foreground/60">Нет изменений</p>;
+    return <p className="text-[11px] text-subtle">Нет изменений</p>;
   }
   return (
     <ul className="space-y-2">
       {items.map((item) => (
-        <li key={`${item.domain}-${item.position ?? "x"}`} className="rounded-lg border border-white/[0.05] bg-black/20 px-2.5 py-2">
+        <li key={`${item.domain}-${item.position ?? "x"}`} className="rounded-lg border border-border bg-control px-2.5 py-2">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-xs font-medium text-foreground">{item.domain}</span>
             {item.position !== null ? (
@@ -179,7 +179,7 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
         header: "Дельта",
         cell: ({ row }) =>
           row.original.delta === null ? (
-            <span className="text-muted-foreground/60">—</span>
+            <span className="text-subtle">—</span>
           ) : (
             <DeltaIndicator delta={row.original.delta} lowerIsBetter />
           ),
@@ -243,8 +243,8 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
         />
       ) : null}
 
-      <section className="rounded-xl border border-white/[0.07] bg-white/[0.015]">
-        <div className="border-b border-white/[0.06] px-4 py-3">
+      <section className="rounded-xl border border-border bg-surface-2">
+        <div className="border-b border-border px-4 py-3">
           <p className="text-sm font-medium text-foreground">Позиции</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Положительная дельта — улучшение позиции.
@@ -261,13 +261,13 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
       </section>
 
       {detail === "minimal" ? (
-        <p className="text-[11px] text-muted-foreground/60">
+        <p className="text-[11px] text-subtle">
           Подробности о составе выдачи, мета-тегах и ключах — в режиме «Расширенно».
         </p>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <ArrowUpFromLine className="size-4 text-success" />
                 <p className="text-sm font-medium text-foreground">Вошли в выдачу</p>
@@ -276,7 +276,7 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
                 <SerpDiffList items={diff.serp_entered} />
               </div>
             </section>
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <ArrowDownToLine className="size-4 text-destructive" />
                 <p className="text-sm font-medium text-foreground">Вышли из выдачи</p>
@@ -287,13 +287,13 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
             </section>
           </div>
 
-          <section className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-4">
+          <section className="rounded-xl border border-border bg-surface-2 p-4">
             <div className="flex items-center gap-2">
               <Type className="size-4 text-accent" />
               <p className="text-sm font-medium text-foreground">Изменения мета-тегов</p>
             </div>
             {diff.meta_changes.length === 0 ? (
-              <p className="mt-3 text-[11px] text-muted-foreground/60">
+              <p className="mt-3 text-[11px] text-subtle">
                 Тайтлы и дескрипшены не изменились.
               </p>
             ) : (
@@ -301,7 +301,7 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
                 {diff.meta_changes.map((change, index) => (
                   <li
                     key={`${change.domain}-${change.field}-${index}`}
-                    className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                    className="rounded-lg border border-border bg-control p-3"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-medium text-foreground">{change.domain}</span>
@@ -313,15 +313,15 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
                             : "H1"}
                       </Badge>
                     </div>
-                    <div className="mt-2 grid gap-2 text-[11px] leading-relaxed sm:grid-cols-2">
+                    <div className="mt-2 grid grid-cols-1 gap-2 text-[11px] leading-relaxed sm:grid-cols-2">
                       <p className="rounded-md border border-destructive/15 bg-destructive/[0.04] px-2.5 py-2 text-muted-foreground">
-                        <span className="mb-0.5 block text-[10px] uppercase tracking-[0.12em] text-destructive/80">
+                        <span className="mb-0.5 block text-[10px] text-destructive/80">
                           Было
                         </span>
                         {change.before || "—"}
                       </p>
                       <p className="rounded-md border border-success/15 bg-success/[0.04] px-2.5 py-2 text-muted-foreground">
-                        <span className="mb-0.5 block text-[10px] uppercase tracking-[0.12em] text-success/80">
+                        <span className="mb-0.5 block text-[10px] text-success/80">
                           Стало
                         </span>
                         {change.after || "—"}
@@ -334,7 +334,7 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <KeyRound className="size-4 text-success" />
                 <p className="text-sm font-medium text-foreground">Новые ключи</p>
@@ -343,7 +343,7 @@ export function MonitoringDiffView({ diff, detail }: MonitoringDiffViewProps) {
                 <KeywordChips items={diff.new_keywords} tone="success" />
               </div>
             </section>
-            <section className="rounded-xl border border-white/[0.07] bg-white/[0.015] p-4">
+            <section className="rounded-xl border border-border bg-surface-2 p-4">
               <div className="flex items-center gap-2">
                 <KeyRound className="size-4 text-destructive" />
                 <p className="text-sm font-medium text-foreground">Потерянные ключи</p>

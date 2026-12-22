@@ -44,14 +44,14 @@ export function AnalysisExcluded({ items, excludedByReason }: AnalysisExcludedPr
         accessorKey: "keyword",
         header: "Ключ",
         cell: ({ row }) => (
-          <span className="text-[13px] text-foreground/90">{row.original.keyword}</span>
+          <span className="text-[13px] text-foreground">{row.original.keyword}</span>
         ),
       },
       {
         accessorKey: "volume",
         header: "Частотность",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -82,7 +82,7 @@ export function AnalysisExcluded({ items, excludedByReason }: AnalysisExcludedPr
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] px-3.5 py-3">
+      <div className="rounded-xl border border-border bg-surface-2 px-3.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-medium text-foreground">Почему эти ключи не вошли в анализ</p>
           {items.length < total ? (
@@ -102,7 +102,7 @@ export function AnalysisExcluded({ items, excludedByReason }: AnalysisExcludedPr
         <ul className="mt-2 space-y-0.5 text-[11px] leading-relaxed text-muted-foreground">
           {Object.entries(EXCLUDED_REASON_HINTS).map(([reason, hint]) => (
             <li key={reason}>
-              <span className="text-foreground/75">
+              <span className="text-foreground">
                 «{EXCLUDED_REASON_LABELS[reason as AnalysisExcludedReason]}»
               </span>{" "}
               — {hint}

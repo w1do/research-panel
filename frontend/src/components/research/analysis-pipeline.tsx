@@ -65,45 +65,45 @@ export function AnalysisPipeline({ steps }: { steps: AnalysisPipelineStage[] }) 
   });
 
   return (
-    <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+    <section className="rounded-xl border border-border bg-surface-2 p-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-            <Workflow className="size-4 text-primary" />
+            <Workflow className="size-4 text-subtle" />
             Путь данных
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             SemRush → SerpAPI → Keys.so / SemRush → итог
           </p>
         </div>
-        <span className="text-[10px] text-muted-foreground/60">
+        <span className="text-[10px] text-subtle">
           {ordered.length} {pluralRu(ordered.length, ["этап", "этапа", "этапов"])}
         </span>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {ordered.map((step, index) => {
           const Icon = STAGE_ICONS[step.name] ?? Workflow;
           return (
             <article
               key={`${step.name}-${index}`}
-              className="min-w-0 rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2.5"
+              className="min-w-0 rounded-lg border border-border bg-control px-3 py-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[10px] tabular-nums text-muted-foreground">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border bg-surface-2 text-[10px] tabular-nums text-muted-foreground">
                     {index + 1}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-foreground">
                       {STAGE_LABELS[step.name] ?? step.name}
                     </p>
-                    <p className="truncate text-[10px] text-muted-foreground/60">
+                    <p className="truncate text-[10px] text-subtle">
                       {sourceLabel(step.source)}
                     </p>
                   </div>
                 </div>
-                <Icon className="size-3.5 shrink-0 text-primary/70" />
+                <Icon className="size-3.5 shrink-0 text-subtle" />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Badge variant={statusVariant(step.status)} className="px-1.5 py-0 text-[9px] font-normal">
@@ -113,7 +113,7 @@ export function AnalysisPipeline({ steps }: { steps: AnalysisPipelineStage[] }) 
                   {formatNumber(step.items)} · {formatDuration(step.duration_ms)}
                 </span>
               </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground/70">
+              <p className="mt-1.5 text-[10px] leading-relaxed text-subtle">
                 {STAGE_HINTS[step.name] ?? "Этап сбора данных"}
               </p>
               {step.notes ? (
@@ -130,7 +130,7 @@ export function AnalysisPipeline({ steps }: { steps: AnalysisPipelineStage[] }) 
           );
         })}
       </div>
-      <p className="mt-2 text-[10px] text-muted-foreground/60">
+      <p className="mt-2 text-[10px] text-subtle">
         Ключи, приоритеты и разрывы считаются детерминированно; бриф генерирует LLM.
       </p>
     </section>

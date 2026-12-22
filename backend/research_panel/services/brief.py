@@ -18,7 +18,8 @@ from research_panel.models.content_brief import ContentBrief
 from research_panel.models.enums import Actor, ContentBriefStatus, ServiceName
 from research_panel.models.project import Project
 from research_panel.providers.base import LlmClientProtocol, ProviderError
-from research_panel.providers.llm import DEFAULT_MODEL, MAX_ATTEMPTS, RETRY_BUDGET, LlmProvider
+from research_panel.providers.llm import DEFAULT_MODEL, MAX_ATTEMPTS, RETRY_BUDGET
+from research_panel.providers.registry import build_llm_provider
 from research_panel.repositories.content_brief import ContentBriefRepository
 from research_panel.repositories.project import ProjectRepository
 from research_panel.repositories.run import RunRepository
@@ -137,18 +138,13 @@ class BriefService:
         owned_client: LlmClientProtocol | None = None
         if client is None:
             config = await self._configs.get(ServiceName.LLM)
-            if not config.configured or config.api_key is None:
+            client = build_llm_provider(config, model=brief.model)
+            if client is None:
                 brief.status = ContentBriefStatus.ERROR
                 brief.error = "LLM не настроен — добавьте ключ OpenCode Go в настройках"
                 brief.error_code = "not_configured"
                 await self._session.commit()
                 return _to_read(brief)
-            client = LlmProvider(
-                config.api_key,
-                base_url=config.base_url,
-                model=brief.model,
-                proxy_url=config.proxy_url,
-            )
             owned_client = client
         snapshot = await self._snapshots.get_by_run(brief.run_id)
         data = snapshot.data if snapshot is not None else {}

@@ -15,11 +15,16 @@
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | — (обязательны) | compose; из них собирается `DATABASE_URL` | Доступ к PostgreSQL. |
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@postgres:5432/research_panel` | config.py `database_url` | Строка подключения (в compose собирается из POSTGRES_*). |
 | `REDIS_URL` | `redis://redis:6379/0` | config.py `redis_url` | Брокер Celery. |
-| `CORS_ORIGINS` | `http://localhost:5180` | config.py `cors_origins` | Разрешённые origin фронтенда, через запятую. |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` в config.py; `http://localhost:5180` в compose | config.py `cors_origins` | Разрешённые origin фронтенда, через запятую. |
 | `TZ` | `Europe/Moscow` | config.py `tz`, compose | Часовой пояс расписания; должен быть валидным ZoneInfo. |
 | `LOG_LEVEL` | `INFO` | compose | Уровень логов. |
 | `RESEARCH_MAX_DOMAINS` | `30` | config.py `research_max_domains` (≥ 1) | Лимит доменов на прогон. |
 | `KEYWORDS_PER_DOMAIN` | `100` | config.py `keywords_per_domain` (1..1000) | Лимит ключей на домен. |
+| `RESEARCH_DEMAND_FULLSEARCH_LIMIT` | `300` | config.py `research_demand_fullsearch_limit` (1..500) | Строк `phrase_fullsearch` на сид. |
+| `RESEARCH_DEMAND_RELATED_LIMIT` | `150` | config.py `research_demand_related_limit` (1..500) | Строк `phrase_related` на сид. |
+| `RESEARCH_DEMAND_QUESTIONS_LIMIT` | `50` | config.py `research_demand_questions_limit` (1..500) | Строк `phrase_questions` на сид. |
+| `RESEARCH_DEMAND_HEAD_COUNT` | `2` | config.py `research_demand_head_count` (0..5) | Сколько «голов» запроса добавляется к сидам. |
+| `RESEARCH_SERP_EXTRA_QUERIES` | `3` | config.py `research_serp_extra_queries` (0..10) | Дополнительные запросы SerpAPI сверх основного. |
 | `RESEARCH_TOPIC_SYNONYMS_EXTRA` | `{}` | config.py `research_topic_synonyms_extra` | JSON-словарь добавок к лексикону темы: `{"токен":["эквивалент"]}`. |
 | `RESEARCH_DEMAND_SYNONYM_SEED_COUNT` | `2` | config.py `research_demand_synonym_seed_count` (0..3) | Сколько синонимов добавляется к головным запросам для расширения спроса. |
 | `RESEARCH_DEMAND_EXPANSION_FULLSEARCH_LIMIT` | `100` | config.py `research_demand_expansion_fullsearch_limit` (1..500) | Лимит запросов расширения спроса, которые идут в SemRush как полный поиск (`broad match`). |
@@ -33,7 +38,7 @@
 | `MCP_PORT` | `8091` | MCP `config.py` (1..65535) | Порт MCP. |
 | `MCP_ALLOWED_HOSTS` | `localhost,127.0.0.1,mcp-server` | MCP `config.py`, compose | Разрешённые заголовки Host. `*` отключает проверку. В Dokploy обязательна (домен MCP). |
 
-Ключи SerpAPI, Keys.so, SemRush и LLM в переменные окружения не выносятся: они задаются через настройки и хранятся в БД зашифрованными.
+Ключи SerpAPI, Keys.so, SemRush и LLM в переменные окружения не выносятся: они задаются через модули/настройки и хранятся в БД зашифрованными. Устройство модулей — [docs/modules.md](modules.md).
 
 ## Ротация секретов
 
@@ -63,7 +68,9 @@
 | `warning` | `model_not_found` | Выбранная модель отсутствует у LLM-сервиса. |
 | `error` | `auth_failed`, `quota_exceeded`, `unavailable`, `geo_blocked`, `forbidden`, `invalid_response` | Неуспех; причина в `code`. |
 
-Эндпоинт проверки всегда отвечает HTTP 200; статус передаётся в теле. Результат сохраняется как последняя проверка и доступен через `list_service_settings` и `test_service_connection` в MCP. Подробности по каждому провайдеру — в `docs/providers.md`.
+Эндпоинт проверки всегда отвечает HTTP 200; статус передаётся в теле. Результат сохраняется как последняя проверка и доступен через `list_service_settings`, `test_service_connection`, `get_module` и `list_modules` в MCP. Подробности по каждому провайдеру — в `docs/providers.md`.
+
+Модули провайдеров проверяются через `POST /api/modules/{id}/test` и MCP `test_module`: проверка использует сохранённые настройки и работает даже для выключенного модуля, ответ содержит `status`, `message`, `latency_ms`, результат пишется в `last_check`. Включение и настройки меняются через `PATCH /api/modules/{id}` и MCP `update_module` (или в разделе «Модули» `/modules`); запись и проверка попадают в аудит как `settings.service.update` и `settings.service.test` с `actor=ui` или `actor=mcp`. Старые `/api/settings/services/*` и MCP-инструменты настроек сервисов сохранены. Страница «Настройки» (`/settings`) теперь содержит только прикладные параметры — хранение истории, автопоиск конкурентов, расходы — и ссылку на `/modules`; адреса `/settings?tab=serpapi|keysso|semrush|llm` перенаправляются на `/modules?tab=...`. Подробно: [docs/modules.md](modules.md).
 
 ## Коды ошибок
 
@@ -76,11 +83,11 @@
 | `ValidationFailed` | 422 | `validation_failed` |
 | `LimitExceeded` (наследует `ValidationFailed`) | 422 | `limit_exceeded` |
 | `Unauthorized` | 401 | — |
-| `Conflict` | 409 | `run_in_progress`, `snapshot_not_found` |
+| `Conflict` | 409 | `run_in_progress`, `discovery_in_progress`, `snapshot_not_found` |
 | `UpstreamError` | 502 | `provider_error` |
 | `SpendLimitExceeded` | 429 | `spend_limit_exceeded` |
 
-Дополнительно: `sources_not_configured` (422) — не настроен источник; `llm_not_configured` (422) — не задан ключ LLM. Лимит расходов — см. «Расходы провайдеров и лимиты».
+Дополнительно: `sources_not_configured` (422) — нет ни одного включённого и настроенного источника; `llm_not_configured` (422) — не задан ключ LLM; `module_not_available` (422, `details.module`) — режим `semrush` автопоиска при выключенном или ненастроенном SemRush. Лимит расходов — см. «Расходы провайдеров и лимиты».
 
 MCP-ошибки возвращаются через `domain_errors()` (`mcp-server/research_panel_mcp/tools/common.py`). Подтверждение удаления: `delete_project` без `confirm=true` возвращает `confirmation_required`.
 
@@ -119,10 +126,11 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 ### Автоподбор из UI
 
-- Страница «Конкуренты» (`frontend/src/components/competitors/competitor-discovery.tsx`): кнопка «Найти конкурентов» запускает подбор; «Найти заново» — повтор, пока идёт поиск, кнопка показывает «Поиск идёт».
-- В блоке запуска видны статусы источников (Keys.so, SemRush, SerpAPI), список кандидатов с оценкой и причиной, а также счётчик «Авто».
+- Страница «Конкуренты» (`frontend/src/components/competitors/competitor-discovery.tsx`, хук `frontend/src/api/hooks/use-competitors.ts`): кнопка «Найти конкурентов» запускает подбор; «Найти заново» — повтор, пока идёт поиск, кнопка показывает «Поиск идёт».
+- В блоке запуска выбирается режим «SemRush по запросу» (`semrush`) или «Все источники» (`combined`), задаётся ВЧ-запрос (по умолчанию подставляется главный запрос проекта, есть подсказки из запросов проекта) и переключатель `include_keywords` («Автоматически добавить ключи конкурентов в запросы проекта», включён по умолчанию); рядом показаны включённые модули. Если SemRush выключен или не настроен, выводится предупреждение с переходом на «Все источники» или в «Модули» (вкладка `semrush`).
+- В результатах видны режим, запрос, статусы источников (`serpapi`, `keysso`, `semrush`, `semrush_query`, `keywords`), блок «Добавленные ключевые слова» (`stats.keywords`: добавлено, дубли, остаток до лимита 200, пропущено по лимиту, некорректные, список добавленных), список кандидатов с оценкой и причиной, счётчик авто-добавленных и калибровка.
 - Кандидаты принимаются или отклоняются кнопками; список авто-добавленных выводится отдельно.
-- Страница «Настройки» (`frontend/src/components/settings/competitor-discovery-settings.tsx`): исключаемые домены (по одному на строку, поддомены исключаются вместе с доменом) и порог авто-добавления от 0 до 1.
+- Страница «Настройки» (`frontend/src/components/settings/competitor-discovery-settings.tsx`): исключаемые домены (по одному на строку, поддомены исключаются вместе с доменом) и порог авто-добавления от 0 до 1; настройки провайдеров вынесены на страницу «Модули» (`/modules`).
 
 ### Калибровка по истории проекта
 
@@ -205,6 +213,12 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 - Включение мониторинга на проекте: `set_monitoring(project_id, enabled)` в MCP.
 - Ручной запуск: `run_monitoring(...)`.
 
+## Миграции
+
+- Схема БД ведётся Alembic в `backend/alembic/versions/`, ревизии `0001`–`0009`; применяются командой `alembic upgrade head` (в Compose сервис `migrations`).
+- `0009_provider_modules` добавляет колонку `competitor_discoveries.mode` (`String(32)`, по умолчанию `combined`) и обратима downgrade. Таблица `service_settings` не менялась: существующие строки, ключи, `enabled` и `extra` читаются без изменений. Модули и capability-маршруты описаны в [docs/modules.md](modules.md).
+- Остальные миграции: `0001` начальная схема, `0002` `site_url` и время создания прогона, `0003` diff мониторинга и системный актор, `0004` прокси сервисов и прокси страниц, `0005` контент-брифы, `0006` автопоиск конкурентов, `0007` калибровка автопоиска, `0008` расходы провайдеров.
+
 ## Секреты
 
 - `.env` содержит администратора, пароль, `MCP_TOKEN`, `SECRET_KEY` и параметры БД; файл исключён из git.
@@ -222,5 +236,5 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 ## Логи и аудит
 
 - MCP-вызовы журналируются (`calls.py`, `log_tool_call`): `tool`, `call_id`, `duration_ms`, `outcome`, `error_code` и безопасные аргументы из белого списка `SAFE_VALUE_ARGUMENTS`.
-- Действия пользователей пишутся в журнал аудита (`backend/research_panel/services/audit.py`, модель `models/audit_log.py`).
+- Действия пользователей пишутся в журнал аудита (`backend/research_panel/services/audit.py`, модель `models/audit_log.py`). Настройки модулей и сервисов: `settings.service.update` (payload: `fields`, маркеры `api_key`/`proxy_url` — `set` или `cleared`) и `settings.service.test` (`status`, `code`); изменения через MCP — с `actor=mcp`. Автопоиск и авто-ключи: `competitor.discover`, `competitor.recalibrate`, `query.add`.
 - Логи сервисов: `docker compose logs <сервис>` (`docker-compose.yml`).

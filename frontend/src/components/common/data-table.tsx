@@ -106,7 +106,7 @@ export function DataTable<TData>({
                   <TableRow className="hover:bg-transparent">
                     <TableCell
                       colSpan={row.getVisibleCells().length}
-                      className="bg-black/20 px-4 py-3"
+                      className="bg-control px-4 py-3"
                     >
                       {renderExpandedRow(row.original)}
                     </TableCell>

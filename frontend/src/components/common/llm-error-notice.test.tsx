@@ -15,7 +15,7 @@ describe("LlmErrorNotice", () => {
     expect(screen.getByText("LLM не настроена")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Настроить LLM/ })).toHaveAttribute(
       "href",
-      "/settings?project=1&tab=llm",
+      "/modules?project=1&tab=llm",
     );
   });
 
@@ -25,7 +25,7 @@ describe("LlmErrorNotice", () => {
     expect(screen.getByText("Модель недоступна")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Настроить LLM/ })).toHaveAttribute(
       "href",
-      "/settings?tab=llm",
+      "/modules?tab=llm",
     );
   });
 

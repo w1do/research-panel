@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Project } from "@/api/types";
+import { cn } from "@/lib/utils";
 
 interface ProjectSwitcherProps {
   projects: Project[];
@@ -25,11 +26,11 @@ export function ProjectSwitcher({
   onChange,
   className,
 }: ProjectSwitcherProps) {
-  if (isLoading) return <Skeleton className={className ?? "h-9 w-52"} />;
+  if (isLoading) return <Skeleton className={className ?? "h-8 w-36 rounded-full"} />;
 
   if (projects.length === 0) {
     return (
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-dashed border-white/10 px-3 text-xs text-muted-foreground">
+      <div className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 text-[11px] text-subtle">
         <FolderKanban className="size-3.5" />
         Нет проектов
       </div>
@@ -41,10 +42,16 @@ export function ProjectSwitcher({
       value={projectId !== null ? String(projectId) : undefined}
       onValueChange={(value) => onChange(Number(value))}
     >
-      <SelectTrigger className={className ?? "h-9 w-56 border-white/[0.08] bg-white/[0.03] text-sm"}>
-        <span className="flex min-w-0 items-center gap-2">
-          <FolderKanban className="size-3.5 shrink-0 text-primary" />
-          <SelectValue placeholder="Выберите проект" />
+      <SelectTrigger
+        aria-label="Проект"
+        className={cn(
+          "h-8 w-24 gap-1.5 rounded-full border-strong bg-surface-2 px-2.5 text-xs sm:w-52 sm:px-3 xl:w-64",
+          className,
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <FolderKanban className="size-3.5 shrink-0 text-subtle" aria-hidden />
+          <SelectValue placeholder="Проект" />
         </span>
       </SelectTrigger>
       <SelectContent align="end" className="w-64">
@@ -52,7 +59,7 @@ export function ProjectSwitcher({
           <SelectItem key={project.id} value={String(project.id)}>
             <span className="flex w-full items-center justify-between gap-3">
               <span className="truncate">{project.name}</span>
-              <span className="text-[11px] tabular-nums text-muted-foreground">
+              <span className="text-[10px] tabular-nums text-subtle">
                 {project.queries.length}
               </span>
             </span>

@@ -8,7 +8,8 @@ from typing import Annotated, Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 from research_panel.core.exceptions import DomainError
-from research_panel.models.enums import Actor
+from research_panel.models.enums import Actor, DiscoveryMode
+from research_panel.schemas.competitor_discovery import CompetitorDiscoveryStart
 
 from research_panel_mcp.runtime import ToolRuntime
 from research_panel_mcp.tools.common import domain_errors, tool_error
@@ -32,19 +33,50 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             int,
             Field(ge=1, le=900, description="Сколько секунд ждать при wait=true (до 900)."),
         ] = 120,
+        mode: Annotated[
+            DiscoveryMode,
+            Field(
+                description="Режим поиска: combined — все включённые источники и запросный сигнал "
+                "SemRush; semrush — только SemRush по запросу."
+            ),
+        ] = DiscoveryMode.COMBINED,
+        query: Annotated[
+            str | None,
+            Field(
+                max_length=300,
+                description="Высокочастотный запрос для сигнала SemRush; без значения берётся "
+                "главный запрос проекта.",
+            ),
+        ] = None,
+        include_keywords: Annotated[
+            bool,
+            Field(
+                description="Собирать ключи добавленных конкурентов и добавлять их в запросы проекта "
+                "до лимита 200."
+            ),
+        ] = True,
     ) -> dict[str, Any]:
-        """Запустить автоматический поиск конкурентов по выдаче, Keys.so и SemRush.
+        """Запустить автоматический поиск конкурентов и сбор их ключей.
 
-        Бэкенд сам собирает домены по ключам проекта, оценивает кандидатов и
-        добавляет сильных в реестр, остальных оставляет предложениями. Если
-        поиск уже идёт, инструмент подключается к нему по discovery_id из
-        ошибки discovery_in_progress, а не запускает второй. При wait=true
-        ждёт success, partial или error и возвращает запуск с кандидатами.
-        Вызывай, когда реестр конкурентов пуст или устарел; после — прими
-        кандидатов через accept_competitor_candidates.
+        Режим combined собирает домены по выдаче, Keys.so и SemRush, режим
+        semrush работает только по SemRush: `phrase_organic` по запросу и
+        пересечение доменов, если задан site_url. Бэкенд оценивает кандидатов
+        и добавляет сильных в реестр (не более 30 валидных), остальных оставляет
+        предложениями; при include_keywords=true ключи конкурентов добавляются
+        в запросы проекта до лимита 200. Если поиск уже идёт, инструмент
+        подключается к нему по discovery_id из ошибки discovery_in_progress.
+        При wait=true ждёт success, partial или error и возвращает запуск со
+        stats (включая stats.keywords) и кандидатами. Вызывай, когда реестр
+        конкурентов пуст или устарел; после — прими кандидатов через
+        accept_competitor_candidates.
         """
         with domain_errors():
-            discovery_id = await _start_or_find_running(runtime, project_id)
+            options = CompetitorDiscoveryStart(
+                mode=mode,
+                query=query,
+                include_keywords=include_keywords,
+            )
+            discovery_id = await _start_or_find_running(runtime, project_id, options)
             timed_out = False
             if wait:
                 detail, timed_out = await wait_for_discovery(
@@ -70,8 +102,10 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
 
         Без discovery_id отдаёт последний запуск проекта; с id — конкретный.
         Кандидаты идут от лучшего score к худшему с источниками и причиной.
-        Вызывай после discover_competitors, чтобы увидеть кандидатов, статусы
-        источников и ошибку запуска.
+        В ответе есть mode, stats (auto_added, suggestions, keywords с
+        добавленными ключами, дублями, пропуском по лимиту и остатком 200),
+        source_statuses (serpapi, keysso, semrush, semrush_query, keywords)
+        и ошибка запуска. Вызывай после discover_competitors.
         """
         with domain_errors():
             async with runtime.services() as services:
@@ -146,10 +180,18 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         return payload
 
 
-async def _start_or_find_running(runtime: ToolRuntime, project_id: int) -> int:
+async def _start_or_find_running(
+    runtime: ToolRuntime,
+    project_id: int,
+    payload: CompetitorDiscoveryStart,
+) -> int:
     async with runtime.services() as services:
         try:
-            started = await services.discoveries.start(project_id, actor=Actor.MCP)
+            started = await services.discoveries.start(
+                project_id,
+                actor=Actor.MCP,
+                payload=payload,
+            )
         except DomainError as error:
             if error.code != DISCOVERY_IN_PROGRESS:
                 raise

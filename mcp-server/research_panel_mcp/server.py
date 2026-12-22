@@ -37,6 +37,8 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
    test_service_connection показывают, готовы ли SerpAPI, Keys.so, SemRush и LLM;
    list_llm_models — доступные модели LLM. Ключи, прокси и base_url write-only:
    в ответах и логах только маски.
+   list_modules, get_module, update_module и test_module управляют модулями
+   провайдеров: enabled, настройки по схеме, проверка подключения.
 1. list_projects — найди нужный проект; если его нет, вызови create_project(name, queries).
    queries — ключевые фразы проекта, первая из них становится главной; site_url —
    адрес своего сайта для позиций и мониторинга.
@@ -58,11 +60,13 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
    get_monitoring_series — динамика позиций и видимости по дням,
    get_monitoring_diff — что изменилось с прошлого прогона.
 9. Конкуренты: discover_competitors запускает автопоиск по выдаче, Keys.so и
-   SemRush; при ошибке discovery_in_progress поиск уже идёт — возьми discovery_id
-   из details. get_competitor_discovery отдаёт запуск с кандидатами,
-   accept_competitor_candidates добавляет выбранных в реестр,
-   reject_competitor_candidates отклоняет. У добавленных конкурентов есть source,
-   score, best_url и discovered_at.
+   SemRush (mode=combined) или только по SemRush по ВЧ-запросу (mode=semrush,
+   query); include_keywords=true собирает ключи конкурентов в запросы проекта
+   до лимита 200. При ошибке discovery_in_progress поиск уже идёт — возьми
+   discovery_id из details. get_competitor_discovery отдаёт запуск с
+   кандидатами, source_statuses и stats.keywords; accept_competitor_candidates
+   добавляет выбранных в реестр, reject_competitor_candidates отклоняет.
+   У добавленных конкурентов есть source, score, best_url и discovered_at.
 
 Правила:
 - Все изменения выполняются от имени actor=mcp и triggered_by=mcp, попадают в audit_log.
@@ -72,7 +76,8 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
 - Ошибки домена приходят как isError; текст начинается с кода, затем идёт сообщение
   и details, если они есть: not_found, validation_failed, limit_exceeded,
   run_in_progress, discovery_in_progress, snapshot_not_found, sources_not_configured,
-  llm_not_configured, provider_error, confirmation_required. internal — непредвиденная ошибка сервера
+  module_not_available, llm_not_configured, provider_error, confirmation_required.
+  internal — непредвиденная ошибка сервера
   с call_id для поддержки. Неверный или отсутствующий токен отсекается до вызова
   инструментов: HTTP 401 с кодом unauthorized.\
 """

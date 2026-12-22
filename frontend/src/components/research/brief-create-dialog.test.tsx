@@ -124,7 +124,7 @@ describe("BriefCreateDialog", () => {
     expect(await screen.findByText("LLM не настроена")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Настроить LLM/ })).toHaveAttribute(
       "href",
-      "/settings?project=1&tab=llm",
+      "/modules?project=1&tab=llm",
     );
   });
 });

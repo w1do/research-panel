@@ -60,6 +60,6 @@ describe("AnalysisExcluded", () => {
     renderWithProviders(<AnalysisExcluded items={items} />);
 
     const badges = screen.getAllByText("Неоднозначное слово темы");
-    expect(badges.some((badge) => badge.className.includes("bg-warning/10"))).toBe(true);
+    expect(badges.some((badge) => badge.className.includes("text-orange"))).toBe(true);
   });
 });

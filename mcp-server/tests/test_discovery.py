@@ -431,3 +431,106 @@ async def test_recalibrate_competitor_discovery(
     entries = await audit_entries(database)
     assert entries[-1]["action"] == "competitor.recalibrate"
     assert entries[-1]["actor"] == "mcp"
+
+
+async def test_discover_competitors_semrush_mode_with_keywords(
+    server_url: str,
+    database: Database,
+    backend_settings: Settings,
+    fake_dispatcher: FakeDispatcher,
+) -> None:
+    async with mcp_client(server_url) as session:
+        await call_tool(
+            session,
+            "update_module",
+            {"module_id": "semrush", "settings": {"api_key": "sk-test-semrush"}},
+        )
+        project = await _create_project(session, "SemRush автопоиск", site_url=None)
+        base_hook = _discovery_hook(backend_settings, ["alpha.ru"])
+
+        async def hook(discovery_id: int) -> None:
+            await base_hook(discovery_id)
+            handle = Database.create(backend_settings.database_url)
+            try:
+                async with handle.session() as db:
+                    discovery = await db.get(CompetitorDiscovery, discovery_id)
+                    assert discovery is not None
+                    discovery.stats = {
+                        "candidates": 50,
+                        "auto_added": 10,
+                        "suggestions": 40,
+                        "keywords": {
+                            "status": "success",
+                            "added": 2,
+                            "duplicates": 1,
+                            "skipped_limit": 0,
+                            "remaining": 197,
+                            "added_items": ["ключ 1", "ключ 2"],
+                        },
+                    }
+                    discovery.source_statuses = {
+                        "serpapi": {"status": "disabled", "items": 0},
+                        "keysso": {"status": "disabled", "items": 0},
+                        "semrush": {"status": "disabled", "items": 0},
+                        "semrush_query": {"status": "success", "items": 50},
+                        "keywords": {"status": "success", "items": 2},
+                    }
+                    await db.commit()
+            finally:
+                await handle.dispose()
+
+        fake_dispatcher.discovery_hook = hook
+        discovery = await call_tool(
+            session,
+            "discover_competitors",
+            {
+                "project_id": project["id"],
+                "mode": "semrush",
+                "query": "разработка ии агентов",
+                "include_keywords": True,
+                "wait": True,
+                "timeout_seconds": 10,
+            },
+        )
+        latest = await call_tool(
+            session,
+            "get_competitor_discovery",
+            {"project_id": project["id"]},
+        )
+
+    assert discovery["mode"] == "semrush"
+    assert discovery["status"] == "success"
+    assert discovery["stats"]["keywords"]["added"] == 2
+    assert discovery["stats"]["keywords"]["added_items"] == ["ключ 1", "ключ 2"]
+    assert discovery["stats"]["keywords"]["remaining"] == 197
+    assert discovery["source_statuses"]["semrush_query"]["status"] == "success"
+    assert discovery["source_statuses"]["keywords"]["status"] == "success"
+    assert discovery["candidates"][0]["domain"] == "alpha.ru"
+    assert latest["mode"] == "semrush"
+    assert latest["stats"]["keywords"]["duplicates"] == 1
+
+
+async def test_discover_competitors_semrush_mode_requires_configured_module(
+    server_url: str,
+    fake_dispatcher: FakeDispatcher,
+) -> None:
+    async with mcp_client(server_url) as session:
+        project = await _create_project(session, "SemRush выключен", site_url=None)
+        result = await session.call_tool(
+            "discover_competitors",
+            {
+                "project_id": project["id"],
+                "mode": "semrush",
+                "query": "разработка ии агентов",
+            },
+        )
+        tools = await session.list_tools()
+
+    assert result.isError
+    text = text_of(result)
+    assert "module_not_available:" in text
+    assert "semrush" in text
+    assert fake_dispatcher.dispatched_discoveries == []
+    discover = next(tool for tool in tools.tools if tool.name == "discover_competitors")
+    properties = discover.inputSchema["properties"]
+    assert {"mode", "query", "include_keywords"} <= set(properties)

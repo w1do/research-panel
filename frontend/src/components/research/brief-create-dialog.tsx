@@ -117,7 +117,7 @@ export function BriefCreateDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" />
+            <Sparkles className="size-4 text-subtle" />
             Новый контент-бриф
           </DialogTitle>
           <DialogDescription>
@@ -144,8 +144,8 @@ export function BriefCreateDialog({
               </Select>
             </div>
           ) : fixedClusterId ? (
-            <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-xs text-muted-foreground">
-              Кластер: <span className="text-foreground/80">{cluster?.name ?? fixedClusterId}</span>
+            <div className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
+              Кластер: <span className="text-foreground">{cluster?.name ?? fixedClusterId}</span>
             </div>
           ) : null}
 

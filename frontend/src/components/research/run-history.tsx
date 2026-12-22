@@ -24,8 +24,8 @@ export function RunHistory({
   retryingRunId,
 }: RunHistoryProps) {
   return (
-    <section className="glass-panel overflow-hidden">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3.5">
+    <section className="panel overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
         <div className="flex items-center gap-2">
           <History className="size-4 text-muted-foreground" />
           <h3 className="text-sm font-medium text-foreground">История прогонов</h3>
@@ -52,25 +52,25 @@ export function RunHistory({
                 className={cn(
                   "group flex items-stretch gap-1 rounded-lg border transition-colors",
                   active
-                    ? "border-primary/25 bg-primary/[0.06]"
-                    : "border-transparent hover:bg-white/[0.03]",
+                    ? "border-strong bg-surface-3"
+                    : "border-transparent hover:bg-surface-3",
                 )}
               >
                 <button
                   type="button"
                   onClick={() => onSelect(run.id)}
-                  className="min-w-0 flex-1 px-2.5 py-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="min-w-0 flex-1 px-2.5 py-2.5 text-left   "
                 >
                   <div className="flex items-center justify-between gap-2">
                     <RunStatusBadge status={run.status} />
-                    <span className="text-[10px] tabular-nums text-muted-foreground/60">
+                    <span className="text-[10px] tabular-nums text-subtle">
                       #{run.id}
                     </span>
                   </div>
                   <p className="mt-1.5 truncate text-xs text-foreground" title={run.query_text ?? "Без запроса"}>
                     {run.query_text ?? "Без запроса"}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground/70">
+                  <p className="mt-0.5 text-[10px] text-subtle">
                     {formatDateTime(run.started_at)}
                   </p>
                 </button>
@@ -78,7 +78,7 @@ export function RunHistory({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-7 text-muted-foreground/50 hover:text-foreground"
+                    className="size-7 text-subtle hover:text-foreground"
                     onClick={() => onRetry(run.id)}
                     disabled={retryingRunId === run.id}
                     aria-label={`Повторить прогон #${run.id}`}
@@ -96,7 +96,7 @@ export function RunHistory({
           })}
         </ul>
       )}
-      <div className="border-t border-white/[0.06] px-4 py-2.5">
+      <div className="border-t border-border px-4 py-2.5">
         <Link
           to="/monitoring"
           className="text-[11px] text-muted-foreground transition-colors hover:text-primary"

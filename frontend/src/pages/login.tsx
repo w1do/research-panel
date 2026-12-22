@@ -72,50 +72,37 @@ export function LoginPage() {
   });
 
   return (
-    <div className="relative min-h-dvh overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 grid-lines opacity-60" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 noise opacity-50" aria-hidden />
-      <div
-        className="pointer-events-none absolute -left-40 top-1/4 size-[520px] rounded-full bg-primary/[0.07] blur-[130px] animate-pulse-glow"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute -right-40 -top-24 size-[460px] rounded-full bg-accent/[0.09] blur-[140px] animate-pulse-glow"
-        aria-hidden
-      />
-
-      <div className="relative mx-auto grid min-h-dvh max-w-[1240px] items-center gap-12 px-5 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
+    <div className="min-h-dvh bg-background text-foreground">
+      <div className="mx-auto grid grid-cols-1 min-h-dvh max-w-[1240px] items-center gap-12 px-5 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
         <section className="hidden lg:block">
           <div className="flex items-center gap-3">
             <BrandMark />
             <div>
-              <p className="font-display text-[13px] font-semibold tracking-[0.16em] text-foreground">
-                RESEARCH PANEL
-              </p>
-              <p className="text-[11px] text-muted-foreground">SEO workspace</p>
+              <p className="text-[13px] font-semibold text-foreground">Research Panel</p>
+              <p className="text-[10px] text-subtle">SEO workspace</p>
             </div>
           </div>
 
-          <h1 className="mt-14 max-w-xl font-display text-[44px] font-semibold leading-[1.08] tracking-[-0.04em]">
-            <span className="text-gradient">Исследование выдачи</span>
+          <h1 className="mt-14 max-w-xl text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-foreground">
+            Исследование выдачи
             <br />
             без разрозненных таблиц
           </h1>
-          <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-muted-foreground">
+          <p className="mt-5 max-w-lg text-sm leading-relaxed text-muted-foreground">
             Проекты, конкуренты, семантика и рекомендации для контента — в одном
             рабочем пространстве. Результаты прогонов сохраняются и сравниваются
             во времени.
           </p>
 
-          <div className="mt-12 space-y-5 border-t border-white/[0.07] pt-8">
+          <div className="mt-12 space-y-5 border-t border-border pt-8">
             {FEATURES.map((feature) => (
               <div key={feature.title} className="flex gap-4">
-                <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-                  <feature.icon className="size-4 text-primary" />
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface-2">
+                  <feature.icon className="size-4 text-subtle" strokeWidth={1.75} />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-foreground">{feature.title}</p>
-                  <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
+                  <p className="text-[13px] font-medium text-foreground">{feature.title}</p>
+                  <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
                     {feature.text}
                   </p>
                 </div>
@@ -123,33 +110,27 @@ export function LoginPage() {
             ))}
           </div>
 
-          <p className="mt-12 text-[11px] uppercase tracking-[0.16em] text-muted-foreground/60">
+          <p className="mt-12 text-[10px] text-subtle">
             Локальный контур · доступ для администратора
           </p>
         </section>
 
-        <section className="mx-auto w-full max-w-[430px]">
+        <main className="mx-auto w-full max-w-[420px]">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <BrandMark />
             <div>
-              <p className="font-display text-[13px] font-semibold tracking-[0.16em] text-foreground">
-                RESEARCH PANEL
-              </p>
-              <p className="text-[11px] text-muted-foreground">SEO workspace</p>
+              <p className="text-[13px] font-semibold text-foreground">Research Panel</p>
+              <p className="text-[10px] text-subtle">SEO workspace</p>
             </div>
           </div>
 
-          <div className="glass-panel-strong relative overflow-hidden p-7 sm:p-8">
-            <div
-              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent"
-              aria-hidden
-            />
+          <div className="panel-strong p-7 sm:p-8">
             <div className="mb-7">
               <p className="eyebrow">Вход</p>
-              <h2 className="mt-2 font-display text-2xl font-semibold tracking-[-0.03em]">
+              <h2 className="mt-2 text-[22px] font-medium tracking-[-0.02em] text-foreground">
                 Панель ресерча
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-base leading-relaxed text-muted-foreground nav:text-xs">
                 Используйте данные администратора из окружения сервера.
               </p>
             </div>
@@ -166,7 +147,7 @@ export function LoginPage() {
                   {...register("email")}
                 />
                 {errors.email ? (
-                  <p className="text-xs text-destructive">{errors.email.message}</p>
+                  <p className="text-[11px] text-red">{errors.email.message}</p>
                 ) : null}
               </div>
 
@@ -185,23 +166,23 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+                    className="tap-target absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-subtle transition-colors hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white"
                     aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
                   >
                     {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </button>
                 </div>
                 {errors.password ? (
-                  <p className="text-xs text-destructive">{errors.password.message}</p>
+                  <p className="text-[11px] text-red">{errors.password.message}</p>
                 ) : null}
               </div>
 
               {serverError ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/[0.07] px-3 py-2.5 text-sm text-destructive"
+                  className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/[0.06] px-3 py-2.5 text-xs text-red"
                 >
-                  <LockKeyhole className="mt-0.5 size-4 shrink-0" />
+                  <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
                   <span>{serverError}</span>
                 </div>
               ) : null}
@@ -214,11 +195,11 @@ export function LoginPage() {
             </form>
           </div>
 
-          <p className="mt-5 text-center text-[11px] leading-relaxed text-muted-foreground/60">
+          <p className="mt-5 text-center text-xs leading-relaxed text-subtle nav:text-[10px]">
             Сессия хранится локально в браузере. При истечении токена потребуется
             повторный вход.
           </p>
-        </section>
+        </main>
       </div>
     </div>
   );

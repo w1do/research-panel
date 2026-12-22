@@ -160,6 +160,18 @@ def test_migration_0004_service_region_and_pages_proxy(migrated_database: None) 
     assert "pages_proxy_url_encrypted" in app_columns
 
 
+def test_migration_0009_adds_discovery_mode(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        column = connection.execute(
+            "SELECT column_default, is_nullable FROM information_schema.columns "
+            "WHERE table_name = 'competitor_discoveries' AND column_name = 'mode'"
+        ).fetchone()
+
+    assert column is not None
+    assert "'combined'" in str(column[0])
+    assert column[1] == "NO"
+
+
 def test_migration_0004_downgrade_and_upgrade() -> None:
     from sqlalchemy.engine import make_url
 

@@ -39,11 +39,19 @@ class QueryService:
         return [QueryRead.model_validate(query) for query in queries]
 
     async def add_queries(
-        self, project_id: int, values: str | Iterable[str], *, actor: Actor
+        self,
+        project_id: int,
+        values: str | Iterable[str],
+        *,
+        actor: Actor,
+        split: bool = True,
     ) -> QueryBulkResult:
         """Add queries in bulk, skipping case-insensitive duplicates."""
-        project = await self._require_project(project_id)
-        terms = split_terms(values)
+        project = await self._projects.get_for_update(project_id)
+        if project is None:
+            message = "Проект не найден"
+            raise NotFound(message)
+        terms = split_terms(values) if split else _raw_terms(values)
         if not terms:
             message = "Добавьте хотя бы один ключевой запрос"
             raise ValidationFailed(message)
@@ -178,3 +186,8 @@ class QueryService:
             message = "Проект не найден"
             raise NotFound(message)
         return project
+
+
+def _raw_terms(values: str | Iterable[str]) -> list[str]:
+    chunks = [values] if isinstance(values, str) else list(values)
+    return [chunk.strip() for chunk in chunks if chunk.strip()]

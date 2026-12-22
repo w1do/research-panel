@@ -81,11 +81,11 @@ export function ProviderSpendCard() {
   };
 
   return (
-    <section className="glass-panel overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+    <section className="panel overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-            <Gauge className="size-4 text-primary" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+            <Gauge className="size-4 text-subtle" />
           </div>
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground">Расходы провайдеров</h3>
@@ -130,7 +130,7 @@ export function ProviderSpendCard() {
               return (
                 <div key={item.provider} className="space-y-1.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                    <span className="font-medium text-foreground/90">{TITLES[item.provider] ?? item.provider}</span>
+                    <span className="font-medium text-foreground">{TITLES[item.provider] ?? item.provider}</span>
                     <span className="tabular-nums text-muted-foreground">
                       {formatNumber(item.credits)} / {item.limit === null ? "∞" : formatNumber(item.limit)} кредитов
                       {" · "}
@@ -138,7 +138,7 @@ export function ProviderSpendCard() {
                     </span>
                   </div>
                   <div
-                    className="relative h-2 overflow-hidden rounded-full bg-white/[0.06]"
+                    className="relative h-2 overflow-hidden rounded-full bg-surface-3"
                     role="progressbar"
                     aria-label={`Расходы ${TITLES[item.provider] ?? item.provider}`}
                     aria-valuemin={0}
@@ -162,7 +162,7 @@ export function ProviderSpendCard() {
           </div>
         ) : null}
 
-        <div className="grid gap-3 border-t border-white/[0.06] pt-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2 xl:grid-cols-5">
           {PROVIDERS.map((provider) => (
             <div key={provider} className="space-y-1.5">
               <Label htmlFor={`spend-limit-${provider}`}>{TITLES[provider]}, кредитов</Label>

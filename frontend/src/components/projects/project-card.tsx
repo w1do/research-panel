@@ -60,34 +60,29 @@ export function ProjectCard({
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.022] p-5 backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/25 hover:bg-white/[0.035] hover:shadow-[0_24px_60px_-40px_hsl(var(--primary)/0.65)]",
+        "panel group relative flex flex-col overflow-hidden p-5 transition-colors hover:border-strong",
         className,
       )}
       style={style}
     >
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent opacity-0 transition-opacity group-hover:opacity-100"
-        aria-hidden
-      />
-
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
             to={routeTo(ROUTES.research, { project: project.id })}
             className="group/link inline-flex items-center gap-1.5"
           >
-            <h3 className="truncate font-display text-[17px] font-semibold tracking-[-0.02em] text-foreground">
+            <h3 className="truncate text-base font-semibold tracking-[-0.01em] text-foreground nav:text-[15px]">
               {project.name}
             </h3>
-            <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/0 transition-all group-hover/link:text-primary" />
+            <ArrowUpRight className="size-3.5 shrink-0 text-transparent transition-all group-hover/link:text-primary" />
           </Link>
           {project.site_domain ? (
-            <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-primary/80">
+            <p className="mt-1 flex items-center gap-1.5 font-mono text-[10px] text-subtle">
               <Globe2 className="size-3" />
               {project.site_domain}
             </p>
           ) : null}
-          <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-base leading-relaxed text-muted-foreground nav:text-[13px]">
             {project.description || "Описание не задано"}
           </p>
         </div>
@@ -149,42 +144,42 @@ export function ProjectCard({
 
       <div className="mt-4 space-y-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <MapPin className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <MapPin className="size-3.5 shrink-0 text-subtle" />
           <span className="truncate">{location || "Регион не задан"}</span>
         </span>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
-            <Globe2 className="size-3.5 text-muted-foreground/70" />
+            <Globe2 className="size-3.5 text-subtle" />
             {project.search_engine === "yandex" ? "Яндекс" : "Google"}
-            <span className="text-muted-foreground/40">·</span>
+            <span className="text-subtle">·</span>
             {project.device === "mobile" ? "mobile" : "desktop"}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <Languages className="size-3.5 text-muted-foreground/70" />
+            <Languages className="size-3.5 text-subtle" />
             {(project.language || "—").toUpperCase()}
           </span>
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-2 divide-x divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/20">
+      <div className="mt-5 grid grid-cols-2 divide-x divide-border rounded-xl border border-border bg-surface-2">
         <div className="px-3.5 py-3">
-          <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground/70">
+          <p className="text-[10px] text-subtle">
             Запросы
           </p>
-          <p className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
+          <p className="mt-1 text-[18px] font-medium tabular-nums tracking-[-0.01em] text-foreground">
             {project.queries.length}
           </p>
         </div>
         <div className="px-3.5 py-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground/70">
+            <p className="text-[10px] text-subtle">
               Конкуренты
             </p>
             <Badge variant={competitorsReady ? "success" : "warning"} className="px-1.5 py-0 text-[10px]">
               {competitorsReady ? "готово" : `< ${COMPETITOR_LIMITS.min}`}
             </Badge>
           </div>
-          <p className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
+          <p className="mt-1 text-[18px] font-medium tabular-nums tracking-[-0.01em] text-foreground">
             {project.competitors_count}
             <span className="ml-1 text-xs font-normal text-muted-foreground">
               / {COMPETITOR_LIMITS.max}
@@ -193,9 +188,9 @@ export function ProjectCard({
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4">
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
         <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground/60">
+          <p className="text-[10px] text-subtle">
             Последний прогон
           </p>
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2">
@@ -216,7 +211,7 @@ export function ProjectCard({
           htmlFor={monitoringId}
           className="flex shrink-0 cursor-pointer flex-col items-end gap-1.5"
         >
-          <span className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground/70">
+          <span className="text-[10px] text-subtle">
             Мониторинг
           </span>
           <span className="flex items-center gap-2">

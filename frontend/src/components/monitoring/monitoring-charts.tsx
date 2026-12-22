@@ -16,29 +16,31 @@ import type { MonitoringSeries } from "@/api/types";
 import { formatDate, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+const OWN_COLOR = "#68A0F8";
+
 const PALETTE = [
-  "#22d3ee",
-  "#a78bfa",
-  "#38bdf8",
-  "#f472b6",
-  "#2dd4bf",
-  "#fb923c",
-  "#facc15",
-  "#94a3b8",
-  "#818cf8",
-  "#4ade80",
+  "#9A9A9B",
+  "#B898F8",
+  "#F0C020",
+  "#48C880",
+  "#FF812E",
+  "#7D7D7E",
+  "#C7C7C9",
+  "#8A8A8C",
+  "#D4D4D6",
+  "#6B6B6D",
 ];
 
 const TOOLTIP_STYLE = {
-  background: "#080d17",
-  border: "1px solid rgba(255,255,255,0.1)",
-  borderRadius: 12,
-  fontSize: 12,
-  color: "#e2e8f0",
-  boxShadow: "0 18px 50px -20px #000",
+  background: "#2A2A2C",
+  border: "1px solid #3A3A3C",
+  borderRadius: 999,
+  padding: "6px 10px",
+  fontSize: 10,
+  color: "#FFFFFF",
 } as const;
 
-const AXIS_STYLE = { fontSize: 11, fill: "hsl(215 18% 58%)" } as const;
+const AXIS_STYLE = { fontSize: 9, fill: "#7D7D7E" } as const;
 
 type ChartRow = Record<string, string | number | null> & { date: string };
 
@@ -59,10 +61,10 @@ function ChartFrame({
     <Card className={cn("overflow-hidden", className)}>
       <CardHeader className="pb-2">
         <div className="flex items-center gap-2">
-          <Icon className="size-4 text-primary" />
-          <CardTitle className="text-sm">{title}</CardTitle>
+          <Icon className="size-4 text-subtle" strokeWidth={1.75} />
+          <CardTitle className="text-[13px] font-medium">{title}</CardTitle>
         </div>
-        <CardDescription className="text-xs">{description}</CardDescription>
+        <CardDescription className="text-[10px]">{description}</CardDescription>
       </CardHeader>
       <div className="h-[248px] px-2 pb-4">{children}</div>
     </Card>
@@ -80,16 +82,16 @@ function FlatPlaceholder({ note }: { note: string }) {
           <Line
             type="monotone"
             dataKey="value"
-            stroke="hsl(215 25% 30%)"
-            strokeDasharray="5 6"
-            strokeWidth={1.5}
+            stroke="#2A2A2C"
+            strokeDasharray="4 6"
+            strokeWidth={1}
             dot={false}
             isAnimationActive={false}
           />
         </LineChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <p className="rounded-full border border-white/[0.07] bg-[#05080f]/80 px-3 py-1 text-[11px] text-muted-foreground">
+        <p className="rounded-full border border-border bg-surface-2 px-3 py-1 text-[10px] text-subtle">
           {note}
         </p>
       </div>
@@ -98,7 +100,7 @@ function FlatPlaceholder({ note }: { note: string }) {
 }
 
 function domainColor(domain: string, ownDomain: string | null, index: number): string {
-  if (domain === ownDomain) return "#22d3ee";
+  if (domain === ownDomain) return OWN_COLOR;
   return PALETTE[(index + 1) % PALETTE.length];
 }
 
@@ -123,7 +125,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
       return row;
     });
 
-    const visibilityRows = uniqueDates.map((date) => {
+    const visibilityRows: ChartRow[] = uniqueDates.map((date) => {
       const row: ChartRow = { date };
       for (const domain of uniqueDomains) {
         const point = lookup.get(`${date}|${domain}`);
@@ -154,12 +156,12 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
 
   const commonTooltip = {
     contentStyle: TOOLTIP_STYLE,
-    labelStyle: { color: "#94a3b8", marginBottom: 4 },
-    itemStyle: { color: "#e2e8f0" },
+    labelStyle: { color: "#9A9A9B", fontSize: 9, marginBottom: 2 },
+    itemStyle: { color: "#FFFFFF", fontSize: 10 },
   };
 
   const legendStyle = {
-    wrapperStyle: { fontSize: 11, color: "hsl(215 18% 64%)", paddingTop: 6 },
+    wrapperStyle: { fontSize: 9, color: "#9A9A9B", paddingTop: 4 },
   };
 
   return (
@@ -178,7 +180,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
           {hasData ? (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={positions} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} />
+                <CartesianGrid strokeDasharray="2 4" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatDate}
@@ -202,7 +204,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                     String(name),
                   ]}
                 />
-                <Legend {...legendStyle} />
+                <Legend {...legendStyle} iconType="circle" iconSize={6} />
                 {domains.map((domain, index) => (
                   <Line
                     key={domain}
@@ -210,9 +212,10 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                     dataKey={domain}
                     name={domain}
                     stroke={domainColor(domain, series.own_domain, index)}
-                    strokeWidth={domain === series.own_domain ? 2.6 : 1.4}
+                    strokeWidth={domain === series.own_domain ? 2 : 1}
                     strokeOpacity={domain === series.own_domain ? 1 : 0.7}
                     dot={false}
+                    activeDot={{ r: 2.5 }}
                     connectNulls
                     isAnimationActive={false}
                   />
@@ -228,7 +231,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
           {hasData ? (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={visibility} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} />
+                <CartesianGrid strokeDasharray="2 4" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatDate}
@@ -251,7 +254,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                     String(name),
                   ]}
                 />
-                <Legend {...legendStyle} />
+                <Legend {...legendStyle} iconType="circle" iconSize={6} />
                 {domains.map((domain, index) => (
                   <Line
                     key={domain}
@@ -259,9 +262,10 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                     dataKey={domain}
                     name={domain}
                     stroke={domainColor(domain, series.own_domain, index)}
-                    strokeWidth={domain === series.own_domain ? 2.4 : 1.2}
+                    strokeWidth={domain === series.own_domain ? 2 : 1}
                     strokeOpacity={domain === series.own_domain ? 1 : 0.55}
                     dot={false}
+                    activeDot={{ r: 2.5 }}
                     connectNulls
                     isAnimationActive={false}
                   />
@@ -282,7 +286,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
           {hasData ? (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={keywords} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 4" vertical={false} />
+                <CartesianGrid strokeDasharray="2 4" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatDate}
@@ -302,7 +306,7 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                   labelFormatter={(value) => formatDate(String(value))}
                   formatter={(value, name) => [String(value), String(name)]}
                 />
-                <Legend {...legendStyle} />
+                <Legend {...legendStyle} iconType="circle" iconSize={6} />
                 {domains.map((domain, index) => (
                   <Line
                     key={domain}
@@ -310,9 +314,10 @@ export function MonitoringCharts({ series }: MonitoringChartsProps) {
                     dataKey={domain}
                     name={domain}
                     stroke={domainColor(domain, series.own_domain, index)}
-                    strokeWidth={domain === series.own_domain ? 2.4 : 1.3}
+                    strokeWidth={domain === series.own_domain ? 2 : 1}
                     strokeOpacity={domain === series.own_domain ? 1 : 0.6}
                     dot={false}
+                    activeDot={{ r: 2.5 }}
                     connectNulls
                     isAnimationActive={false}
                   />

@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -54,7 +55,6 @@ import {
 } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { ROUTES } from "@/lib/routes";
-import { cn } from "@/lib/utils";
 
 type DetailLevel = "minimal" | "extended";
 
@@ -77,7 +77,7 @@ function QueryOverviewTable({
         accessorKey: "text",
         header: "Запрос",
         cell: ({ row }) => (
-          <span className="flex items-center gap-1.5 text-[13px] text-foreground/90">
+          <span className="flex items-center gap-1.5 text-[13px] text-foreground">
             {row.original.is_main ? <Star className="size-3 fill-primary text-primary" /> : null}
             {row.original.text}
           </span>
@@ -105,7 +105,7 @@ function QueryOverviewTable({
           row.original.summary ? (
             <DiffSummaryChips summary={row.original.summary} compact />
           ) : (
-            <span className="text-[11px] text-muted-foreground/60">Первый снимок</span>
+            <span className="text-[11px] text-subtle">Первый снимок</span>
           ),
       },
       {
@@ -123,7 +123,7 @@ function QueryOverviewTable({
               </span>
             </div>
           ) : (
-            <span className="text-[11px] text-muted-foreground/60">Нет прогонов</span>
+            <span className="text-[11px] text-subtle">Нет прогонов</span>
           ),
       },
       {
@@ -135,7 +135,7 @@ function QueryOverviewTable({
             <Button
               variant="ghost"
               size="icon"
-              className="size-8 text-muted-foreground/60 hover:text-primary"
+              className="size-8 text-subtle hover:text-primary"
               onClick={() => onRunQuery(row.original.query_id)}
               disabled={isStarting}
               aria-label={`Запустить мониторинг: ${row.original.text}`}
@@ -292,17 +292,13 @@ export function MonitoringPage() {
   const series = seriesQuery.data;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="eyebrow">Мониторинг · {project.name}</p>
-          <h2 className="page-title mt-1.5">Динамика позиций</h2>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Ежедневные снимки выдачи и семантики. Позиции, состав ТОПа, мета-теги
-            и ключи сравниваются с предыдущим прогоном.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <p className="max-w-2xl text-base leading-relaxed text-muted-foreground nav:text-xs">
+          {project.name} · ежедневные снимки выдачи и семантики. Позиции, состав ТОПа,
+          мета-теги и ключи сравниваются с предыдущим прогоном.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             onClick={() => void handleRunNow()}
@@ -322,7 +318,7 @@ export function MonitoringPage() {
             </Link>
           </Button>
         </div>
-      </header>
+      </div>
 
       {configError ? <ConfigRequiredNotice code={configError} projectId={projectId} /> : null}
 
@@ -345,10 +341,10 @@ export function MonitoringPage() {
         </div>
       ) : null}
 
-      <section className="glass-panel flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+      <section className="panel flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03]">
-            <CalendarClock className="size-4 text-primary" />
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2">
+            <CalendarClock className="size-4 text-subtle" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -376,8 +372,8 @@ export function MonitoringPage() {
         </div>
       </section>
 
-      <section className="glass-panel overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+      <section className="panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground">Запросы проекта</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -427,28 +423,20 @@ export function MonitoringPage() {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-white/[0.08] bg-black/20 p-0.5">
-              {PERIODS.map((period) => (
-                <button
-                  key={period}
-                  type="button"
-                  onClick={() => setDays(period)}
-                  className={cn(
-                    "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-                    days === period
-                      ? "bg-white/[0.08] text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {period} дн.
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<number>
+              label="Период"
+              value={days}
+              onChange={setDays}
+              options={PERIODS.map((period) => ({
+                value: period,
+                label: `${period} дн.`,
+              }))}
+            />
             <Select
               value={queryId ? String(queryId) : "all"}
               onValueChange={(value) => setQueryId(value === "all" ? null : Number(value))}
             >
-              <SelectTrigger className="h-9 w-56" aria-label="Фильтр по запросу">
+              <SelectTrigger className="w-44 xl:w-56" aria-label="Фильтр по запросу">
                 <SelectValue placeholder="Все запросы" />
               </SelectTrigger>
               <SelectContent>
@@ -460,28 +448,15 @@ export function MonitoringPage() {
                 ))}
               </SelectContent>
             </Select>
-            <div className="inline-flex rounded-lg border border-white/[0.08] bg-black/20 p-0.5">
-              {(
-                [
-                  { value: "minimal", label: "Минимально" },
-                  { value: "extended", label: "Расширенно" },
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setDetail(option.value)}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    detail === option.value
-                      ? "bg-white/[0.08] text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl<DetailLevel>
+              label="Детализация"
+              value={detail}
+              onChange={setDetail}
+              options={[
+                { value: "minimal", label: "Минимально" },
+                { value: "extended", label: "Расширенно" },
+              ]}
+            />
           </div>
         </div>
 
@@ -498,11 +473,11 @@ export function MonitoringPage() {
         ) : null}
       </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
         <MonitoringRuns runs={runs} selectedRunId={activeRunId} onSelect={setSelectedRunId} />
 
-        <section className="glass-panel min-h-[360px] p-5 sm:p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
+        <section className="panel min-h-[360px] min-w-0 p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div>
               <h3 className="font-display text-sm font-semibold text-foreground">
                 Детали снимка
@@ -512,7 +487,7 @@ export function MonitoringPage() {
               </p>
             </div>
             {activeRunId ? (
-              <span className="text-[11px] tabular-nums text-muted-foreground/60">
+              <span className="text-[11px] tabular-nums text-subtle">
                 #{activeRunId}
               </span>
             ) : null}

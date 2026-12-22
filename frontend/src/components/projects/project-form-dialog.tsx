@@ -213,7 +213,7 @@ export function ProjectFormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="h-[min(90vh,900px)] max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-0">
-        <DialogHeader className="border-b border-white/[0.06] px-6 py-5">
+        <DialogHeader className="border-b border-border px-6 py-5">
           <DialogTitle>{isEdit ? "Настройки проекта" : "Новый проект"}</DialogTitle>
           <DialogDescription>
             {isEdit
@@ -297,13 +297,13 @@ export function ProjectFormDialog({
                     {queriesPreview.slice(0, 12).map((query) => (
                       <span
                         key={query}
-                        className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-foreground/80"
+                        className="rounded-full border border-border bg-surface-2 px-2.5 py-1 text-xs text-foreground"
                       >
                         {query}
                       </span>
                     ))}
                     {queriesPreview.length > 12 ? (
-                      <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-xs text-muted-foreground">
+                      <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
                         +{queriesPreview.length - 12}
                       </span>
                     ) : null}
@@ -314,7 +314,7 @@ export function ProjectFormDialog({
               <QueryManager project={project} />
             )}
 
-            <div className="space-y-3 border-t border-white/[0.06] pt-5">
+            <div className="space-y-3 border-t border-border pt-5">
               <div>
                 <p className="text-sm font-medium">Параметры поиска</p>
                 <p className="text-xs text-muted-foreground">
@@ -500,7 +500,7 @@ export function ProjectFormDialog({
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-2 px-4 py-3">
               <div>
                 <p className="text-sm font-medium">Ежедневный мониторинг</p>
                 <p className="text-xs text-muted-foreground">
@@ -522,7 +522,7 @@ export function ProjectFormDialog({
           </div>
         </form>
 
-        <DialogFooter className="border-t border-white/[0.06] px-6 py-4">
+        <DialogFooter className="border-t border-border px-6 py-4">
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             Отмена
           </Button>

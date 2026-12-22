@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from research_panel.modules.manifest import DEFAULT_LLM_BASE_URL, DEFAULT_LLM_MODEL
 from research_panel.providers.base import (
     CheckResult,
     CreditMeter,
@@ -34,8 +35,8 @@ COMPACT_MAX_TOKENS = 24000
 TEMPERATURE = 0.4
 MAX_ATTEMPTS = 4
 RETRY_BUDGET = 600.0
-DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-DEFAULT_MODEL = "deepseek-v4.1-flash"
+DEFAULT_BASE_URL = DEFAULT_LLM_BASE_URL
+DEFAULT_MODEL = DEFAULT_LLM_MODEL
 RETRY_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 529})
 REQUEST_TIMEOUT = httpx.Timeout(
     connect=CONNECT_TIMEOUT,

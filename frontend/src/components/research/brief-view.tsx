@@ -46,9 +46,9 @@ function BriefSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+    <section className="rounded-xl border border-border bg-surface-2 p-4">
       <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-        <Icon className="size-4 text-primary" />
+        <Icon className="size-4 text-subtle" />
         {title}
       </p>
       <div className="mt-3">{children}</div>
@@ -62,7 +62,7 @@ function Chips({ items }: { items: string[] }) {
       {items.map((item) => (
         <span
           key={item}
-          className="rounded-full border border-white/[0.07] bg-black/20 px-2.5 py-1 text-[11px] text-muted-foreground"
+          className="rounded-full border border-border bg-control px-2.5 py-1 text-[11px] text-muted-foreground"
         >
           {item}
         </span>
@@ -114,7 +114,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
 
   if (brief.status === "pending") {
     return (
-      <div className="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/[0.04] px-4 py-4">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-4">
         <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
         <div>
           <p className="text-sm font-medium text-foreground">Генерируем бриф</p>
@@ -170,12 +170,12 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
 
   return (
     <article className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
         <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <p className="text-[10px] text-subtle">
             Контент-бриф
           </p>
-          <h3 className="mt-1 truncate font-display text-lg font-semibold text-foreground">
+          <h3 className="mt-1 truncate text-[15px] font-semibold text-foreground">
             {payload.target_keyword}
           </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -206,9 +206,9 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
         </div>
       </div>
 
-      <div className="grid gap-3">
-        <section className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
-          <p className="eyebrow text-primary">Title</p>
+      <div className="grid grid-cols-1 gap-3">
+        <section className="rounded-xl border border-border bg-surface-2 p-4">
+          <p className="eyebrow">Title</p>
           <p className="mt-1.5 text-sm font-medium leading-snug text-foreground">
             {payload.meta_title}
           </p>
@@ -216,9 +216,9 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
             {payload.meta_title.length} символов
           </p>
         </section>
-        <section className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+        <section className="rounded-xl border border-border bg-surface-2 p-4">
           <p className="eyebrow">Description</p>
-          <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">
+          <p className="mt-1.5 text-sm leading-relaxed text-foreground">
             {payload.meta_description}
           </p>
           <p className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">
@@ -227,28 +227,28 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
         </section>
       </div>
 
-      <section className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
-        <p className="eyebrow text-primary">H1</p>
-        <p className="mt-1.5 font-display text-lg font-semibold leading-snug text-foreground">
+      <section className="rounded-xl border border-border bg-surface-2 p-4">
+        <p className="eyebrow">H1</p>
+        <p className="mt-1.5 text-[15px] font-semibold leading-snug text-foreground">
           {payload.h1}
         </p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           <span>
-            URL: <span className="font-mono text-foreground/80">{payload.url_slug}</span>
+            URL: <span className="font-mono text-foreground">{payload.url_slug}</span>
           </span>
           <span>Объём: {payload.total_word_count} слов</span>
         </div>
       </section>
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <BriefSection title="Ключи" icon={FileText}>
           <div className="space-y-2.5">
             <p className="text-xs text-muted-foreground">
-              Основной: <span className="text-foreground/85">{payload.target_keyword}</span>
+              Основной: <span className="text-foreground">{payload.target_keyword}</span>
             </p>
             {payload.secondary_keywords.length > 0 ? (
               <div>
-                <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                <p className="mb-1.5 text-[10px] text-subtle">
                   Второстепенные
                 </p>
                 <Chips items={payload.secondary_keywords} />
@@ -256,7 +256,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
             ) : null}
             {payload.long_tail_keywords.length > 0 ? (
               <div>
-                <p className="mb-1.5 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                <p className="mb-1.5 text-[10px] text-subtle">
                   Длинный хвост
                 </p>
                 <Chips items={payload.long_tail_keywords} />
@@ -269,7 +269,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
         </BriefSection>
 
         <BriefSection title="Объём" icon={ListChecks}>
-          <p className="font-display text-2xl font-semibold tabular-nums text-foreground">
+          <p className="text-[24px] font-medium leading-none tracking-[-0.02em] tabular-nums text-foreground">
             {payload.total_word_count}
             <span className="ml-1 text-xs font-normal text-muted-foreground">слов</span>
           </p>
@@ -285,11 +285,11 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
             {payload.outline.map((section, index) => (
               <li
                 key={`${section.h2}-${index}`}
-                className="rounded-lg border border-white/[0.06] bg-black/20 p-3"
+                className="rounded-lg border border-border bg-control p-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="flex items-start gap-2 text-[13px] font-medium text-foreground">
-                    <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-white/[0.06] text-[10px] tabular-nums text-muted-foreground">
+                    <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded bg-surface-3 text-[10px] tabular-nums text-muted-foreground">
                       {index + 1}
                     </span>
                     {section.h2}
@@ -302,7 +302,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
                 </div>
                 {section.h3.length > 0 ? (
                   <div className="mt-2 pl-6">
-                    <p className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                    <p className="text-[10px] text-subtle">
                       H3
                     </p>
                     <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
@@ -345,7 +345,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
         <BriefSection title="FAQ" icon={CheckSquare}>
           <div className="space-y-2">
             {payload.faq.map((item) => (
-              <div key={item.question} className="rounded-lg border border-white/[0.06] bg-black/20 p-2.5">
+              <div key={item.question} className="rounded-lg border border-border bg-control p-2.5">
                 <p className="text-xs font-medium text-foreground">{item.question}</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                   {item.answer_hint}
@@ -372,7 +372,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
               <TableBody>
                 {payload.competitor_analysis.map((competitor) => (
                   <TableRow key={competitor.domain}>
-                    <TableCell className="font-medium text-foreground/85">
+                    <TableCell className="font-medium text-foreground">
                       {competitor.domain}
                     </TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">
@@ -406,14 +406,14 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
           <div className="space-y-1.5">
             {payload.internal_links.map((link) => (
               <div key={`${link.anchor}-${link.target_hint}`} className="text-xs text-muted-foreground">
-                <span className="text-foreground/85">{link.anchor}</span> → {link.target_hint}
+                <span className="text-foreground">{link.anchor}</span> → {link.target_hint}
               </div>
             ))}
           </div>
         </BriefSection>
       ) : null}
 
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {payload.media_and_elements.length > 0 ? (
           <BriefSection title="Медиа и элементы" icon={FileText}>
             <ListBlock items={payload.media_and_elements} />
@@ -445,7 +445,7 @@ export function BriefView({ brief, projectId, onRetry, isRetrying }: BriefViewPr
                   onChange={() => toggle(index)}
                   className="mt-0.5 size-3.5 accent-primary"
                 />
-                <span className={cn(checked.has(index) && "text-muted-foreground/50 line-through")}>
+                <span className={cn(checked.has(index) && "text-subtle line-through")}>
                   {item}
                 </span>
               </label>

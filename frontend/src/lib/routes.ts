@@ -4,6 +4,7 @@ export const ROUTES = {
   competitors: "/competitors",
   research: "/research",
   monitoring: "/monitoring",
+  modules: "/modules",
   settings: "/settings",
 } as const;
 

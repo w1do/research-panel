@@ -1,6 +1,7 @@
-import type { RunStatus, ServiceName, SourceKey } from "@/api/types";
+import type { ModuleCapability, RunStatus, ServiceName, SourceKey } from "@/api/types";
 
 export const COMPETITOR_LIMITS = { min: 10, max: 30 } as const;
+export const QUERY_LIMITS = { max: 200 } as const;
 
 export const DEFAULT_MODEL = "deepseek-v4.1-flash";
 
@@ -48,6 +49,26 @@ export const SERVICE_META: Record<
     defaultBaseUrl: "https://opencode.go/v1",
     hint: "OpenAI-совместимый endpoint. Модель можно менять без перезапуска.",
   },
+};
+
+export const MODULE_CAPABILITIES: ModuleCapability[] = [
+  "serp",
+  "demand",
+  "keywords",
+  "competitors",
+  "related",
+  "questions",
+  "llm",
+];
+
+export const MODULE_CAPABILITY_LABELS: Record<ModuleCapability, string> = {
+  serp: "Выдача",
+  demand: "Спрос",
+  keywords: "Ключи",
+  competitors: "Конкуренты",
+  related: "Похожие",
+  questions: "Вопросы",
+  llm: "Рекомендации",
 };
 
 export const RUN_STATUS_LABELS: Record<RunStatus, string> = {

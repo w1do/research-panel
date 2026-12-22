@@ -81,6 +81,8 @@ def build_candidates(
     excluded_domains: list[str],
     portal_pagesinindex: int,
     portal_vis: int,
+    query_hits: list[SerpHit] | None = None,
+    query_keyword_count: int = 0,
 ) -> list[Candidate]:
     """Merge SERP and provider signals, filter noise and score candidates."""
     hits_by_domain: dict[str, list[SerpHit]] = {}
@@ -88,16 +90,22 @@ def build_candidates(
         domain = normalize_domain(hit.domain)
         if domain:
             hits_by_domain.setdefault(domain, []).append(hit)
+    query_hits_by_domain: dict[str, list[SerpHit]] = {}
+    for hit in query_hits or []:
+        domain = normalize_domain(hit.domain)
+        if domain:
+            query_hits_by_domain.setdefault(domain, []).append(hit)
     providers_by_domain: dict[str, list[CompetitorDomain]] = {}
     for item in provider_domains:
         domain = normalize_domain(item.domain)
         if domain:
             providers_by_domain.setdefault(domain, []).append(item)
 
-    domains = set(hits_by_domain) | set(providers_by_domain)
+    domains = set(hits_by_domain) | set(query_hits_by_domain) | set(providers_by_domain)
     candidates: list[Candidate] = []
     for domain in sorted(domains):
         hits = hits_by_domain.get(domain, [])
+        query_rows = query_hits_by_domain.get(domain, [])
         provider_rows = providers_by_domain.get(domain, [])
         if domain_is_excluded(domain, excluded_domains, own_domain):
             continue
@@ -108,10 +116,19 @@ def build_candidates(
             for row in provider_rows
         ):
             continue
-        best_hit = min(hits, key=lambda hit: hit.position) if hits else None
+        all_hits = [*hits, *query_rows]
+        best_hit = min(all_hits, key=lambda hit: hit.position) if all_hits else None
         best_url = best_hit.url if best_hit is not None else f"https://{domain}/"
-        avg_position = sum(hit.position for hit in hits) / len(hits) if hits else None
-        serp_frequency = len(hits) / serp_keyword_count if hits and serp_keyword_count > 0 else None
+        best_position = best_hit.position if best_hit is not None else None
+        query_top10_hits = [hit for hit in query_rows if hit.position <= 10]
+        query_frequency = (
+            len(query_rows) / query_keyword_count if query_keyword_count > 0 and query_rows else None
+        )
+        if query_keyword_count > 0:
+            total_keywords = serp_keyword_count + query_keyword_count
+            serp_frequency = len(all_hits) / total_keywords if all_hits and total_keywords > 0 else None
+        else:
+            serp_frequency = len(hits) / serp_keyword_count if hits and serp_keyword_count > 0 else None
         theme = keysso.theme if keysso is not None else None
         common_keywords = (
             semrush.common_keywords
@@ -123,16 +140,24 @@ def build_candidates(
             sources.append("serp")
         if keysso is not None:
             sources.append("keysso")
-        if semrush is not None:
+        if semrush is not None or query_rows:
             sources.append("semrush")
 
         signals: dict[str, Any] = {
             "serp_frequency": serp_frequency,
-            "avg_position": avg_position,
+            "avg_position": best_position,
+            "best_position": best_position,
             "serp_hits": [
                 {"keyword": hit.keyword, "position": hit.position, "url": hit.url}
                 for hit in sorted(hits, key=lambda hit: hit.position)
             ],
+            "query_hits": [
+                {"keyword": hit.keyword, "position": hit.position, "url": hit.url}
+                for hit in sorted(query_rows, key=lambda hit: hit.position)
+            ],
+            "query_top10_hits": len(query_top10_hits),
+            "query_best_position": (min(hit.position for hit in query_rows) if query_rows else None),
+            "query_frequency": query_frequency,
             "theme": theme,
             "common_keywords": common_keywords,
             "organic_keywords": (
@@ -150,7 +175,7 @@ def build_candidates(
         }
         score = score_candidate(
             serp_frequency=serp_frequency,
-            avg_position=avg_position,
+            avg_position=float(best_position) if best_position is not None else None,
             theme=theme,
             common_keywords=common_keywords,
         )
@@ -164,6 +189,7 @@ def build_candidates(
                 signals=signals,
                 reason=_reason(
                     hits=len(hits),
+                    query_hits=len(query_rows),
                     best_position=best_hit.position if best_hit is not None else None,
                     theme=theme,
                     common_keywords=common_keywords,
@@ -173,6 +199,25 @@ def build_candidates(
         )
     candidates.sort(key=lambda item: (-item.score, item.domain))
     return candidates
+
+
+def limit_query_hits(hits: list[SerpHit], *, limit: int = 50) -> list[SerpHit]:
+    """Keep hits of the top domains ranked by best position and top-10 count."""
+    by_domain: dict[str, list[SerpHit]] = {}
+    for hit in hits:
+        domain = normalize_domain(hit.domain)
+        if domain:
+            by_domain.setdefault(domain, []).append(hit)
+    ranked = sorted(
+        by_domain,
+        key=lambda domain: (
+            min(hit.position for hit in by_domain[domain]),
+            -sum(1 for hit in by_domain[domain] if hit.position <= 10),
+            domain,
+        ),
+    )
+    selected = set(ranked[: max(0, limit)])
+    return [hit for hit in hits if normalize_domain(hit.domain) in selected]
 
 
 def score_candidate(
@@ -206,6 +251,7 @@ def _clamp(value: float) -> float:
 def _reason(
     *,
     hits: int,
+    query_hits: int,
     best_position: int | None,
     theme: float | None,
     common_keywords: int | None,
@@ -215,6 +261,9 @@ def _reason(
     if hits:
         position = f", лучшая позиция {best_position}" if best_position is not None else ""
         parts.append(f"в топе SERP по {hits} запросам{position}")
+    if query_hits:
+        position = f", лучшая позиция {best_position}" if best_position is not None else ""
+        parts.append(f"в выдаче SemRush по {query_hits} запросам{position}")
     if theme is not None:
         parts.append(f"тематичность Keys.so {theme:g}%")
     if common_keywords is not None:

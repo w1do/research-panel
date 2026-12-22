@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 
 from research_panel.models.enums import Device, SearchEngine
+from research_panel.modules.manifest import DEFAULT_SERPAPI_BASE_URL
 from research_panel.providers.base import (
     CheckResult,
     CreditMeter,
@@ -45,7 +46,7 @@ class SerpApiProvider:
         self,
         api_key: str,
         *,
-        base_url: str = "https://serpapi.com",
+        base_url: str = DEFAULT_SERPAPI_BASE_URL,
         proxy_url: str | None = None,
         client: httpx.AsyncClient | None = None,
         cache: Cache | None = None,

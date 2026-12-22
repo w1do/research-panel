@@ -1,7 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { RecommendationStatus, RunStatus, SourceRunStatus } from "@/api/types";
 import { RUN_STATUS_LABELS } from "@/lib/constants";
-import { cn } from "@/lib/utils";
 
 const RUN_VARIANTS: Record<RunStatus, "secondary" | "info" | "success" | "warning" | "danger"> = {
   pending: "secondary",
@@ -53,7 +52,7 @@ export function SourceStatusBadge({
   className?: string;
 }) {
   return (
-    <Badge variant={SOURCE_VARIANTS[status]} className={cn("capitalize", className)}>
+    <Badge variant={SOURCE_VARIANTS[status]} className={className}>
       {SOURCE_LABELS[status]}
     </Badge>
   );

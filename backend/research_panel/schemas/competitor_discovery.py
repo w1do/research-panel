@@ -5,9 +5,41 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from research_panel.models.enums import CandidateStatus, DiscoveryStatus
+from research_panel.models.enums import CandidateStatus, DiscoveryMode, DiscoveryStatus
+
+
+class CompetitorDiscoveryStart(BaseModel):
+    """Параметры запуска автоматического поиска конкурентов."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: DiscoveryMode = Field(
+        default=DiscoveryMode.COMBINED,
+        description="Режим поиска: `combined` — все включённые источники и запросный сигнал "
+        "SemRush, `semrush` — только SemRush по запросу.",
+        examples=["semrush"],
+    )
+    query: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Высокочастотный запрос для сигнала SemRush; null — главный запрос проекта.",
+        examples=["разработка ии агентов"],
+    )
+    include_keywords: bool = Field(
+        default=True,
+        description="Добавлять ключевые слова конкурентов в запросы проекта после автопоиска.",
+        examples=[True],
+    )
+
+    @field_validator("query")
+    @classmethod
+    def _normalize_query(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = " ".join(value.split())
+        return normalized or None
 
 
 class CompetitorCandidateRead(BaseModel):
@@ -63,12 +95,20 @@ class CompetitorDiscoveryRead(BaseModel):
     id: int = Field(description="Идентификатор запуска.", examples=[4])
     project_id: int = Field(description="Идентификатор проекта.", examples=[1])
     status: DiscoveryStatus = Field(description="Статус запуска.", examples=["success"])
+    mode: DiscoveryMode = Field(
+        default=DiscoveryMode.COMBINED,
+        description="Режим поиска: combined или semrush.",
+        examples=["combined"],
+    )
     error: str | None = Field(default=None, description="Ошибка запуска; null при успехе.")
     source_statuses: dict[str, Any] = Field(
         default_factory=dict,
-        description="Статусы источников: serpapi, keysso, semrush.",
+        description="Статусы источников: serpapi, keysso, semrush, semrush_query, keywords.",
     )
-    stats: dict[str, Any] = Field(default_factory=dict, description="Счётчики кандидатов и добавлений.")
+    stats: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Счётчики кандидатов, авто-добавлений и добавленных ключей в stats.keywords.",
+    )
     calibration: CompetitorCalibrationRead | None = Field(
         default=None,
         description="Калибровка, применённая к запуску; null — старая запись без калибровки.",

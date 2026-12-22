@@ -33,6 +33,12 @@ class CompetitorDiscovery(Base, IntIdMixin):
         default=DiscoveryStatus.PENDING,
         server_default=DiscoveryStatus.PENDING.value,
     )
+    mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="combined",
+        server_default="combined",
+    )
     error: Mapped[str | None] = mapped_column(Text)
     source_statuses: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default="{}"

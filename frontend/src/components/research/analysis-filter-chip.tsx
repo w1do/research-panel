@@ -19,8 +19,8 @@ export function AnalysisFilterChip({
       className={cn(
         "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
         active
-          ? "border-primary/30 bg-primary/10 text-primary"
-          : "border-white/[0.07] bg-white/[0.02] text-muted-foreground hover:text-foreground",
+          ? "border-transparent bg-white text-black"
+          : "border-border bg-surface-2 text-muted-foreground hover:text-foreground",
       )}
     >
       {children}

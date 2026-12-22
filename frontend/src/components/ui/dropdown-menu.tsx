@@ -15,7 +15,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "animate-fade-in z-50 min-w-[11rem] overflow-hidden rounded-xl border border-white/10 bg-[#0a0f1a]/95 p-1.5 text-sm text-foreground shadow-2xl backdrop-blur-xl",
+        "animate-fade-in z-50 min-w-[11rem] overflow-hidden rounded-xl border border-strong bg-surface p-1.5 text-[13px] text-foreground",
         className,
       )}
       {...props}
@@ -31,7 +31,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors focus:bg-white/[0.06] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:size-4 [&_svg]:text-muted-foreground",
+      "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none transition-colors focus:bg-surface-3 focus:outline focus:outline-1 focus:outline-offset-[-1px] focus:outline-white data-[disabled]:pointer-events-none data-[disabled]:opacity-40 [&_svg]:size-3.5 [&_svg]:text-subtle",
       className,
     )}
     {...props}
@@ -47,14 +47,14 @@ const DropdownMenuCheckboxItem = React.forwardRef<
     ref={ref}
     checked={checked}
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-lg py-2 pl-8 pr-2.5 text-sm outline-none transition-colors focus:bg-white/[0.06] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-pointer select-none items-center gap-2 rounded-lg py-1.5 pl-8 pr-2.5 text-[13px] outline-none transition-colors focus:bg-surface-3 focus:outline focus:outline-1 focus:outline-offset-[-1px] focus:outline-white data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
       className,
     )}
     {...props}
   >
     <span className="absolute left-2 flex size-4 items-center justify-center">
       <DropdownMenuPrimitive.ItemIndicator>
-        <Check className="size-4 text-primary" />
+        <Check className="size-3.5 text-blue" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
@@ -68,7 +68,7 @@ const DropdownMenuLabel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Label
     ref={ref}
-    className={cn("px-2.5 py-1.5 text-[11px] uppercase tracking-[0.14em] text-muted-foreground", className)}
+    className={cn("px-2.5 py-1.5 text-[10px] text-subtle", className)}
     {...props}
   />
 ));
@@ -80,7 +80,7 @@ const DropdownMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1.5 my-1 h-px bg-white/[0.07]", className)}
+    className={cn("-mx-1.5 my-1 h-px bg-border", className)}
     {...props}
   />
 ));

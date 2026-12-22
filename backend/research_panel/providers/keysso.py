@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from research_panel.modules.manifest import DEFAULT_KEYSSO_BASE_URL
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
@@ -26,7 +27,7 @@ from research_panel.providers.http import HttpTransport, RateLimiter, Sleep, cre
 from research_panel.providers.redaction import redact_text
 
 NAME = "keysso"
-BASE_URL = "https://api.keys.so"
+BASE_URL = DEFAULT_KEYSSO_BASE_URL
 TIMEOUT = 30.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _EMPTY_STATUSES = frozenset({404})

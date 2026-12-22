@@ -99,18 +99,18 @@ export function QueryManager({ project }: { project: Project }) {
       </div>
 
       {project.queries.length > 0 ? (
-        <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-white/[0.06] bg-black/20 p-1.5">
+        <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-border bg-control p-1.5">
           {project.queries.map((query) => (
             <li
               key={query.id}
-              className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]"
+              className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-surface-3"
             >
-              <span className="w-6 text-right text-[11px] tabular-nums text-muted-foreground/60">
+              <span className="w-6 text-right text-[11px] tabular-nums text-subtle">
                 {query.position}
               </span>
               <span className="flex-1 truncate text-sm text-foreground">{query.text}</span>
               {query.is_main ? (
-                <span className="rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-black">
                   Главный
                 </span>
               ) : null}
@@ -118,7 +118,7 @@ export function QueryManager({ project }: { project: Project }) {
                 type="button"
                 onClick={() => void handleMain(query)}
                 disabled={isBusy || query.is_main}
-                className="rounded-md p-1 text-muted-foreground/40 transition-colors hover:text-primary disabled:cursor-not-allowed"
+                className="rounded-md p-1 text-subtle transition-colors hover:text-primary disabled:cursor-not-allowed"
                 aria-label={`Сделать главным: ${query.text}`}
                 title="Сделать главным"
               >
@@ -128,7 +128,7 @@ export function QueryManager({ project }: { project: Project }) {
                 type="button"
                 onClick={() => setDeleteTarget(query)}
                 disabled={isBusy}
-                className="rounded-md p-1 text-muted-foreground/40 transition-colors hover:text-destructive"
+                className="rounded-md p-1 text-subtle transition-colors hover:text-destructive"
                 aria-label={`Удалить запрос: ${query.text}`}
                 title="Удалить"
               >
@@ -138,12 +138,12 @@ export function QueryManager({ project }: { project: Project }) {
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-xs text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
           Запросов пока нет. Добавьте хотя бы один — без него ресерч не запустится.
         </p>
       )}
 
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60">
+      <p className="flex items-center gap-1.5 text-[11px] text-subtle">
         <CornerDownLeft className="size-3" />
         Enter добавляет запрос. Можно вставить несколько через запятую.
       </p>

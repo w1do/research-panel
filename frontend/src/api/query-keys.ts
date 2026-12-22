@@ -38,4 +38,6 @@ export const queryKeys = {
   service: (service: ServiceName) => ["settings", "services", service] as const,
   llmModels: ["settings", "services", "llm", "models"] as const,
   appSettings: ["settings", "app"] as const,
+  modules: ["modules"] as const,
+  module: (id: string) => ["modules", id] as const,
 };

@@ -57,11 +57,11 @@ export function AnalysisOpportunities({
         header: "Ключ",
         cell: ({ row }) => (
           <div className="min-w-0 max-w-[280px]">
-            <p className="truncate text-[13px] font-medium text-foreground/90">
+            <p className="truncate text-[13px] font-medium text-foreground">
               {row.original.keyword}
             </p>
             <p
-              className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground/70"
+              className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-subtle"
               title={row.original.reason}
             >
               {row.original.reason}
@@ -88,7 +88,7 @@ export function AnalysisOpportunities({
         accessorKey: "volume",
         header: "Объём",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -147,9 +147,9 @@ export function AnalysisOpportunities({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <div className="grid gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="block text-[10px] text-subtle">
             Интент
           </span>
           <Select value={intent} onValueChange={(value) => setIntent(value as "all" | AnalysisIntent)}>
@@ -167,7 +167,7 @@ export function AnalysisOpportunities({
           </Select>
         </div>
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="block text-[10px] text-subtle">
             Минимальный объём
           </span>
           <Input

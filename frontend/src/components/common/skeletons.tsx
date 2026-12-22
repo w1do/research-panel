@@ -14,7 +14,7 @@ export function ProjectCardsSkeleton({ count = 6 }: { count?: number }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="glass-panel space-y-5 p-5">
+        <div key={index} className="panel space-y-5 p-5">
           <div className="flex items-center justify-between">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="size-8 rounded-lg" />
@@ -25,7 +25,7 @@ export function ProjectCardsSkeleton({ count = 6 }: { count?: number }) {
             <Skeleton className="h-6 w-20 rounded-full" />
             <Skeleton className="h-6 w-24 rounded-full" />
           </div>
-          <div className="flex justify-between border-t border-white/[0.06] pt-4">
+          <div className="flex justify-between border-t border-border pt-4">
             <Skeleton className="h-9 w-28" />
             <Skeleton className="h-6 w-24" />
           </div>

@@ -12,15 +12,18 @@ from typing import Any
 import httpx
 
 from research_panel.core.logging import get_logger
+from research_panel.modules.manifest import DEFAULT_SEMRUSH_BASE_URL
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
     CreditMeter,
     DemandKeyword,
     DomainKeyword,
+    PhraseCompetitor,
     ProviderError,
     ProviderKind,
     code_for_provider_error,
+    extract_domain,
 )
 from research_panel.providers.cache import Cache
 from research_panel.providers.http import (
@@ -74,7 +77,7 @@ class SemRushProvider:
         self,
         api_key: str,
         *,
-        base_url: str = "https://api.semrush.com",
+        base_url: str = DEFAULT_SEMRUSH_BASE_URL,
         check_url: str = "https://www.semrush.com/users/countapiunits.html",
         proxy_url: str | None = None,
         client: httpx.AsyncClient | None = None,
@@ -218,6 +221,50 @@ class SemRushProvider:
             logger.info(
                 "semrush: domain_organic_organic returned no rows for %r (nothing_found=%s)",
                 domain,
+                _is_nothing_found(text),
+            )
+        return competitors
+
+    async def phrase_organic(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int = 100,
+    ) -> list[PhraseCompetitor]:
+        """Return domains ranking organically for a phrase."""
+        text = await self._get(
+            self._params(
+                type_="phrase_organic",
+                database=database,
+                extra={
+                    "phrase": phrase,
+                    "export_columns": "Po,Ur,Dn",
+                    "display_limit": _clamp_limit(limit),
+                },
+            )
+        )
+        competitors: list[PhraseCompetitor] = []
+        for row in _parse_csv(text):
+            url = _as_str(row.get("Ur"))
+            domain = (row.get("Dn") or "").strip().lower().removeprefix("www.")
+            if not domain and url:
+                domain = extract_domain(url)
+            position = _as_int(row.get("Po"))
+            if not domain or domain == "www" or position is None or position <= 0:
+                continue
+            competitors.append(
+                PhraseCompetitor(
+                    domain=domain,
+                    position=position,
+                    url=url,
+                    source=NAME,
+                )
+            )
+        if not competitors:
+            logger.info(
+                "semrush: phrase_organic returned no rows for %r (nothing_found=%s)",
+                phrase,
                 _is_nothing_found(text),
             )
         return competitors

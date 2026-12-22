@@ -44,10 +44,10 @@ export function LlmErrorNotice({
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{info.description}</p>
           {info.showRaw && message ? (
             <div className="mt-2">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+              <p className="text-[10px] text-subtle">
                 Сохранённый ответ
               </p>
-              <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-white/[0.07] bg-black/25 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+              <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-control px-2.5 py-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
                 {message}
               </pre>
             </div>
@@ -55,7 +55,7 @@ export function LlmErrorNotice({
           <div className="mt-3 flex flex-wrap gap-2">
             {info.action === "settings" ? (
               <Button asChild variant="secondary" size="sm">
-                <Link to={routeTo(ROUTES.settings, { project: projectId, tab: "llm" })}>
+                <Link to={routeTo(ROUTES.modules, { project: projectId, tab: "llm" })}>
                   Настроить LLM
                   <ArrowRight />
                 </Link>

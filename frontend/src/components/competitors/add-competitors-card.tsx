@@ -38,10 +38,10 @@ export function AddCompetitorsCard({ projectId, currentCount }: AddCompetitorsCa
   };
 
   return (
-    <section className="glass-panel p-5">
+    <section className="panel min-w-0 p-5">
       <div className="flex items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-          <Plus className="size-4 text-primary" />
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+          <Plus className="size-4 text-subtle" />
         </div>
         <div>
           <h3 className="font-display text-sm font-semibold text-foreground">
@@ -97,7 +97,7 @@ export function AddCompetitorsCard({ projectId, currentCount }: AddCompetitorsCa
       </Button>
 
       {result ? (
-        <div className="mt-4 space-y-2 rounded-lg border border-white/[0.07] bg-black/20 p-3">
+        <div className="mt-4 space-y-2 rounded-lg border border-border bg-control p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <span className="inline-flex items-center gap-1.5 text-success">
               <CheckCircle2 className="size-3.5" />
@@ -129,7 +129,7 @@ export function AddCompetitorsCard({ projectId, currentCount }: AddCompetitorsCa
         </div>
       ) : null}
 
-      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground/60">
+      <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-subtle">
         <Sparkles className="mt-0.5 size-3 shrink-0" />
         Рекомендуется {COMPETITOR_LIMITS.min}–{COMPETITOR_LIMITS.max} доменов. Больше{" "}
         {COMPETITOR_LIMITS.max} проект не примет.

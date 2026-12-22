@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from research_panel.core.config import Settings
+from research_panel.modules.service import ModuleService
 from research_panel.providers.registry import ProviderFactory
 from research_panel.services.brief import BriefService
 from research_panel.services.competitor import CompetitorService
@@ -36,6 +37,7 @@ class Services:
     recommendations: RecommendationService
     monitoring: MonitoringService
     settings: SettingsService
+    modules: ModuleService
     briefs: BriefService
     discoveries: CompetitorDiscoveryService
     spend: SpendService
@@ -69,6 +71,7 @@ def build_services(
             provider_factory=provider_factory,
         ),
         settings=SettingsService(session, settings),
+        modules=ModuleService(session, settings),
         briefs=BriefService(session, settings, dispatcher=dispatcher),
         discoveries=CompetitorDiscoveryService(
             session,

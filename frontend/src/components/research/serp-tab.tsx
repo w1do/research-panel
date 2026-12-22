@@ -19,8 +19,8 @@ export function SerpTab({ items, competitors }: { items: SerpItem[]; competitors
             className={cn(
               "inline-flex size-7 items-center justify-center rounded-md border text-xs font-semibold tabular-nums",
               row.original.position <= 3
-                ? "border-primary/30 bg-primary/10 text-primary"
-                : "border-white/[0.08] bg-white/[0.03] text-muted-foreground",
+                ? "border-transparent bg-white text-black"
+                : "border-border bg-surface-2 text-muted-foreground",
             )}
           >
             {row.original.position}
@@ -38,11 +38,11 @@ export function SerpTab({ items, competitors }: { items: SerpItem[]; competitors
                 href={item.url}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex max-w-[190px] items-center gap-1 truncate font-medium text-foreground transition-colors hover:text-primary"
+                className="inline-flex max-w-[190px] items-center gap-1 truncate font-medium text-foreground transition-colors hover:text-blue"
                 title={item.domain}
               >
                 <span className="truncate">{item.domain}</span>
-                <ArrowUpRight className="size-3 shrink-0 text-muted-foreground/50" />
+                <ArrowUpRight className="size-3 shrink-0 text-subtle" />
               </a>
               {item.is_own ? <Badge variant="default">Наш</Badge> : null}
               {!item.is_own && item.is_competitor ? (
@@ -74,7 +74,7 @@ export function SerpTab({ items, competitors }: { items: SerpItem[]; competitors
         enableSorting: false,
         cell: ({ row }) => (
           <span
-            className="line-clamp-2 min-w-[180px] max-w-[300px] text-[13px] leading-snug text-foreground/90"
+            className="line-clamp-2 min-w-[180px] max-w-[300px] text-[13px] leading-snug text-foreground"
             title={row.original.title}
           >
             {row.original.title || "—"}

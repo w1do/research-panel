@@ -41,8 +41,8 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
   return (
     <div className="space-y-4">
       {recommendation?.status === "success" && recommendation.title ? (
-        <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
-          <p className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-primary">
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
+          <p className="flex items-center gap-2 text-[11px] text-subtle">
             <Lightbulb className="size-3.5" />
             Рекомендация для нашего сайта
           </p>
@@ -64,7 +64,7 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
           return (
             <article
               key={analysis.domain}
-              className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4"
+              className="rounded-xl border border-border bg-surface-2 p-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -88,7 +88,7 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
                   </div>
                   {analysis.url ? (
                     <p
-                      className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground/70"
+                      className="mt-0.5 truncate font-mono text-[10px] text-subtle"
                       title={analysis.url}
                     >
                       {analysis.url}
@@ -100,7 +100,7 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
                     {analysis.keywords_count} ключей
                   </Badge>
                   {analysis.traffic !== null ? (
-                    <span className="text-[10px] tabular-nums text-muted-foreground/70">
+                    <span className="text-[10px] tabular-nums text-subtle">
                       трафик {formatNumber(analysis.traffic)}
                     </span>
                   ) : null}
@@ -109,12 +109,12 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
 
               <dl className="mt-3 space-y-2.5">
                 <div>
-                  <dt className="flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                  <dt className="flex items-center gap-1 text-[10px] text-subtle">
                     <FileText className="size-3" />
                     Title
                     <LengthHint length={analysis.title_length} limit={60} />
                   </dt>
-                  <dd className="mt-1 text-[13px] leading-snug text-foreground/90">
+                  <dd className="mt-1 text-[13px] leading-snug text-foreground">
                     {metaTitle || "—"}
                   </dd>
                   {analysis.meta_error ? (
@@ -122,7 +122,7 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
                   ) : null}
                 </div>
                 <div>
-                  <dt className="flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                  <dt className="flex items-center gap-1 text-[10px] text-subtle">
                     <FileText className="size-3" />
                     Description
                     <LengthHint length={analysis.description_length} limit={160} />
@@ -133,10 +133,10 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
                 </div>
                 {analysis.h1 ? (
                   <div>
-                    <dt className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+                    <dt className="text-[10px] text-subtle">
                       H1
                     </dt>
-                    <dd className="mt-1 text-xs leading-relaxed text-foreground/80">
+                    <dd className="mt-1 text-xs leading-relaxed text-foreground">
                       {analysis.h1}
                     </dd>
                   </div>
@@ -144,26 +144,26 @@ export function MetaTab({ analyses, recommendation }: MetaTabProps) {
               </dl>
 
               {analysis.insight ? (
-                <p className="mt-3 rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                <p className="mt-3 rounded-lg border border-border bg-control px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground">
                   {analysis.insight}
                 </p>
               ) : null}
 
               {analysis.title_suggestion || analysis.description_suggestion ? (
                 <div className="mt-3 space-y-2 rounded-lg border border-accent/15 bg-accent/[0.04] p-2.5">
-                  <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-accent">
+                  <p className="flex items-center gap-1.5 text-[10px] text-accent">
                     <Lightbulb className="size-3" />
                     Что улучшить
                   </p>
                   {analysis.title_suggestion ? (
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground/80">Title:</span>{" "}
+                      <span className="text-foreground">Title:</span>{" "}
                       {analysis.title_suggestion}
                     </p>
                   ) : null}
                   {analysis.description_suggestion ? (
                     <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground/80">Description:</span>{" "}
+                      <span className="text-foreground">Description:</span>{" "}
                       {analysis.description_suggestion}
                     </p>
                   ) : null}

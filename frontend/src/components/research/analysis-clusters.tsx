@@ -84,10 +84,10 @@ export function AnalysisClusters({
             key={cluster.id}
             id={`cluster-${cluster.id}`}
             className={cn(
-              "rounded-xl border bg-white/[0.02] transition-colors hover:border-white/[0.12]",
+              "rounded-xl border bg-surface-2 transition-colors hover:border-border",
               focusClusterId === cluster.id
-                ? "border-primary/40 ring-1 ring-primary/20"
-                : "border-white/[0.07]",
+                ? "border-strong bg-surface-3"
+                : "border-border",
             )}
           >
             <button
@@ -131,14 +131,14 @@ export function AnalysisClusters({
             </button>
 
             {isOpen ? (
-              <div className="space-y-3 border-t border-white/[0.06] px-4 py-3">
-                <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-white/[0.05] bg-black/20 p-1.5">
+              <div className="space-y-3 border-t border-border px-4 py-3">
+                <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-border bg-control p-1.5">
                   {cluster.keywords.map((item) => (
                     <div
                       key={item.keyword}
-                      className="flex items-center justify-between gap-3 rounded px-2 py-1 text-[11px] hover:bg-white/[0.03]"
+                      className="flex items-center justify-between gap-3 rounded px-2 py-1 text-[11px] hover:bg-surface-3"
                     >
-                      <span className="truncate text-foreground/85">{item.keyword}</span>
+                      <span className="truncate text-foreground">{item.keyword}</span>
                       <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
                         {item.is_long_tail ? (
                           <Badge variant="outline" className="px-1 py-0 text-[9px] font-normal">
@@ -155,14 +155,14 @@ export function AnalysisClusters({
 
                 {cluster.long_tail_keywords.length > 0 ? (
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+                    <p className="text-[10px] text-subtle">
                       Длинный хвост
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {cluster.long_tail_keywords.map((keyword) => (
                         <span
                           key={keyword}
-                          className="rounded-full border border-white/[0.07] bg-white/[0.02] px-2 py-0.5 text-[10px] text-muted-foreground"
+                          className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted-foreground"
                         >
                           {keyword}
                         </span>
@@ -173,14 +173,14 @@ export function AnalysisClusters({
 
                 {cluster.competitors_covering.length > 0 ? (
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+                    <p className="text-[10px] text-subtle">
                       Покрывают
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {cluster.competitors_covering.map((domain) => (
                         <span
                           key={domain}
-                          className="rounded-full border border-white/[0.07] bg-white/[0.02] px-2 py-0.5 text-[10px] text-muted-foreground"
+                          className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted-foreground"
                         >
                           {domain}
                         </span>
@@ -215,7 +215,7 @@ export function AnalysisClusters({
                     Бриф по кластеру
                   </Button>
                   {!onGenerateBrief ? (
-                    <span className="self-center text-[10px] text-muted-foreground/60">
+                    <span className="self-center text-[10px] text-subtle">
                       Бриф появится на следующем этапе
                     </span>
                   ) : null}

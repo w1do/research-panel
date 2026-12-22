@@ -249,7 +249,7 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display text-base font-semibold text-foreground">{setting.title}</h3>
+            <h3 className="text-sm font-semibold text-foreground">{setting.title}</h3>
             <Badge variant={setting.configured ? "success" : "warning"}>
               {setting.configured ? "Настроен" : "Не настроен"}
             </Badge>
@@ -267,12 +267,12 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
           </p>
         </div>
         <div className="space-y-1.5">
-          <div className="rounded-lg border border-white/[0.07] bg-black/20 px-3 py-2">
-            <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <div className="rounded-lg border border-border bg-control px-3 py-2">
+            <p className="text-[10px] text-subtle">
               Сохранённый ключ
             </p>
             <div className="mt-1 flex items-center gap-2">
-              <p className="flex items-center gap-1.5 font-mono text-xs text-foreground/80">
+              <p className="flex items-center gap-1.5 font-mono text-xs text-foreground">
                 <KeyRound className="size-3 text-muted-foreground" />
                 {setting.api_key_masked ?? "не задан"}
               </p>
@@ -291,11 +291,11 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
             </div>
           </div>
           {setting.has_proxy ? (
-            <div className="rounded-lg border border-white/[0.07] bg-black/20 px-3 py-2">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+            <div className="rounded-lg border border-border bg-control px-3 py-2">
+              <p className="text-[10px] text-subtle">
                 Прокси
               </p>
-              <p className="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground/80">
+              <p className="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground">
                 <Network className="size-3 text-muted-foreground" />
                 {setting.proxy_url_masked ?? "задан"}
               </p>
@@ -312,7 +312,7 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
       ) : null}
 
       {lastCheck ? (
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+        <div className="rounded-xl border border-border bg-surface-2 p-3">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <Clock3 className="size-3.5" />
             <span>Последняя проверка: {formatDateTime(lastCheck.checked_at)}</span>
@@ -346,7 +346,7 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
               <button
                 type="button"
                 onClick={() => setShowKey((value) => !value)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground/60 transition-colors hover:text-foreground"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-subtle transition-colors hover:text-foreground"
                 aria-label={showKey ? "Скрыть ключ" : "Показать ключ"}
               >
                 {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
@@ -487,7 +487,7 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
               ) : (
                 <p className="text-[11px] text-muted-foreground">
                   Отображается как{" "}
-                  <span className="text-foreground/80">{formatModelName(modelValue || defaultModel)}</span>
+                  <span className="text-foreground">{formatModelName(modelValue || defaultModel)}</span>
                   . Меняется без перезапуска.
                 </p>
               )}
@@ -497,14 +497,14 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
             </div>
           ) : (
             <div className="flex items-end">
-              <p className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                 {meta.hint}
               </p>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-2 px-4 py-3">
           <div>
             <p className="text-sm font-medium text-foreground">Использовать сервис</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -548,8 +548,8 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
           </div>
         ) : null}
 
-        <div className="flex flex-col-reverse gap-2 border-t border-white/[0.06] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/60">
+        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-1.5 text-[11px] text-subtle">
             <ShieldCheck className="size-3.5" />
             Ключи и прокси хранятся в зашифрованном виде и не возвращаются в открытом виде.
           </p>
@@ -575,7 +575,7 @@ export function ServiceSettingsForm({ setting }: { setting: ServiceSetting }) {
         </div>
       </form>
 
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground/60">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-subtle">
         <RefreshCw className="size-3" />
         Изменения применяются к следующим запросам без перезапуска сервисов.
         {setting.has_key ? (

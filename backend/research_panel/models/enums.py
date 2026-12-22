@@ -72,6 +72,17 @@ class DiscoveryStatus(StrEnum):
     ERROR = "error"
 
 
+class DiscoveryMode(StrEnum):
+    """Режим автоматического поиска конкурентов.
+
+    `combined` — все включённые источники и сигнал SemRush по запросу;
+    `semrush` — только SemRush: выдача по запросу и пересечение конкурентов.
+    """
+
+    COMBINED = "combined"
+    SEMRUSH = "semrush"
+
+
 class CandidateStatus(StrEnum):
     """Состояние кандидата в конкуренты."""
 

@@ -25,6 +25,9 @@ const ResearchPage = lazy(() =>
 const MonitoringPage = lazy(() =>
   import("@/pages/monitoring").then((module) => ({ default: module.MonitoringPage })),
 );
+const ModulesPage = lazy(() =>
+  import("@/pages/modules").then((module) => ({ default: module.ModulesPage })),
+);
 const SettingsPage = lazy(() =>
   import("@/pages/settings").then((module) => ({ default: module.SettingsPage })),
 );
@@ -71,6 +74,7 @@ const router = createBrowserRouter([
       { path: "competitors", element: lazyElement(CompetitorsPage) },
       { path: "research", element: lazyElement(ResearchPage) },
       { path: "monitoring", element: lazyElement(MonitoringPage) },
+      { path: "modules", element: lazyElement(ModulesPage) },
       { path: "settings", element: lazyElement(SettingsPage) },
       { path: "*", element: lazyElement(NotFoundPage) },
     ],
@@ -85,13 +89,14 @@ export function App() {
         <Toaster
           theme="dark"
           position="top-right"
-          richColors
           closeButton
           toastOptions={{
             style: {
-              background: "#0a0f1a",
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: "#e2e8f0",
+              background: "#111113",
+              border: "1px solid #2a2a2c",
+              borderRadius: "14px",
+              color: "#ffffff",
+              fontSize: "12px",
             },
           }}
         />

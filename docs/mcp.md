@@ -119,7 +119,9 @@ run_in_progress: По запросу уже идёт прогон | details: {"r
 |---|---|
 | `not_found` | Сущность не найдена (проект, запрос, конкурент, прогон). |
 | `run_in_progress` | По запросу уже есть активный прогон; `run_id` в `details`. |
+| `discovery_in_progress` | Автопоиск конкурентов уже идёт; `discovery_id` в `details`. |
 | `sources_not_configured` | Не настроен источник данных (SerpAPI, Keys.so, SemRush). |
+| `module_not_available` | Режим `semrush` запрошен при выключенном или ненастроенном модуле `semrush`; HTTP 422, в `details` — `{"module": "semrush"}`. |
 | `llm_not_configured` | Не задан ключ LLM. |
 | `snapshot_not_found` | У прогона нет снимка данных (для анализа и брифов). |
 | `validation_failed` | Ошибка входных данных (в том числе конфликтующие флаги). |
@@ -131,7 +133,7 @@ run_in_progress: По запросу уже идёт прогон | details: {"r
 
 ## Инструменты
 
-Все инструменты регистрируются через `REGISTRARS` в `tools/__init__.py`: projects, queries, competitors, monitoring, research, runs, recommendations, reports, regions, settings.
+Все инструменты регистрируются через `REGISTRARS` в `tools/__init__.py`: analysis, briefs, projects, queries, competitors, discovery, modules, monitoring, research, runs, recommendations, reports, regions, settings, spend.
 
 Все изменяющие инструменты выполняются от имени `actor=mcp` и `triggered_by=mcp` и пишутся в `audit_log`.
 
@@ -164,17 +166,17 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 
 ### Автопоиск конкурентов (`tools/discovery.py`)
 
-Поиск выполняет фоновая задача Celery (`research_panel.discover_competitors`, `tasks/research.py`). Конкуренты с `source=manual` поиском не удаляются и не перезаписываются.
+Поиск выполняет фоновая задача Celery (`research_panel.discover_competitors`, `tasks/research.py`). Конкуренты с `source=manual` поиском не удаляются и не перезаписываются; повторный запуск не создаёт дублей конкурентов и запросов.
 
-- `discover_competitors(project_id, wait=False, timeout_seconds=120)` — запуск поиска. Если поиск уже идёт, подключается к нему по `discovery_id` из ошибки `discovery_in_progress`. `timeout_seconds` — 1..900. Сильные кандидаты добавляются в реестр автоматически, остальные остаются предложениями.
-- `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта.
+- `discover_competitors(project_id, wait=False, timeout_seconds=120, mode="combined", query=None, include_keywords=True)` — запуск поиска. `mode=combined` использует все включённые источники и запросный сигнал SemRush; `mode=semrush` работает только по SemRush `phrase_organic` по `query` (без `query` — главный запрос проекта) и `domain_organic_organic`, если задан `site_url`; при выключенном или ненастроенном SemRush возвращает `module_not_available`. `include_keywords=true` после автопоиска собирает ключи валидных конкурентов и добавляет их в запросы проекта до лимита 200 без дублей и без смены главного запроса; при 200 запросах стадия ключей пропускается без вызовов провайдеров. Сильные кандидаты добавляются автоматически (не более 30 валидных), остальные остаются предложениями. Если поиск уже идёт, подключается к нему по `discovery_id` из ошибки `discovery_in_progress`. `timeout_seconds` — 1..900.
+- `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта. Ответ содержит `mode`, `stats` (включая `stats.keywords`: `status`, `domains`, `requests`, `candidates`, `added`, `duplicates`, `skipped_limit`, `skipped_invalid`, `remaining`, `added_items`) и `source_statuses` с ключами `serpapi`, `keysso`, `semrush`, `semrush_query`, `keywords`.
 - `accept_competitor_candidates(project_id, candidate_ids)` — добавляет кандидатов в реестр. Уже существующие домены — в `duplicates`; превышение 30 валидных — `limit_exceeded`. Пишется в `audit_log`.
 - `reject_competitor_candidates(project_id, candidate_ids)` — отклоняет кандидатов; отклонённые повторно не предлагаются. Возвращает число отклонённых.
 - `recalibrate_competitor_discovery(project_id)` — пересчитывает баллы и порог последнего запуска по принятым и отклонённым кандидатам проекта. Поиск не запускается, провайдеры не вызываются, конкуренты не добавляются. Возвращает `CompetitorDiscoveryDetail`. Механизм описан в [operations.md](operations.md#калибровка-по-истории-проекта).
 
-Типичный сценарий: `discover_competitors(project_id, wait=true)` → `get_competitor_discovery(project_id)` → `accept_competitor_candidates` / `reject_competitor_candidates`. После серии принятий и отклонений по желанию вызвать `recalibrate_competitor_discovery(project_id)`, чтобы пересчитать баллы оставшихся предложений.
+Типичный сценарий: `discover_competitors(project_id, mode="semrush", query="разработка ии агентов", wait=true)` → `get_competitor_discovery(project_id)` (кандидаты, `stats.keywords`, статусы источников) → `accept_competitor_candidates` / `reject_competitor_candidates`. После серии принятий и отклонений по желанию вызвать `recalibrate_competitor_discovery(project_id)`, чтобы пересчитать баллы оставшихся предложений. Изменения через MCP пишутся в аудит с `actor=mcp`, включая авто-добавление запросов (`query.add`).
 
-Сигналы и пороги описаны в `openspec/changes/auto-competitor-discovery-13/`. Значения по умолчанию (`models/app_settings.py`): порог автодобавления `0.5`, не менее `2` независимых источников, топ-`20` ключей для выдачи.
+Сигналы, скоринг, лимиты и поведение при отказе/паузе источников описаны в `docs/providers.md`, раздел «Автопоиск конкурентов: SemRush по запросу и авто-ключи». Значения по умолчанию (`models/app_settings.py`): порог автодобавления `0.5`, не менее `2` независимых источников для `combined`, топ-`20` ключей для выдачи, 50 доменов в запросном сигнале, 30 валидных конкурентов и 200 запросов на проект.
 
 ### Ресерч и прогоны (`tools/research.py`, `runs.py`, `waiting.py`)
 
@@ -267,6 +269,17 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 update_app_settings(provider_spend_limits={"serpapi": 3000}, provider_spend_warn_percent=75)
 ```
 
+### Модули провайдеров (`tools/modules.py`)
+
+Реестр подключаемых модулей SerpAPI, Keys.so, SemRush и LLM. Манифесты задают роли `capabilities`, `priority` фолбэка и схему `settings`; секреты write-only и возвращаются только масками. Изменения пишутся в `audit_log` от имени `actor=mcp`. Устройство реестра, состояний и выключения модулей — [docs/modules.md](modules.md).
+
+- `list_modules()` — `{"items": [...]}`: для каждого модуля `id`, `name`, `description`, `capabilities`, `priority`, `enabled`, `configured`, `state` (`ok`, `paused`, `unconfigured`, `error`), `settings`, `last_check`, `cooldown_until`.
+- `get_module(module_id)` — один модуль по коду (`module_id`, допускается синоним `id`). Неизвестный код — `not_found`.
+- `update_module(module_id, enabled=None, settings=None)` — включение и настройки по схеме модуля: `api_key`, `base_url`, `model`, `proxy_url` (у LLM; `model` только у `llm`). `settings` — объект с ключами настроек; `null` сбрасывает значение. Неизвестный ключ или неверный тип — `validation_failed`. Ответ — сохранённый модуль с масками.
+- `test_module(module_id)` — проверка подключения с сохранёнными настройками, в том числе для выключенного модуля. Возвращает `{"status": "ok"|"warning"|"error", "message": ..., "latency_ms": ...}`; результат сохраняется как `last_check` и пишется в `audit_log`.
+
+API-аналоги: `GET /api/modules`, `GET /api/modules/{id}`, `PATCH /api/modules/{id}`, `POST /api/modules/{id}/test`. Существующие инструменты `*_service_settings` и `/api/settings/services/*` сохранены для совместимости.
+
 ### Расходы (`tools/spend.py`)
 
 - `get_spend_summary(period=None)` — расход за месяц. `period` в формате `YYYY-MM`; без значения — текущий календарный месяц UTC. Неверный формат — `validation_failed`.
@@ -304,6 +317,7 @@ update_service_settings(service="llm", model="<модель из списка>")
 
 ## Связанные документы
 
-- Архитектура и решения: `openspec/changes/seo-panel-resercha-workspace-konkurenty-poisk-monitoring-mcp-8/design.md`.
+- Архитектура: [ARCHITECTURE.md](../ARCHITECTURE.md), [MAP.md](../MAP.md), решения #8: `openspec/changes/seo-panel-resercha-workspace-konkurenty-poisk-monitoring-mcp-8/design.md`.
+- Модули: [docs/modules.md](modules.md).
 - Переменные окружения: `.env.example`.
 - Compose: `docker-compose.yml`, `infra/dokploy/docker-compose.yml`.

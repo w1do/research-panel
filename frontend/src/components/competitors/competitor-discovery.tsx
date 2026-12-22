@@ -1,7 +1,9 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  KeyRound,
   Loader2,
   Radar,
   RefreshCw,
@@ -10,13 +12,18 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { DataTable } from "@/components/common/data-table";
 import { ErrorState } from "@/components/common/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   useAcceptCandidates,
   useDiscovery,
@@ -25,9 +32,14 @@ import {
   useRejectCandidates,
   useStartDiscovery,
 } from "@/api/hooks/use-competitors";
+import { useModules } from "@/api/hooks/use-modules";
+import { useProjects } from "@/api/hooks/use-projects";
 import type {
   CompetitorCandidate,
   CompetitorDiscoveryDetail,
+  CompetitorDiscoveryStartPayload,
+  DiscoveryKeywordStats,
+  DiscoveryMode,
   DiscoverySourceStatus,
 } from "@/api/types";
 import {
@@ -37,7 +49,8 @@ import {
 } from "@/lib/errors";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { queryKeys } from "@/api/query-keys";
-import { COMPETITOR_LIMITS } from "@/lib/constants";
+import { COMPETITOR_LIMITS, QUERY_LIMITS } from "@/lib/constants";
+import { ROUTES, routeTo } from "@/lib/routes";
 
 const SOURCE_LABELS: Record<string, string> = {
   serp: "SERP",
@@ -53,11 +66,30 @@ const DISCOVERY_STATUS_LABELS: Record<string, string> = {
   error: "Ошибка",
 };
 
+const DISCOVERY_MODE_LABELS: Record<DiscoveryMode, string> = {
+  semrush: "SemRush по запросу",
+  combined: "Все источники",
+};
+
+const DISCOVERY_MODE_OPTIONS: ReadonlyArray<{ value: DiscoveryMode; label: string }> = [
+  { value: "semrush", label: DISCOVERY_MODE_LABELS.semrush },
+  { value: "combined", label: DISCOVERY_MODE_LABELS.combined },
+];
+
 const SOURCE_STATUS_LABELS: Record<string, string> = {
   success: "Успешно",
   empty: "Пусто",
   error: "Ошибка",
   disabled: "Отключён",
+  skipped: "Пропущено",
+};
+
+const SOURCE_NAME_LABELS: Record<string, string> = {
+  serpapi: "SerpAPI",
+  keysso: "Keys.so",
+  semrush: "SemRush",
+  semrush_query: "SemRush по запросу",
+  keywords: "Ключи конкурентов",
 };
 
 function statusVariant(status: string): "success" | "warning" | "danger" | "secondary" {
@@ -80,10 +112,10 @@ function DiscoverySourceStatusRow({
 }) {
   const label = SOURCE_STATUS_LABELS[status.status] ?? status.status;
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2">
+    <div className="rounded-lg border border-border bg-control px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-foreground/85">
-          {name === "serpapi" ? "SerpAPI" : name === "keysso" ? "Keys.so" : name === "semrush" ? "SemRush" : name}
+        <span className="text-xs font-medium text-foreground">
+          {SOURCE_NAME_LABELS[name] ?? name}
         </span>
         <Badge variant={statusVariant(status.status)} className="px-1.5 py-0 text-[9px] font-normal">
           {label}
@@ -101,22 +133,92 @@ function DiscoverySourceStatusRow({
   );
 }
 
+function KeywordStatsBlock({ stats }: { stats: DiscoveryKeywordStats }) {
+  const addedItems = stats.added_items ?? [];
+  const added = typeof stats.added === "number" ? stats.added : addedItems.length;
+  const status = stats.status ?? "";
+  const label = status === "disabled" ? "Не запрашивались" : SOURCE_STATUS_LABELS[status] ?? status;
+  const disabled = status === "disabled";
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <KeyRound className="size-3.5 text-blue" strokeWidth={1.75} aria-hidden />
+          <p className="text-xs font-medium text-foreground">Добавленные ключевые слова</p>
+        </div>
+        {status ? (
+          <Badge variant={statusVariant(status)} className="px-1.5 py-0 text-[9px] font-normal">
+            {label}
+          </Badge>
+        ) : null}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <span>Добавлено: {formatNumber(added)}</span>
+        {typeof stats.duplicates === "number" ? (
+          <span>Дубли: {formatNumber(stats.duplicates)}</span>
+        ) : null}
+        {typeof stats.remaining === "number" ? (
+          <span>
+            Осталось до лимита {QUERY_LIMITS.max}: {formatNumber(stats.remaining)}
+          </span>
+        ) : null}
+        {typeof stats.skipped_limit === "number" && stats.skipped_limit > 0 ? (
+          <span>Пропущено по лимиту: {formatNumber(stats.skipped_limit)}</span>
+        ) : null}
+        {typeof stats.skipped_invalid === "number" && stats.skipped_invalid > 0 ? (
+          <span>Некорректных: {formatNumber(stats.skipped_invalid)}</span>
+        ) : null}
+      </div>
+      {disabled && stats.reason === "not_requested" ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Ключи не добавлялись: переключатель был выключен.
+        </p>
+      ) : null}
+      {stats.reason === "limit_reached" ? (
+        <p className="mt-2 text-[11px] text-warning">
+          Лимит запросов проекта {QUERY_LIMITS.max} достигнут.
+        </p>
+      ) : null}
+      {addedItems.length > 0 ? (
+        <div className="mt-2">
+          <p className="text-[10px] text-subtle">Ключи в запросах проекта</p>
+          <ul className="mt-1.5 flex max-h-32 flex-wrap gap-1 overflow-y-auto pr-1">
+            {addedItems.map((item) => (
+              <li
+                key={item}
+                className="rounded-full border border-border bg-control px-2 py-0.5 text-[10px] text-foreground"
+              >
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : !disabled && added === 0 ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">Новых ключей нет.</p>
+      ) : null}
+      {stats.error ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-destructive/90">{stats.error}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function AutoAddedList({ candidates }: { candidates: CompetitorCandidate[] }) {
   if (candidates.length === 0) return null;
   return (
     <div>
-      <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-success">
+      <p className="flex items-center gap-1.5 text-[11px] text-success">
         <Sparkles className="size-3" />
         Добавлены автоматически: {candidates.length}
       </p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {candidates.map((candidate) => (
           <div
             key={candidate.id}
             className="rounded-lg border border-success/15 bg-success/[0.03] px-3 py-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-foreground/90">{candidate.domain}</p>
+              <p className="text-xs font-medium text-foreground">{candidate.domain}</p>
               <Badge variant="success" className="px-1.5 py-0 text-[9px] font-normal">
                 Авто
               </Badge>
@@ -150,10 +252,29 @@ export function CompetitorDiscoveryPanel({
 }) {
   const queryClient = useQueryClient();
   const latestQuery = useLatestDiscovery(projectId);
+  const projectsQuery = useProjects();
+  const modulesQuery = useModules();
   const previousStatus = useRef<string | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [limitError, setLimitError] = useState<string | null>(null);
+  const project = projectsQuery.data?.find((item) => item.id === projectId) ?? null;
+  const projectQueries = project?.queries ?? [];
+  const mainQuery =
+    projectQueries.find((item) => item.is_main)?.text ??
+    projectQueries.find((item) => item.id === project?.main_query_id)?.text ??
+    projectQueries[0]?.text ??
+    "";
+  const [mode, setMode] = useState<DiscoveryMode>("semrush");
+  const [query, setQuery] = useState(mainQuery);
+  const [queryTouched, setQueryTouched] = useState(false);
+  const [includeKeywords, setIncludeKeywords] = useState(true);
+  const modules = modulesQuery.data?.items ?? [];
+  const enabledModules = modules.filter((module) => module.enabled);
+  const semrushModule = modules.find((module) => module.id === "semrush");
+  const semrushDisabled = semrushModule !== undefined && !semrushModule.enabled;
+  const semrushUnavailable =
+    semrushModule !== undefined && (!semrushModule.enabled || !semrushModule.configured);
   const startDiscovery = useStartDiscovery(projectId);
   const recalibrateDiscovery = useRecalibrateDiscovery(projectId);
   const acceptCandidates = useAcceptCandidates(projectId);
@@ -182,15 +303,20 @@ export function CompetitorDiscoveryPanel({
   }, [discovery?.id]);
 
   useEffect(() => {
+    if (!queryTouched) setQuery(mainQuery);
+  }, [mainQuery, queryTouched]);
+
+  useEffect(() => {
     const current = discovery?.status ?? null;
     if (
       current &&
       previousStatus.current !== current &&
-      current !== "pending" &&
-      current !== "running"
+      (current === "success" || current === "partial")
     ) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.competitors(projectId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.modules });
+      void queryClient.invalidateQueries({ queryKey: ["spend"] });
     }
     previousStatus.current = current;
   }, [discovery?.status, projectId, queryClient]);
@@ -206,8 +332,13 @@ export function CompetitorDiscoveryPanel({
 
   const handleStart = async () => {
     setLimitError(null);
+    const payload: CompetitorDiscoveryStartPayload = {
+      mode,
+      query: query.trim() ? query.trim() : null,
+      include_keywords: includeKeywords,
+    };
     try {
-      const started = await startDiscovery.mutateAsync();
+      const started = await startDiscovery.mutateAsync(payload);
       setActiveId(started.id);
       toast.success("Поиск конкурентов запущен");
     } catch (error) {
@@ -297,7 +428,7 @@ export function CompetitorDiscoveryPanel({
               href={row.original.url}
               target="_blank"
               rel="noreferrer noopener"
-              className="truncate text-[13px] font-medium text-foreground/90 hover:text-primary"
+              className="truncate text-[13px] font-medium text-foreground hover:text-primary"
             >
               {row.original.domain}
             </a>
@@ -319,7 +450,7 @@ export function CompetitorDiscoveryPanel({
         accessorKey: "score",
         header: "Score",
         cell: ({ row }) => (
-          <span className="text-xs tabular-nums text-foreground/80">
+          <span className="text-xs tabular-nums text-foreground">
             {scoreLabel(row.original.score)}
           </span>
         ),
@@ -358,19 +489,19 @@ export function CompetitorDiscoveryPanel({
   }
 
   return (
-    <section className="glass-panel p-5">
+    <section className="panel p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03]">
-            <Radar className="size-4 text-primary" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
+            <Radar className="size-4 text-subtle" />
           </div>
           <div>
             <h3 className="font-display text-sm font-semibold text-foreground">
               Автоподбор конкурентов
             </h3>
             <p className="mt-0.5 max-w-2xl text-xs leading-relaxed text-muted-foreground">
-              Система ищет домены по SERP, Keys.so и SemRush, сильные добавляет сама, остальные
-              показывает как предложения.
+              Система ищет домены в SemRush или во всех включённых источниках, сильные добавляет
+              сама, остальные показывает как предложения.
             </p>
           </div>
         </div>
@@ -378,7 +509,11 @@ export function CompetitorDiscoveryPanel({
           type="button"
           variant={discovery && !running ? "secondary" : "default"}
           onClick={() => void handleStart()}
-          disabled={startDiscovery.isPending || running}
+          disabled={
+            startDiscovery.isPending ||
+            running ||
+            (mode === "semrush" && semrushUnavailable)
+          }
         >
           {startDiscovery.isPending || running ? (
             <Loader2 className="size-4 animate-spin" />
@@ -391,10 +526,134 @@ export function CompetitorDiscoveryPanel({
         </Button>
       </div>
 
+      <div className="mt-4 space-y-3 rounded-xl border border-border bg-surface-2 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-foreground">Режим автопоиска</p>
+            <p className="mt-0.5 max-w-xl text-[11px] leading-relaxed text-muted-foreground">
+              «SemRush по запросу» ищет домены и ключи по одному запросу. «Все источники» добавляет
+              SERP, Keys.so и SemRush.
+            </p>
+          </div>
+          <SegmentedControl
+            label="Режим автопоиска"
+            options={DISCOVERY_MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
+          />
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)] lg:items-start">
+          <div className="space-y-1.5">
+            <Label htmlFor="discovery-query">Запрос для поиска</Label>
+            <Input
+              id="discovery-query"
+              list={`discovery-query-options-${projectId}`}
+              value={query}
+              onChange={(event) => {
+                setQueryTouched(true);
+                setQuery(event.target.value);
+              }}
+              placeholder={mainQuery || "Главный запрос проекта"}
+              autoComplete="off"
+            />
+            <datalist id={`discovery-query-options-${projectId}`}>
+              {projectQueries.map((item) => (
+                <option key={item.id} value={item.text} />
+              ))}
+            </datalist>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Пусто — главный запрос проекта{mainQuery ? `: ${mainQuery}` : " (не задан)"}. Можно
+              выбрать запрос из подсказок или вписать свой.
+            </p>
+          </div>
+
+          <div className="flex items-start gap-2.5 rounded-xl border border-border bg-control px-3 py-2.5">
+            <Switch
+              id="discovery-include-keywords"
+              checked={includeKeywords}
+              onCheckedChange={setIncludeKeywords}
+            />
+            <div>
+              <Label
+                htmlFor="discovery-include-keywords"
+                className="text-xs leading-snug text-foreground"
+              >
+                Автоматически добавить ключи конкурентов в запросы проекта
+              </Label>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">
+                Новые ключи без дублей, до лимита {QUERY_LIMITS.max} запросов.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] text-subtle">Включённые модули:</span>
+          {modulesQuery.isLoading ? (
+            <span className="text-[10px] text-subtle">загружаются…</span>
+          ) : enabledModules.length > 0 ? (
+            enabledModules.map((module) => (
+              <Badge
+                key={module.id}
+                variant={module.configured && module.state === "ok" ? "success" : "warning"}
+                className="px-2 py-0.5 text-[10px] font-normal"
+              >
+                {module.name}
+              </Badge>
+            ))
+          ) : (
+            <span className="text-[10px] text-muted-foreground">нет включённых модулей</span>
+          )}
+        </div>
+
+        {semrushUnavailable ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-3 rounded-xl border border-warning/25 bg-warning/[0.05] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle
+                className="mt-0.5 size-3.5 shrink-0 text-warning"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <div>
+                <p className="text-xs font-medium text-foreground">
+                  {semrushDisabled ? "SemRush выключен" : "SemRush не настроен"}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                  {semrushDisabled
+                    ? "Режим «SemRush по запросу» сейчас недоступен. Выберите «Все источники» или включите модуль SemRush."
+                    : "Для режима «SemRush по запросу» нужен API-ключ SemRush. Настройте модуль или выберите «Все источники»."}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setMode("combined")}
+              >
+                <Radar className="size-3.5" aria-hidden />
+                Искать по всем источникам
+              </Button>
+              <Button asChild size="sm" variant="ghost">
+                <Link to={routeTo(ROUTES.modules, { project: projectId, tab: "semrush" })}>
+                  Открыть Модули
+                  <ArrowRight className="size-3.5" aria-hidden />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
       {latestQuery.isLoading ? (
         <Skeleton className="mt-4 h-24 w-full" />
       ) : !discovery ? (
-        <div className="mt-4 rounded-xl border border-dashed border-white/[0.1] bg-white/[0.01] px-4 py-5 text-center">
+        <div className="mt-4 rounded-xl border border-dashed border-border bg-surface-2 px-4 py-5 text-center">
           <p className="text-xs font-medium text-foreground">Поиск ещё не запускался</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             Запустите поиск — это займёт около минуты и не изменит ручных конкурентов.
@@ -413,6 +672,17 @@ export function CompetitorDiscoveryPanel({
                   ? formatDateTime(discovery.started_at)
                   : formatDateTime(discovery.created_at)}
             </span>
+            <span className="text-[11px] text-muted-foreground">
+              Режим: {DISCOVERY_MODE_LABELS[discovery.mode] ?? discovery.mode}
+            </span>
+            {discovery.stats.query ? (
+              <span
+                className="max-w-[240px] truncate text-[11px] text-muted-foreground"
+                title={discovery.stats.query}
+              >
+                Запрос: {discovery.stats.query}
+              </span>
+            ) : null}
             {running ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-primary">
                 <Loader2 className="size-3 animate-spin" />
@@ -429,15 +699,17 @@ export function CompetitorDiscoveryPanel({
           ) : null}
 
           {Object.keys(discovery.source_statuses).length > 0 ? (
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(discovery.source_statuses).map(([name, status]) => (
                 <DiscoverySourceStatusRow key={name} name={name} status={status} />
               ))}
             </div>
           ) : null}
 
+          {discovery.stats.keywords ? <KeywordStatsBlock stats={discovery.stats.keywords} /> : null}
+
           {!running ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-[11px] text-muted-foreground">
               <span>{calibrationLabel}</span>
               <Button
                 type="button"
@@ -466,7 +738,7 @@ export function CompetitorDiscoveryPanel({
           {!running && pending.length > 0 ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   Предложения: {pending.length}
                 </p>
                 <div className="flex gap-2">

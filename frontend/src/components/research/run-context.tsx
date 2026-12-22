@@ -20,9 +20,9 @@ function OwnSiteCard({ own }: { own: CompetitorAnalysis }) {
   const title = own.meta_title ?? own.title;
   const description = own.meta_description ?? own.description;
   return (
-    <div className="glass-panel p-4">
+    <div className="rounded-xl border border-border bg-surface-2 p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-primary">
+        <p className="flex items-center gap-1.5 text-[11px] text-subtle">
           <Globe2 className="size-3.5" />
           Наш сайт
         </p>
@@ -44,7 +44,7 @@ function OwnSiteCard({ own }: { own: CompetitorAnalysis }) {
         </div>
       </div>
       <p className="mt-2 font-display text-sm font-semibold text-foreground">{own.domain}</p>
-      <p className="mt-1 line-clamp-2 text-xs font-medium text-foreground/85">
+      <p className="mt-1 line-clamp-2 text-xs font-medium text-foreground">
         {title || "Title не определён"}
       </p>
       <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
@@ -52,7 +52,7 @@ function OwnSiteCard({ own }: { own: CompetitorAnalysis }) {
       </p>
       {own.h1 ? (
         <p className="mt-2 text-[11px] text-muted-foreground">
-          <span className="text-muted-foreground/60">H1:</span> {own.h1}
+          <span className="text-subtle">H1:</span> {own.h1}
         </p>
       ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -62,14 +62,14 @@ function OwnSiteCard({ own }: { own: CompetitorAnalysis }) {
         {own.keywords.slice(0, 3).map((keyword) => (
           <span
             key={keyword.keyword}
-            className="rounded border border-white/[0.07] bg-white/[0.02] px-1.5 py-0.5 text-[10px] text-muted-foreground"
+            className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted-foreground"
             title={keyword.volume ? `Частотность: ${keyword.volume}` : undefined}
           >
             {keyword.keyword}
           </span>
         ))}
         {own.keywords.length > 3 ? (
-          <span className="text-[10px] text-muted-foreground/60">+{own.keywords.length - 3}</span>
+          <span className="text-[10px] text-subtle">+{own.keywords.length - 3}</span>
         ) : null}
       </div>
     </div>
@@ -86,15 +86,15 @@ function RelatedCard({ related }: { related: RunDetail["related"] }) {
   if (groups.length === 0) return null;
 
   return (
-    <div className="glass-panel p-4">
-      <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-accent">
+    <div className="rounded-xl border border-border bg-surface-2 p-4">
+      <p className="flex items-center gap-1.5 text-[11px] text-accent">
         <Link2 className="size-3.5" />
         Связанный спрос
       </p>
       <div className="mt-3 space-y-3">
         {groups.map((group) => (
           <div key={group.label}>
-            <p className="flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60">
+            <p className="flex items-center gap-1 text-[10px] text-subtle">
               <group.icon className="size-3" />
               {group.label}
               <span className="tabular-nums">· {group.items.length}</span>
@@ -103,7 +103,7 @@ function RelatedCard({ related }: { related: RunDetail["related"] }) {
               {group.items.map((item) => (
                 <span
                   key={item}
-                  className="rounded-full border border-white/[0.06] bg-white/[0.02] px-2 py-0.5 text-[10px] text-muted-foreground"
+                  className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted-foreground"
                 >
                   {item}
                 </span>
@@ -124,20 +124,20 @@ export function RunContextBlocks({ run }: { run: RunDetail }) {
   if (!run.own && !hasRelated && params.length === 0) return null;
 
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
       {run.own ? <OwnSiteCard own={run.own} /> : null}
       {hasRelated ? <RelatedCard related={run.related} /> : null}
       {params.length > 0 ? (
-        <div className="glass-panel p-4">
-          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+        <div className="rounded-xl border border-border bg-surface-2 p-4">
+          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Braces className="size-3.5" />
             Параметры прогона
           </p>
           <dl className="mt-3 space-y-1.5">
             {params.map(([key, value]) => (
               <div key={key} className="flex items-baseline justify-between gap-3 text-[11px]">
-                <dt className="text-muted-foreground/70">{PARAM_LABELS[key] ?? key}</dt>
-                <dd className="max-w-[60%] truncate text-right font-medium text-foreground/85" title={formatParamValue(value)}>
+                <dt className="text-subtle">{PARAM_LABELS[key] ?? key}</dt>
+                <dd className="max-w-[60%] truncate text-right font-medium text-foreground" title={formatParamValue(value)}>
                   {formatParamValue(value)}
                 </dd>
               </div>

@@ -11,9 +11,9 @@ interface DeltaIndicatorProps {
 }
 
 const TONE_CLASSES = {
-  positive: "text-success",
-  negative: "text-destructive",
-  neutral: "text-muted-foreground",
+  positive: "bg-green text-white",
+  negative: "bg-orange text-white",
+  neutral: "bg-surface-3 text-muted-foreground",
 } as const;
 
 export function DeltaIndicator({
@@ -28,10 +28,14 @@ export function DeltaIndicator({
 
   return (
     <span
-      className={cn("inline-flex items-center gap-1 font-medium tabular-nums", TONE_CLASSES[tone], className)}
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none tabular-nums",
+        TONE_CLASSES[tone],
+        className,
+      )}
       title={`${direction}: ${formatDelta(delta)}`}
     >
-      <Icon className="size-3.5" aria-hidden />
+      <Icon className="size-3" aria-hidden />
       <span aria-label={`${direction} ${formatDelta(delta)}`}>{formatDelta(delta)}</span>
       {suffix ? <span className="text-muted-foreground">{suffix}</span> : null}
     </span>

@@ -171,3 +171,10 @@ LLM не считает ключи и не меняет их частотнос�
 
 - `GET /api/runs/{run_id}/analysis` — `backend/research_panel/api/runs.py`, схемы в `backend/research_panel/schemas/analysis.py`.
 - MCP: `get_run_analysis`, `get_run_opportunities`, `list_keyword_gaps`, `list_keyword_clusters` (`mcp-server/research_panel_mcp/tools/analysis.py`).
+
+## Автопоиск конкурентов и авто-ключи
+
+Автопоиск (`POST /api/projects/{id}/competitors/discover`, MCP `discover_competitors`) собирает домены-кандидаты: в режиме `combined` — SerpAPI, Keys.so, SemRush (`domain_organic_organic`) и запросный сигнал SemRush `phrase_organic`, в режиме `semrush` — только SemRush по ВЧ-запросу (без `query` — главный запрос проекта) и `site_url`. Кандидаты скорируются и сильные автоматически добавляются в реестр (до 30 валидных), остальные остаются `pending`.
+
+При `include_keywords=true` после конкурентов стадия `keywords` (capability `keywords`: SemRush `domain_organic`, фолбэк — Keys.so `organic_keywords`) собирает ключи валидных конкурентов, нормализует и дедуплицирует их без учёта регистра и добавляет в запросы проекта до лимита 200, не меняя главный запрос. Добавленные ключи участвуют в следующих прогонах как ключевые запросы проекта и попадают в анализ наравне с остальными. Лимиты, статусы и ошибки — [providers.md](providers.md#автопоиск-конкурентов-semrush-по-запросу-и-авто-ключи), [operations.md](operations.md#автопоиск-конкурентов-скоринг-и-автодобавление) и [modules.md](modules.md).
+

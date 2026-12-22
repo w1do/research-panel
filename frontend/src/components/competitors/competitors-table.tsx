@@ -30,12 +30,12 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
                 className="group inline-flex max-w-[220px] items-center gap-1.5 font-medium text-foreground transition-colors hover:text-primary"
                 title={competitor.url}
               >
-                <Globe2 className="size-3.5 shrink-0 text-muted-foreground/70" />
+                <Globe2 className="size-3.5 shrink-0 text-subtle" />
                 <span className="truncate">{competitor.domain || competitor.url}</span>
-                <ArrowUpRight className="size-3 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-primary" />
+                <ArrowUpRight className="size-3 shrink-0 text-subtle transition-colors group-hover:text-primary" />
               </a>
               <p
-                className="mt-0.5 max-w-[240px] truncate font-mono text-[10px] text-muted-foreground/60"
+                className="mt-0.5 max-w-[240px] truncate font-mono text-[10px] text-subtle"
                 title={competitor.url}
               >
                 {competitor.url}
@@ -125,7 +125,7 @@ export function CompetitorsTable({ competitors, onDelete }: CompetitorsTableProp
             <Button
               variant="ghost"
               size="icon"
-              className="size-8 text-muted-foreground/60 hover:text-destructive"
+              className="size-8 text-subtle hover:text-destructive"
               onClick={() => onDelete(row.original)}
               aria-label={`Удалить конкурента ${row.original.domain}`}
             >

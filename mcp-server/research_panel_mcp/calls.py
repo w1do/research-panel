@@ -41,6 +41,7 @@ SAFE_VALUE_ARGUMENTS = frozenset(
         "enabled",
         "force_refresh",
         "service",
+        "module_id",
         "retention_days",
         "clear_api_key",
         "reset_base_url",

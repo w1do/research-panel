@@ -15,14 +15,14 @@ export function KeywordsTab({ keywords }: { keywords: KeywordUnion[] }) {
         accessorKey: "keyword",
         header: "Ключ",
         cell: ({ row }) => (
-          <span className="text-[13px] text-foreground/90">{row.original.keyword}</span>
+          <span className="text-[13px] text-foreground">{row.original.keyword}</span>
         ),
       },
       {
         accessorKey: "volume",
         header: "Частотность",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -64,7 +64,7 @@ export function KeywordsTab({ keywords }: { keywords: KeywordUnion[] }) {
               ))}
             </div>
           ) : (
-            <span className="text-[11px] text-muted-foreground/60">Никем</span>
+            <span className="text-[11px] text-subtle">Никем</span>
           ),
       },
     ],

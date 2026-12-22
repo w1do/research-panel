@@ -20,6 +20,7 @@ import { RunDetailView } from "@/components/research/run-detail";
 import { RunHistory } from "@/components/research/run-history";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -39,7 +40,6 @@ import {
   type ConfigurationErrorCode,
 } from "@/lib/errors";
 import { ROUTES, routeTo } from "@/lib/routes";
-import { cn } from "@/lib/utils";
 
 function readRunId(value: string | null): number | null {
   if (!value) return null;
@@ -183,69 +183,44 @@ export function ResearchPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">Поиск · {project.name}</p>
-          <h2 className="page-title mt-1.5">Ресерч выдачи</h2>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Один прогон собирает ТОП-10, мета-теги конкурентов, семантику,
-            упущенные ключи и рекомендации LLM.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <p className="max-w-2xl text-base leading-relaxed text-muted-foreground nav:text-xs">
+          Один прогон собирает ТОП-10, мета-теги конкурентов, семантику,
+          упущенные ключи и рекомендации LLM.
+        </p>
+        <div className="flex flex-wrap gap-1.5 text-[10px] text-subtle">
+          <span className="rounded-full border border-border bg-surface-2 px-2.5 py-1">
             {project.search_engine === "yandex" ? "Яндекс" : "Google"}
           </span>
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+          <span className="rounded-full border border-border bg-surface-2 px-2.5 py-1">
             {project.device === "mobile" ? "Mobile" : "Desktop"}
           </span>
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+          <span className="rounded-full border border-border bg-surface-2 px-2.5 py-1">
             {project.language?.toUpperCase() || "RU"}
           </span>
         </div>
-      </header>
+      </div>
 
       {configError ? (
         <ConfigRequiredNotice code={configError} projectId={projectId} />
       ) : null}
 
-      <section className="glass-panel relative overflow-hidden p-5 sm:p-6">
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent"
-          aria-hidden
-        />
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <section className="panel p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex items-center gap-2">
-              <div className="inline-flex rounded-lg border border-white/[0.08] bg-black/20 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setMode("project")}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    mode === "project"
-                      ? "bg-white/[0.08] text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Запрос проекта
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("custom")}
-                  className={cn(
-                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    mode === "custom"
-                      ? "bg-white/[0.08] text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  Свой запрос
-                </button>
-              </div>
+              <SegmentedControl<QueryMode>
+                label="Режим запроса"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: "project", label: "Запрос проекта" },
+                  { value: "custom", label: "Свой запрос" },
+                ]}
+              />
               {mode === "project" && selectedQuery?.is_main ? (
-                <span className="inline-flex items-center gap-1 text-[11px] text-primary">
-                  <Star className="size-3 fill-primary" />
+                <span className="inline-flex items-center gap-1 text-[10px] text-blue">
+                  <Star className="size-3 fill-blue" />
                   главный
                 </span>
               ) : null}
@@ -257,14 +232,14 @@ export function ResearchPage() {
                   value={selectedQuery ? String(selectedQuery.id) : undefined}
                   onValueChange={(value) => setQueryId(Number(value))}
                 >
-                  <SelectTrigger className="h-11 w-full max-w-xl" aria-label="Ключевой запрос">
+                  <SelectTrigger className="w-full max-w-xl" aria-label="Ключевой запрос">
                     <SelectValue placeholder="Выберите запрос" />
                   </SelectTrigger>
                   <SelectContent className="max-w-xl">
                     {project.queries.map((query) => (
                       <SelectItem key={query.id} value={String(query.id)}>
                         <span className="flex items-center gap-2">
-                          {query.is_main ? <Star className="size-3 fill-primary text-primary" /> : null}
+                          {query.is_main ? <Star className="size-3 fill-blue text-blue" /> : null}
                           {query.text}
                         </span>
                       </SelectItem>
@@ -281,13 +256,13 @@ export function ResearchPage() {
                 value={customQuery}
                 onChange={(event) => setCustomQuery(event.target.value)}
                 placeholder="Введите запрос, например: ремонт квартир под ключ Москва"
-                className="h-11 w-full max-w-xl"
+                className="w-full max-w-xl"
                 aria-label="Свой запрос"
               />
             )}
 
             {!project.competitors_ready ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/20 bg-warning/[0.05] px-3 py-2 text-[11px] text-warning">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/25 bg-warning/[0.06] px-3 py-2 text-[11px] text-warning">
                 <AlertTriangle className="size-3.5 shrink-0" />
                 Меньше {COMPETITOR_LIMITS.min} конкурентов — анализ будет неполным. Сейчас{" "}
                 {project.competitors_count}.
@@ -302,7 +277,6 @@ export function ResearchPage() {
           </div>
 
           <Button
-            size="lg"
             className="w-full shrink-0 sm:w-auto"
             onClick={() => void handleStart()}
             disabled={!canStart || startResearch.isPending}
@@ -317,8 +291,8 @@ export function ResearchPage() {
         </div>
       </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="space-y-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3">
           <RunHistory
             runs={runs}
             selectedRunId={selectedRunId}
@@ -327,12 +301,12 @@ export function ResearchPage() {
             retryingRunId={retryingRunId}
           />
           <div className="surface flex items-start gap-2 px-3.5 py-3 text-[11px] leading-relaxed text-muted-foreground">
-            <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
+            <Sparkles className="mt-0.5 size-3.5 shrink-0 text-subtle" />
             Повтор прогона создаёт новый снимок, не перезаписывая историю.
           </div>
         </div>
 
-        <section className="glass-panel min-h-[420px] p-5 sm:p-6">
+        <section className="panel min-h-[420px] min-w-0 p-5 sm:p-6">
           {runQuery.isLoading ? (
             <div className="space-y-4">
               <Skeleton className="h-6 w-64" />

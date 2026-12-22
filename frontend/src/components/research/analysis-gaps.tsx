@@ -83,11 +83,11 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
         header: "Ключ",
         cell: ({ row }) => (
           <div className="min-w-0 max-w-[280px]">
-            <p className="truncate text-[13px] font-medium text-foreground/90">
+            <p className="truncate text-[13px] font-medium text-foreground">
               {row.original.keyword}
             </p>
             <p
-              className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-muted-foreground/70"
+              className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-subtle"
               title={row.original.reason}
             >
               {row.original.reason}
@@ -99,7 +99,7 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
         accessorKey: "volume",
         header: "Частотность",
         cell: ({ row }) => (
-          <span className="tabular-nums text-foreground/80">
+          <span className="tabular-nums text-foreground">
             {row.original.volume === null ? "—" : formatNumber(row.original.volume)}
           </span>
         ),
@@ -127,7 +127,7 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
               {INTENT_LABELS[value]}
             </Badge>
           ) : (
-            <span className="text-muted-foreground/40">—</span>
+            <span className="text-subtle">—</span>
           );
         },
       },
@@ -181,7 +181,7 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
             {row.original.covered_by.map((domain) => (
               <span
                 key={domain}
-                className="rounded border border-white/[0.07] bg-white/[0.02] px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted-foreground"
               >
                 {domain}
               </span>
@@ -206,9 +206,9 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 rounded-xl border border-white/[0.06] bg-white/[0.015] px-3 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
+      <div className="grid gap-3 rounded-xl border border-border bg-surface-2 px-3 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="block text-[10px] text-subtle">
             Приоритет
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -224,7 +224,7 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="block text-[10px] text-subtle">
             Разрыв
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -240,7 +240,7 @@ export function AnalysisGaps({ gaps, keywords }: AnalysisGapsProps) {
           </div>
         </div>
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60">
+          <span className="block text-[10px] text-subtle">
             Интент
           </span>
           <Select value={intent} onValueChange={(value) => setIntent(value as IntentFilter)}>

@@ -27,8 +27,8 @@ const STATUS_TONE = {
   partial: "text-warning",
   empty: "text-muted-foreground",
   error: "text-destructive",
-  disabled: "text-muted-foreground/60",
-  skipped: "text-muted-foreground/60",
+  disabled: "text-subtle",
+  skipped: "text-subtle",
 } as const;
 
 const STATUS_LABEL = {
@@ -50,7 +50,7 @@ export function SourceStatuses({ statuses }: { statuses: SourceStatuses }) {
         return (
           <div
             key={source}
-            className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
+            className="rounded-xl border border-border bg-surface-2 px-4 py-3"
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-foreground">{SOURCE_LABELS[source]}</p>
@@ -66,13 +66,13 @@ export function SourceStatuses({ statuses }: { statuses: SourceStatuses }) {
                   : "Нет данных"}
               </span>
               {info.duration_ms !== null ? (
-                <span className="tabular-nums text-muted-foreground/60">
+                <span className="tabular-nums text-subtle">
                   {formatDuration(info.duration_ms)}
                 </span>
               ) : null}
             </div>
             {info.message ? (
-              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground/80" title={info.message}>
+              <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-subtle" title={info.message}>
                 {info.message}
               </p>
             ) : null}

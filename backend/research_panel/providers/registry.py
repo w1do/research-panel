@@ -7,6 +7,13 @@ from typing import Protocol
 
 from research_panel.core.config import Settings
 from research_panel.models.enums import ServiceName
+from research_panel.modules.manifest import (
+    MANIFESTS,
+    Capability,
+    ModuleManifest,
+    get_manifest,
+    manifests_for_capability,
+)
 from research_panel.providers.base import (
     CreditMeter,
     KeysProviderProtocol,
@@ -27,6 +34,7 @@ from research_panel.services.service_config import ServiceConfig, ServiceConfigS
 from research_panel.services.spend import SpendMeter
 
 CheckProvider = SerpApiProvider | KeysSoProvider | SemRushProvider | LlmProvider
+ModuleProvider = SerpProviderProtocol | KeysProviderProtocol | SemrushProviderProtocol | LlmClientProtocol
 
 
 def build_check_provider(
@@ -102,6 +110,40 @@ class ProviderSet:
     cache: Cache | None = field(default=None, repr=False)
     meter: SpendMeter | None = field(default=None, repr=False)
     cooldown: ProviderCooldown | None = field(default=None, repr=False)
+    active_modules: frozenset[ServiceName] | None = field(default=None, repr=False)
+
+    def restrict(self, modules: set[ServiceName] | frozenset[ServiceName]) -> None:
+        """Limit capability routing to modules enabled in settings."""
+        self.active_modules = frozenset(modules)
+
+    def provider(self, module: str | ServiceName) -> ModuleProvider | None:
+        """Return the provider of an enabled module, if it was built."""
+        manifest = get_manifest(module)
+        if manifest is None:
+            return None
+        if self.active_modules is not None and manifest.id not in self.active_modules:
+            return None
+        if manifest.id is ServiceName.SERPAPI:
+            return self.serpapi
+        if manifest.id is ServiceName.KEYSSO:
+            return self.keysso
+        if manifest.id is ServiceName.SEMRUSH:
+            return self.semrush
+        return self.llm
+
+    def for_capability(self, capability: Capability) -> list[tuple[ModuleManifest, ModuleProvider]]:
+        """Return providers of a capability ordered by manifest priority."""
+        entries: list[tuple[ModuleManifest, ModuleProvider]] = []
+        for manifest in manifests_for_capability(capability):
+            provider = self.provider(manifest.id)
+            if provider is not None:
+                entries.append((manifest, provider))
+        return entries
+
+    def first_for(self, capability: Capability) -> tuple[ModuleManifest, ModuleProvider] | None:
+        """Return the highest-priority provider of a capability."""
+        entries = self.for_capability(capability)
+        return entries[0] if entries else None
 
     async def aclose(self) -> None:
         """Release HTTP clients and cache connections."""
@@ -136,67 +178,59 @@ class ConfiguredProviderFactory:
         ttl = self._settings.provider_cache_ttl_seconds if use_cache else 0
         cache: Cache = RedisCache(self._settings.redis_url) if use_cache else NullCache()
 
-        serp_config = configs[ServiceName.SERPAPI]
-        serpapi = (
-            SerpApiProvider(
-                serp_config.api_key or "",
-                base_url=serp_config.base_url,
-                proxy_url=serp_config.proxy_url,
-                cache=cache,
-                cache_ttl=ttl,
-                use_cache=use_cache,
-                concurrency=ConcurrencyLimiter(5),
-                meter=meter,
-                project_id=project_id,
-            )
-            if serp_config.configured and serp_config.api_key
-            else None
-        )
-        keysso_config = configs[ServiceName.KEYSSO]
-        keysso = (
-            KeysSoProvider(
-                keysso_config.api_key or "",
-                base_url=keysso_config.base_url,
-                proxy_url=keysso_config.proxy_url,
-                cache=cache,
-                cache_ttl=ttl,
-                use_cache=use_cache,
-                limiter=RateLimiter(10, 10.0),
-                meter=meter,
-                project_id=project_id,
-            )
-            if keysso_config.configured and keysso_config.api_key
-            else None
-        )
-        semrush_config = configs[ServiceName.SEMRUSH]
-        semrush = (
-            SemRushProvider(
-                semrush_config.api_key or "",
-                base_url=semrush_config.base_url,
-                proxy_url=semrush_config.proxy_url,
-                cache=cache,
-                cache_ttl=ttl,
-                use_cache=use_cache,
-                limiter=RateLimiter(10, 1.0),
-                meter=meter,
-                project_id=project_id,
-            )
-            if semrush_config.configured and semrush_config.api_key
-            else None
-        )
-        llm_config = configs[ServiceName.LLM]
-        llm = (
-            LlmProvider(
-                llm_config.api_key or "",
-                base_url=llm_config.base_url,
-                model=llm_config.model or DEFAULT_MODEL,
-                proxy_url=llm_config.proxy_url,
-                meter=meter,
-                project_id=project_id,
-            )
-            if llm_config.configured and llm_config.api_key
-            else None
-        )
+        serpapi: SerpProviderProtocol | None = None
+        keysso: KeysProviderProtocol | None = None
+        semrush: SemrushProviderProtocol | None = None
+        llm: LlmClientProtocol | None = None
+        for manifest in MANIFESTS:
+            config = configs[manifest.id]
+            if not config.configured or not config.api_key:
+                continue
+            if manifest.id is ServiceName.SERPAPI:
+                serpapi = SerpApiProvider(
+                    config.api_key,
+                    base_url=config.base_url,
+                    proxy_url=config.proxy_url,
+                    cache=cache,
+                    cache_ttl=ttl,
+                    use_cache=use_cache,
+                    concurrency=ConcurrencyLimiter(5),
+                    meter=meter,
+                    project_id=project_id,
+                )
+            elif manifest.id is ServiceName.KEYSSO:
+                keysso = KeysSoProvider(
+                    config.api_key,
+                    base_url=config.base_url,
+                    proxy_url=config.proxy_url,
+                    cache=cache,
+                    cache_ttl=ttl,
+                    use_cache=use_cache,
+                    limiter=RateLimiter(10, 10.0),
+                    meter=meter,
+                    project_id=project_id,
+                )
+            elif manifest.id is ServiceName.SEMRUSH:
+                semrush = SemRushProvider(
+                    config.api_key,
+                    base_url=config.base_url,
+                    proxy_url=config.proxy_url,
+                    cache=cache,
+                    cache_ttl=ttl,
+                    use_cache=use_cache,
+                    limiter=RateLimiter(10, 1.0),
+                    meter=meter,
+                    project_id=project_id,
+                )
+            else:
+                llm = LlmProvider(
+                    config.api_key,
+                    base_url=config.base_url,
+                    model=config.model or DEFAULT_MODEL,
+                    proxy_url=config.proxy_url,
+                    meter=meter,
+                    project_id=project_id,
+                )
         return ProviderSet(
             serpapi=serpapi,
             keysso=keysso,
@@ -207,3 +241,17 @@ class ConfiguredProviderFactory:
             meter=meter,
             cooldown=ProviderCooldown(RedisCache(self._settings.redis_url)),
         )
+
+
+def build_llm_provider(config: ServiceConfig, *, model: str | None = None) -> LlmProvider | None:
+    """Build the LLM provider of an enabled and configured module."""
+    manifest = get_manifest(ServiceName.LLM)
+    if manifest is None or not config.configured or not config.api_key:
+        return None
+    default_model = str(manifest.default("model") or DEFAULT_MODEL)
+    return LlmProvider(
+        config.api_key,
+        base_url=config.base_url,
+        model=model or config.model or default_model,
+        proxy_url=config.proxy_url,
+    )

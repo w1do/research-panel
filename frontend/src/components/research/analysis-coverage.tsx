@@ -13,15 +13,15 @@ import type { AnalysisCoverageMatrix } from "@/api/types";
 import { cn } from "@/lib/utils";
 
 function positionCellClass(position: number | null): string {
-  if (position === null) return "text-muted-foreground/30";
-  if (position <= 3) return "bg-success/10 text-success border-success/20";
-  if (position <= 10) return "bg-primary/10 text-primary border-primary/20";
-  if (position <= 20) return "bg-warning/10 text-warning border-warning/20";
+  if (position === null) return "text-subtle";
+  if (position <= 3) return "bg-green/10 text-green border-green/20";
+  if (position <= 10) return "bg-blue/15 text-blue border-blue/25";
+  if (position <= 20) return "bg-orange/15 text-orange border-orange/25";
   return "text-muted-foreground";
 }
 
 function PositionBadge({ position }: { position: number | null }) {
-  if (position === null) return <span className="text-muted-foreground/30">—</span>;
+  if (position === null) return <span className="text-subtle">—</span>;
   return (
     <span
       className={cn(
@@ -73,16 +73,16 @@ export function AnalysisCoverage({ matrix }: { matrix: AnalysisCoverageMatrix })
             <span className="size-2 rounded-sm bg-warning/70" />11–20
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="size-2 rounded-sm bg-white/15" />нет
+            <span className="size-2 rounded-sm bg-surface-3" />нет
           </span>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-white/[0.07]">
+      <div className="overflow-x-auto rounded-xl border border-border">
         <Table className="min-w-[720px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="sticky left-0 z-10 min-w-[240px] bg-[#080d17]">
+              <TableHead className="sticky left-0 z-10 min-w-[240px] bg-surface">
                 Ключ
               </TableHead>
               {domains.map((domain) => {
@@ -107,8 +107,8 @@ export function AnalysisCoverage({ matrix }: { matrix: AnalysisCoverageMatrix })
           <TableBody>
             {matrix.rows.map((row) => (
               <TableRow key={row.keyword}>
-                <TableCell className="sticky left-0 z-10 bg-[#080d17]">
-                  <span className="text-[13px] text-foreground/90">{row.keyword}</span>
+                <TableCell className="sticky left-0 z-10 bg-surface">
+                  <span className="text-[13px] text-foreground">{row.keyword}</span>
                 </TableCell>
                 {domains.map((domain) => {
                   const isOwn = domain === matrix.own_domain;

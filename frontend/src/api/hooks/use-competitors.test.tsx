@@ -19,6 +19,7 @@ function discovery(status: "pending" | "success"): CompetitorDiscoveryDetail {
     id: 5,
     project_id: 1,
     status,
+    mode: "semrush",
     error: null,
     source_statuses: {},
     stats: {},
