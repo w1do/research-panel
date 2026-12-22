@@ -8,7 +8,7 @@ import pytest
 from research_panel.core.logging import RedactionFilter
 from research_panel.providers.base import ProviderError, ProviderKind
 from research_panel.providers.cache import MemoryCache, build_cache_key
-from research_panel.providers.http import HttpTransport, create_http_client
+from research_panel.providers.http import HttpTransport, create_http_client, operation_for_path
 from research_panel.providers.redaction import redact_params, redact_text
 from tests.provider_utils import RecordingSleep, json_response, mock_client
 
@@ -195,6 +195,50 @@ def test_redaction_masks_proxy_password() -> None:
 
     assert "secret-password" not in redacted
     assert "socks5://user:***@proxy.local:1080" in redacted
+
+
+def test_redaction_masks_apikey_header() -> None:
+    header = redact_text("Authorization: Apikey secret-v4-key\nApikey another-secret")
+
+    assert "secret-v4-key" not in header
+    assert "another-secret" not in header
+    assert "Apikey ***" in header
+
+
+def test_operation_for_path_maps_v4_endpoints() -> None:
+    assert (
+        operation_for_path(
+            "semrush",
+            "/apis/v4/keywords/v1/metrics",
+            {"keyword": "seo"},
+        )
+        == "v4_keyword_metrics"
+    )
+    assert (
+        operation_for_path(
+            "semrush",
+            "/apis/v4/domain-analytics/v1/organic-search/keywords/monthly",
+            {"country": "ru"},
+        )
+        == "v4_domain_keywords"
+    )
+    assert (
+        operation_for_path(
+            "semrush",
+            "/apis/v4/domain-analytics/v1/keywords/gap/monthly",
+            {},
+        )
+        == "v4_keyword_gap"
+    )
+    assert (
+        operation_for_path(
+            "semrush",
+            "/apis/v4/domain-analytics/v1/meta/countries",
+            {},
+        )
+        == "v4_check"
+    )
+    assert operation_for_path("semrush", "/", {"type": "domain_organic"}) == "domain_organic"
 
 
 def test_redact_params_masks_known_names() -> None:

@@ -410,3 +410,79 @@ async def test_real_factory_skips_disabled_module(
     assert snapshot.source_statuses["serpapi"]["status"] == "disabled"
     assert snapshot.source_statuses["keysso"]["status"] == "success"
     assert snapshot.source_statuses["semrush"]["status"] == "success"
+
+
+async def test_semrush_v4_module_settings_are_masked_and_cleared(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    secret = "v4-secret-1234"
+    response = await auth_client.patch(
+        "/api/modules/semrush",
+        json={"settings": {"api_key_v4": secret, "api_version": "v4"}},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["configured"] is True
+    assert body["state"] == "ok"
+    assert "insights" in body["capabilities"]
+    assert secret not in response.text
+    key_v4 = next(item for item in body["settings"] if item["key"] == "api_key_v4")
+    assert key_v4["value"] is None
+    assert key_v4["masked"] == "v4-…1234"
+    assert key_v4["required"] is False
+    version = next(item for item in body["settings"] if item["key"] == "api_version")
+    assert version["value"] == "v4"
+    assert version["options"] == ["auto", "v4", "v3"]
+    assert version["default"] == "auto"
+    async with database.session() as session:
+        row = await ServiceSettingRepository(session).get_by_service(ServiceName.SEMRUSH)
+        audits = (await session.execute(select(AuditLog))).scalars().all()
+    assert row is not None
+    assert row.extra.get("api_key_v4_encrypted") is not None
+    assert row.extra.get("api_key_v4_encrypted") != secret
+    assert row.extra.get("api_version") == "v4"
+    assert secret not in json.dumps([entry.payload for entry in audits], ensure_ascii=False)
+    assert audits[-1].action == "settings.service.update"
+
+    invalid = await auth_client.patch(
+        "/api/modules/semrush",
+        json={"settings": {"api_version": "v5"}},
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "validation_failed"
+
+    cleared = await auth_client.patch(
+        "/api/modules/semrush",
+        json={"settings": {"api_key_v4": None, "api_version": None}},
+    )
+    assert cleared.status_code == 200, cleared.text
+    body = cleared.json()
+    assert body["configured"] is False
+    assert body["state"] == "unconfigured"
+    key_v4 = next(item for item in body["settings"] if item["key"] == "api_key_v4")
+    assert key_v4["masked"] is None
+    version = next(item for item in body["settings"] if item["key"] == "api_version")
+    assert version["value"] == "auto"
+
+
+async def test_semrush_v3_key_with_explicit_v4_is_unconfigured(
+    auth_client: AsyncClient,
+) -> None:
+    response = await auth_client.patch(
+        "/api/modules/semrush",
+        json={"settings": {"api_key": "v3-key-1234", "api_version": "v4"}},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["configured"] is False
+    assert body["state"] == "unconfigured"
+
+    auto = await auth_client.patch(
+        "/api/modules/semrush",
+        json={"settings": {"api_version": "auto"}},
+    )
+    assert auto.status_code == 200
+    assert auto.json()["configured"] is True

@@ -43,8 +43,12 @@ SECRET_KEY = "test-secret-key-0123456789abcdef0123456789"
 TRUNCATE_TABLES = (
     "audit_log",
     "content_briefs",
+    "domain_backlinks",
+    "domain_metrics_monthly",
+    "keyword_metrics",
     "recommendations",
     "metrics",
+    "semrush_insights",
     "snapshots",
     "runs",
     "competitors",

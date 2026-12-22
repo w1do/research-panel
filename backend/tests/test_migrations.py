@@ -15,12 +15,16 @@ EXPECTED_TABLES = {
     "competitor_discoveries",
     "competitors",
     "content_briefs",
+    "domain_backlinks",
+    "domain_metrics_monthly",
     "key_queries",
+    "keyword_metrics",
     "metrics",
     "projects",
     "provider_spend",
     "recommendations",
     "runs",
+    "semrush_insights",
     "service_settings",
     "snapshots",
 }
@@ -170,6 +174,146 @@ def test_migration_0009_adds_discovery_mode(migrated_database: None) -> None:
     assert column is not None
     assert "'combined'" in str(column[0])
     assert column[1] == "NO"
+
+
+def test_migration_0010_creates_semrush_tables(migrated_database: None) -> None:
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL)) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT tablename FROM pg_tables "
+                "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+            )
+        }
+        keyword_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'keyword_metrics'"
+            )
+        }
+        domain_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'domain_metrics_monthly'"
+            )
+        }
+        backlink_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'domain_backlinks'"
+            )
+        }
+        insight_columns = {
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'semrush_insights'"
+            )
+        }
+        keyword_constraints = {
+            row[0]
+            for row in connection.execute(
+                "SELECT conname FROM pg_constraint WHERE conrelid = 'keyword_metrics'::regclass"
+            )
+        }
+        insight_indexes = {
+            row[0]
+            for row in connection.execute(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'semrush_insights'"
+            )
+        }
+
+    assert {
+        "keyword_metrics",
+        "domain_metrics_monthly",
+        "domain_backlinks",
+        "semrush_insights",
+    } <= tables
+    assert {
+        "project_id",
+        "keyword",
+        "keyword_norm",
+        "month",
+        "search_volume",
+        "cpc",
+        "keyword_difficulty",
+        "competitive_density",
+        "intents",
+        "trends",
+        "serp_features",
+        "source",
+        "fetched_at",
+    } <= keyword_columns
+    assert {
+        "project_id",
+        "domain",
+        "month",
+        "rank",
+        "organic_positions",
+        "organic_traffic",
+        "positions_top3",
+        "positions_top4_10",
+        "positions_top11_20",
+        "new_keywords",
+        "lost_keywords",
+        "branded_traffic",
+        "fetched_at",
+    } <= domain_columns
+    assert {
+        "project_id",
+        "domain",
+        "score",
+        "backlinks_count",
+        "domains_count",
+        "follows",
+        "nofollows",
+        "new_backlinks",
+        "lost_backlinks",
+        "fetched_at",
+    } <= backlink_columns
+    assert {"project_id", "kind", "subject", "payload", "fetched_at"} <= insight_columns
+    assert "uq_keyword_metrics_project_id_keyword_norm_month" in keyword_constraints
+    assert "ix_semrush_insights_project_id_kind" in insight_indexes
+
+
+def test_migration_0010_downgrade_and_upgrade() -> None:
+    from sqlalchemy.engine import make_url
+
+    database_name = "research_panel_migration_0010"
+    url = make_url(TEST_DATABASE_URL).set(database=database_name)
+    with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{database_name}"')
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.render_as_string(hide_password=False))
+    dsn = libpq_dsn(url.render_as_string(hide_password=False))
+    try:
+        from alembic import command
+
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_table(connection, "keyword_metrics") is True
+        command.downgrade(config, "0009")
+        with psycopg.connect(dsn) as connection:
+            assert _has_table(connection, "keyword_metrics") is False
+            assert _has_table(connection, "domain_metrics_monthly") is False
+            assert _has_table(connection, "domain_backlinks") is False
+            assert _has_table(connection, "semrush_insights") is False
+        command.upgrade(config, "head")
+        with psycopg.connect(dsn) as connection:
+            assert _has_table(connection, "semrush_insights") is True
+    finally:
+        with psycopg.connect(libpq_dsn(TEST_DATABASE_URL, database="postgres"), autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')
+
+
+def _has_table(connection: psycopg.Connection, table: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_name = %s",
+        (table,),
+    ).fetchone()
+    return row is not None
 
 
 def test_migration_0004_downgrade_and_upgrade() -> None:

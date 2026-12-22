@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from research_panel.core.config import Settings
@@ -474,3 +475,12 @@ async def test_generate_invalid_payload_exhausts_attempts(
     assert generated.status == "error"
     assert generated.error_code == "invalid_response"
     assert len(llm.prompts) == 4
+
+
+def test_brief_target_url_is_validated_and_normalized() -> None:
+    assert ContentBriefCreate(target_url=" https://example.ru/okna ").target_url == "https://example.ru/okna"
+    assert ContentBriefCreate(target_url="  ").target_url is None
+    with pytest.raises(ValidationError):
+        ContentBriefCreate(target_url="/okna")
+    with pytest.raises(ValidationError):
+        ContentBriefCreate(target_url="ftp://example.ru/okna")

@@ -305,6 +305,7 @@ async def test_mobile_device_uses_mobile_semrush_database(
 
     assert providers.semrush is not None
     assert "mobile-ru" in providers.semrush.databases
+    assert "mobile" in providers.semrush.devices
 
 
 async def test_own_site_is_analysed(database: Database, settings: Settings) -> None:

@@ -12,6 +12,12 @@ from research_panel.models.app_settings import AppSettings
 from research_panel.models.enums import Actor, RunKind, RunStatus
 from research_panel.models.recommendation import Recommendation
 from research_panel.models.run import Run
+from research_panel.models.semrush import (
+    DomainBacklink,
+    DomainMetricMonthly,
+    KeywordMetric,
+    SemrushInsight,
+)
 from research_panel.models.snapshot import Snapshot
 from research_panel.schemas.project import ProjectCreate
 from research_panel.services.maintenance import STALE_ERROR, MaintenanceService
@@ -240,3 +246,72 @@ async def test_cleanup_uses_configured_thresholds(database: Database, settings: 
 
     assert cancelled == 2
     assert running.id and pending.id
+
+
+async def test_purge_removes_stale_semrush_insights(database: Database, settings: Settings) -> None:
+    project_id, _ = await create_project(database, settings)
+    old = NOW - timedelta(days=30)
+    fresh = NOW - timedelta(hours=1)
+    async with database.session() as session:
+        session.add(AppSettings(retention_days=7))
+        session.add_all(
+            [
+                KeywordMetric(
+                    project_id=project_id,
+                    keyword="old",
+                    keyword_norm="old",
+                    month="2026-10",
+                    fetched_at=old,
+                ),
+                KeywordMetric(
+                    project_id=project_id,
+                    keyword="new",
+                    keyword_norm="new",
+                    month="2026-12",
+                    fetched_at=fresh,
+                ),
+                DomainMetricMonthly(
+                    project_id=project_id,
+                    domain="example.ru",
+                    month="2026-10",
+                    fetched_at=old,
+                ),
+                DomainMetricMonthly(
+                    project_id=project_id,
+                    domain="example.ru",
+                    month="2026-12",
+                    fetched_at=fresh,
+                ),
+                DomainBacklink(project_id=project_id, domain="old.ru", fetched_at=old),
+                DomainBacklink(project_id=project_id, domain="fresh.ru", fetched_at=fresh),
+                SemrushInsight(
+                    project_id=project_id,
+                    kind="gap",
+                    subject="old.ru",
+                    payload={"items": []},
+                    fetched_at=old,
+                ),
+                SemrushInsight(
+                    project_id=project_id,
+                    kind="gap",
+                    subject="fresh.ru",
+                    payload={"items": []},
+                    fetched_at=fresh,
+                ),
+            ]
+        )
+        await session.commit()
+
+    async with database.session() as session:
+        await MaintenanceService(session, settings).purge_expired(NOW)
+
+    async with database.session() as session:
+        keywords = (await session.execute(select(KeywordMetric))).scalars().all()
+        domains = (await session.execute(select(DomainMetricMonthly))).scalars().all()
+        backlinks = (await session.execute(select(DomainBacklink))).scalars().all()
+        insights = (await session.execute(select(SemrushInsight))).scalars().all()
+
+    assert [row.keyword for row in keywords] == ["new"]
+    assert [row.month for row in domains] == ["2026-12"]
+    assert [row.domain for row in backlinks] == ["fresh.ru"]
+    assert [row.subject for row in insights] == ["fresh.ru"]

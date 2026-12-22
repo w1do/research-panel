@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from research_panel.schemas.analysis import Intent, PageType
 
@@ -40,6 +41,29 @@ class ContentBriefCreate(BaseModel):
         description="Модель LLM; null — модель из настроек LLM.",
         examples=["deepseek/deepseek-v4.1-flash-1017"],
     )
+    target_url: str | None = Field(
+        default=None,
+        max_length=2000,
+        description="Адрес существующей страницы проекта для контекста брифа; null — страница не указана.",
+        examples=["https://example.ru/uslugi/plastikovye-okna"],
+    )
+
+    @field_validator("target_url")
+    @classmethod
+    def _normalize_target_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        candidate = value.strip()
+        if not candidate:
+            return None
+        if len(candidate) > 2000:
+            message = "URL длиннее 2000 символов"
+            raise ValueError(message)
+        parts = urlsplit(candidate)
+        if parts.scheme not in {"http", "https"} or not parts.netloc:
+            message = "Нужен абсолютный URL http(s)"
+            raise ValueError(message)
+        return candidate
 
 
 class BriefOutlineItem(BaseModel):

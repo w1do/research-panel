@@ -330,3 +330,33 @@ Tool-описания — по-русски, с ограничениями `Fiel
 - Пока v3 не отключён, откат на v3 возможен без отката кода: `api_version: "v3"` в `PATCH /api/modules/semrush` (или удаление `api_key_v4` при `auto`); ключ v3 сохранён.
 - Новые настройки (`api_key_v4`, `api_version`) и операции расходов старым кодом не читаются и не ломают его (ключ v4 остаётся в `extra`, ставки v4 — в `provider_spend_rates`); неизвестные операции в `operation_rate` дают 1.0 по умолчанию.
 - v4-данные в новых таблицах при откате кода не используются; старые снимки и анализ продолжают работать без новых полей.
+
+## Подтверждено по документации (22.12.2026)
+
+Официальные страницы SemRush API проверены через архивные копии (`web.archive.org`, снимки от 08.08.2026–17.12.2026, включая сохранённые 22.12.2026): `developer.semrush.com/api/v4/seo/keyword-reports/`, `/seo/domain-analytics/`, `/seo/backlinks/`, `/seo/overview/`, `/get-started/authorization/`, `/get-started/api-units-balance/`, `/migrate-to-version-4/v3-v4-comparison-reference/`. Прямой доступ к `developer.semrush.com` с IP РФ возвращает HTTP 448, поэтому сверка шла по архиву официальных страниц.
+
+Подтверждённые пути, параметры и ставки:
+
+| Метод | v4 endpoint | Тарификация | Основные параметры |
+|---|---|---|---|
+| `domain_organic` | `GET /apis/v4/domain-analytics/v1/organic-search/keywords/monthly` | 10/строка | `url`, `scope=ROOT_DOMAIN`, `country`, `device_type`, `month`, `position_type=ORGANIC`, `limit`, `offset`, `fields`, `order_by`, `direction`, `filter` |
+| `phrase_organic` | `GET /apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly` | 10/строка | `keyword`, `country`, `device_type`, `month`, `position_type=ORGANIC`, `limit`, `offset`, `fields` |
+| `domain_organic_organic` | `GET /apis/v4/domain-analytics/v1/organic-search/competitors/monthly` | 40/строка | `domain`, `country`, `device_type`, `month`, `limit`, `offset`, `fields`, `order_by`, `direction` |
+| `phrase_fullsearch` | `GET /apis/v4/keywords/v1/ideas/broad-match` | 40/строка | `keyword`, `country`, `limit` (1..1000), `offset`, `order_by=search_volume`, `direction=DESC`, `filter`, `is_question`, `format` |
+| `phrase_related` | `GET /apis/v4/keywords/v1/ideas/related` | 40/строка | как broad-match, плюс `relevance` в строке ответа |
+| `phrase_questions` | `GET /apis/v4/keywords/v1/ideas/broad-match` с `is_question=true` | 40/строка | как broad-match и `is_question=true` |
+| `phrase_this` | `GET /apis/v4/keywords/v1/metrics` | 20/запрос | `keyword`, `country`, `month`, `format` |
+| проверка ключа v4 | `GET /apis/v4/domain-analytics/v1/meta/countries` (бесплатный) | 0 | заголовок `Authorization: Apikey <key>`; остаток units v4 через API не отдаётся |
+
+Прочие подтверждённые endpoint'ы для этапов 3–4: `/apis/v4/domain-analytics/v1/domain-summaries/monthly` (10/запрос), `/apis/v4/domain-analytics/v1/domain-summaries/trend/monthly` (10/строка, путь исправлен с `/trend/monthly`), `/apis/v4/backlinks/v1/overview` (45/запрос), `/apis/v4/keywords/v1/metrics` (20/запрос), `/apis/v4/domain-analytics/v1/keywords/gap/monthly` (20/строка), `/apis/v4/domain-analytics/v1/organic-search/pages/monthly` (10/строка), `/apis/v4/domain-analytics/v1/organic-search/keywords/monthly` (10/строка), `/apis/v4/domain-analytics/v1/organic-search/keywords/changes/monthly` (20/строка), `/apis/v4/domain-analytics/v1/organic-search/pages/changes/monthly` (20/строка), `/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly` (10/строка), `/apis/v4/domain-analytics/v1/organic-search/competitors/monthly` (40/строка).
+
+Отличия от предположений выше:
+
+- `phrase_organic` идёт через `/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly` (10/строка, а не 20), `domain_organic_organic` — через `/organic-search/competitors/monthly` (40/строка), `phrase_fullsearch`/`phrase_related` — через `/keywords/v1/ideas/broad-match` и `/ideas/related` (40/строка), `phrase_questions` подтверждён как broad-match с `is_question=true`.
+- Ставки `changes` — 20 units за строку, `serp-results` — 10 units за строку (не 10 и 20, как предполагалось в разделе 6); ставки `ideas` — 40, `competitors` — 40. Дефолты `DEFAULT_PROVIDER_SPEND_RATES` исправлены.
+- Канонические значения v4: `device_type` — `DESKTOP`/`MOBILE` (верхний регистр), `scope` — `ROOT_DOMAIN`/`SUBDOMAIN`/`SUBFOLDER`/`PAGE`, `position_type` — `ORGANIC`/`SERP_FEATURE`. `country` регистронезависим (двухбуквенный ISO, `gb` вместо `uk`). `month` — `YYYY-MM`.
+- Ответ v4: `{"meta": {"success": true, "status_code": 200, "request_id": ...}, "data": [...] | {...}}`; ошибка: `{"meta": {"success": false, ...}, "error": {"code", "message", "retryable", "details"}}`; статусы 400, 401, 403, 404, 409, 429, 499, 500, 501, 503, 504. HTTP 448 с IP РФ — геоблокировка (как и раньше).
+- Поля строк domain-отчётов: `keyword`, `position`, `position_previous`, `position_difference`, `volume`, `cpc {value, currency="USD"}`, `keyword_difficulty`, `competition_density` (0–100), `results`, `url`, `traffic`, `traffic_percent`, `trends`, `intents` (COMMERCIAL/INFORMATIONAL/NAVIGATIONAL/TRANSACTIONAL), `keyword_serp_features` (включая `PEOPLE_ALSO_ASK`, `AI_OVERVIEW`), `is_serp_feature`, `serp_feature`, `type`. В моделях `cpc` приводится к USD (центы metrics делятся на 100), `competition` — к 0–1 (`competitive_density` делится на 100), интенты и SERP-фичи нормализуются в нижний регистр.
+- В ответе `keywords/v1/metrics` при отсутствии данных `data` содержит только пустые `intents`, `trends`, `serp_features`; такой ответ трактуется как `None` для `phrase_this`. `cpc` в metrics/ideas — целые USD-центы.
+- Официальная страница «API unit balance» от 09.12.2026 больше не публикует endpoint остатка units (только раздел Subscription info в кабинете); старый `countapiunits.html` относится к v3. Поэтому проверка ключа v4 использует подтверждённый бесплатный `/apis/v4/domain-analytics/v1/meta/countries` с заголовком `Authorization: Apikey <key>` и возвращает `ok` с сообщением «Ключ SemRush v4 принят» без остатка units. Балансовый endpoint остатка units v4 остаётся неподтверждённым.
+- Неподтверждённых путей среди семи текущих отчётов не осталось.

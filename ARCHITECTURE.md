@@ -25,7 +25,7 @@ SEO-панель: REST API (FastAPI), фоновые задачи (Celery), MCP-
 - `schemas/` — Pydantic-схемы запросов и ответов, включая `schemas/modules.py`.
 - `modules/` — реестр модулей провайдеров: `manifest.py` (манифесты, capabilities, схемы настроек), `service.py` (`ModuleService`: чтение, обновление, проверка).
 - `services/` — бизнес-логика: ресерч, рекомендации, брифы, настройки, автопоиск, анализ, расходы, мониторинг; `factory.py` собирает `Services` для API и MCP.
-- `providers/` — адаптеры SerpAPI, Keys.so, SemRush, LLM и страниц, HTTP-транспорт, кэш, cooldown, `registry.py` (сборка `ProviderSet` по манифестам и capability-маршруты).
+- `providers/` — адаптеры SerpAPI, Keys.so, SemRush (`semrush.py` — фасад v3/v4, `semrush_v4.py` — JSON-клиент API v4), LLM и страниц, HTTP-транспорт, кэш, cooldown, `registry.py` (сборка `ProviderSet` по манифестам и capability-маршруты).
 - `repositories/` и `models/` — SQLAlchemy-модели и доступ к данным.
 - `tasks/` — Celery-приложение и задачи (`research.py`, `maintenance.py`).
 - `core/` — настройки окружения (`config.py`), БД, шифрование, логирование, исключения.
@@ -61,10 +61,11 @@ MCP-сервер (`mcp-server/research_panel_mcp/`) — отдельный па�
 
 ## База данных и миграции
 
-Alembic-миграции: `backend/alembic/versions/0001`–`0009`. Таблицы: проекты, запросы, конкуренты, прогоны, снимки, метрики, рекомендации, контент-брифы, настройки сервисов и приложения, журнал аудита, запуски и кандидаты автопоиска, расходы провайдеров.
+Alembic-миграции: `backend/alembic/versions/0001`–`0010`. Таблицы: проекты, запросы, конкуренты, прогоны, снимки, метрики, рекомендации, контент-брифы, настройки сервисов и приложения, журнал аудита, запуски и кандидаты автопоиска, расходы провайдеров, данные SemRush v4 (`keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks`, `semrush_insights`).
 
 - `0008_provider_spend` — учёт расходов провайдеров.
 - `0009_provider_modules` — колонка `competitor_discoveries.mode` (по умолчанию `combined`); таблица `service_settings` не менялась, существующие настройки читаются без изменений.
+- `0010_semrush_v4` — таблицы `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks`, `semrush_insights` с уникальными ключами, индексами и каскадным удалением по проекту; downgrade удаляет только эти таблицы.
 - `backend/alembic/versions/` — единственный источник схемы; в compose миграции применяет сервис `migrations`.
 
 ## Переменные окружения

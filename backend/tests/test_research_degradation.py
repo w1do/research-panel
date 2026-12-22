@@ -28,7 +28,14 @@ from tests.scenario import prepare_project, provider_set
 class QuestionsBrokenSemrush(FakeSemrush):
     """SemRush отвечает по related и падает на вопросах."""
 
-    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_questions(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         raise ProviderError(ProviderKind.QUOTA, "sem questions down", provider="semrush")
 
 
@@ -89,6 +96,17 @@ async def test_semrush_auth_keeps_keysso_data_and_marks_degradation(
     assert set(degraded) == {"semrush"}
     assert degraded["semrush"]["status"] == "error"
     assert {"kd", "traffic", "questions"} <= set(degraded["semrush"]["lost_metrics"])
+    assert {
+        "intents",
+        "serp_features",
+        "trends",
+        "backlinks",
+        "domain_overview",
+        "gap",
+        "pages",
+        "url_keywords",
+        "position_changes",
+    } <= set(degraded["semrush"]["lost_metrics"])
     assert {"kd", "traffic", "questions"} <= set(data["degradation"]["lost_metrics"])
     assert data["degradation"]["notes"]
     assert data["analysis"]["degradation"]["degraded"] is True

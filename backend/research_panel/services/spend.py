@@ -75,7 +75,14 @@ class SpendService:
         self._session = session
         self._audit = AuditService(session)
 
-    async def check(self, provider: str, operation: str, *, project_id: int | None) -> None:
+    async def check(
+        self,
+        provider: str,
+        operation: str,
+        *,
+        project_id: int | None,
+        projected: float = 0.0,
+    ) -> None:
         """Raise when the provider or project has exhausted its monthly limit."""
         period = period_start()
         row = await self._locked_row(provider, period)
@@ -87,12 +94,22 @@ class SpendService:
         project_credits = _project_credits(row.projects, project_id)
         global_limit_value = _limit_value(global_limit)
         project_limit_value = _limit_value(project_limit)
-        exhausted = global_limit_value is not None and global_credits >= global_limit_value
-        project_exhausted = project_limit_value is not None and project_credits >= project_limit_value
+        projected_value = max(float(projected), 0.0)
+        if projected_value > 0:
+            exhausted = (
+                global_limit_value is not None and global_credits + projected_value > global_limit_value
+            )
+            project_exhausted = (
+                project_limit_value is not None and project_credits + projected_value > project_limit_value
+            )
+        else:
+            exhausted = global_limit_value is not None and global_credits >= global_limit_value
+            project_exhausted = project_limit_value is not None and project_credits >= project_limit_value
         if not exhausted and not project_exhausted:
             return
         limit = project_limit_value if project_exhausted else global_limit_value
         credits = project_credits if project_exhausted else global_credits
+        reported_credits = credits + projected_value if projected_value > 0 else credits
         if exhausted and row.blocked_at is None:
             row.blocked_at = datetime.now(tz=UTC)
             await self._audit.record(
@@ -105,7 +122,7 @@ class SpendService:
                     "provider": provider,
                     "period": period.isoformat(),
                     "limit": limit,
-                    "credits": credits,
+                    "credits": reported_credits,
                     "operation": operation,
                 },
             )
@@ -128,12 +145,12 @@ class SpendService:
                         "provider": provider,
                         "period": period.isoformat(),
                         "limit": limit,
-                        "credits": credits,
+                        "credits": reported_credits,
                     },
                 )
         message = (
             f"Лимит расходов {_PROVIDER_TITLES.get(provider, provider)} исчерпан: "
-            f"{credits:g} из {limit:g} кредитов "
+            f"{reported_credits:g} из {limit:g} кредитов "
             f"за {period_label(period)}. Увеличьте лимит в настройках."
         )
         raise SpendLimitExceeded(message)
@@ -322,10 +339,15 @@ class SpendMeter:
         self._database = Database.create(database_url, use_null_pool=True)
         self._project_id = project_id
 
-    async def check(self, provider: str, operation: str) -> None:
+    async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
         async with self._database.session() as session:
             try:
-                await SpendService(session).check(provider, operation, project_id=self._project_id)
+                await SpendService(session).check(
+                    provider,
+                    operation,
+                    project_id=self._project_id,
+                    projected=projected,
+                )
             except SpendLimitExceeded:
                 await session.commit()
                 raise

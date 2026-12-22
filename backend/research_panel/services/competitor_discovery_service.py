@@ -396,7 +396,10 @@ class CompetitorDiscoveryService:
                     providers, own_domain, region
                 )
                 semrush_domains, source_statuses["semrush"] = await self._collect_semrush_domains(
-                    providers, own_domain, region
+                    providers,
+                    own_domain,
+                    region,
+                    project.device.value,
                 )
             else:
                 source_statuses["serpapi"] = {"status": "disabled", "items": 0}
@@ -410,12 +413,18 @@ class CompetitorDiscoveryService:
                     )
                 if own_domain:
                     semrush_domains, source_statuses["semrush"] = await self._collect_semrush_domains(
-                        providers, own_domain, region
+                        providers,
+                        own_domain,
+                        region,
+                        project.device.value,
                     )
                 else:
                     source_statuses["semrush"] = {"status": "disabled", "items": 0}
             query_hits, source_statuses["semrush_query"] = await self._collect_semrush_query(
-                providers, phrase_queries, region
+                providers,
+                phrase_queries,
+                region,
+                project.device.value,
             )
             portal_pages = (
                 row.competitor_portal_pagesinindex
@@ -567,6 +576,7 @@ class CompetitorDiscoveryService:
         providers: ProviderSet,
         own_domain: str | None,
         region: Region,
+        device: str = "desktop",
     ) -> tuple[list[CompetitorDomain], dict[str, Any]]:
         provider = _semrush_provider(providers)
         if provider is None:
@@ -581,6 +591,7 @@ class CompetitorDiscoveryService:
                 own_domain,
                 database=region.semrush_database,
                 limit=SEMRUSH_LIMIT,
+                device=device,
             )
         except Exception as error:
             await self._trip_cooldown(providers, ServiceName.SEMRUSH.value, error)
@@ -592,6 +603,7 @@ class CompetitorDiscoveryService:
         providers: ProviderSet,
         phrases: list[str],
         region: Region,
+        device: str = "desktop",
     ) -> tuple[list[SerpHit], dict[str, Any]]:
         provider = _semrush_provider(providers)
         if provider is None:
@@ -606,6 +618,7 @@ class CompetitorDiscoveryService:
                 phrase,
                 database=region.semrush_database,
                 limit=SEMRUSH_QUERY_ORGANIC_LIMIT,
+                device=device,
             )
             for phrase in phrases
         ]
@@ -864,6 +877,7 @@ class CompetitorDiscoveryService:
             domains=[item.domain for item in competitors],
             region=region,
             limit=self._settings.keywords_per_domain,
+            device=project.device.value,
         )
         await self._projects.get_for_update(project.id)
         current_queries = await self._queries.list_by_project(project.id)
@@ -948,6 +962,7 @@ class CompetitorDiscoveryService:
         domains: list[str],
         region: Region,
         limit: int,
+        device: str = "desktop",
     ) -> tuple[list[tuple[str, DomainKeyword]], int, list[str]]:
         rows: list[tuple[str, DomainKeyword]] = []
         requests = 0
@@ -965,6 +980,7 @@ class CompetitorDiscoveryService:
                             domain,
                             database=region.semrush_database,
                             limit=limit,
+                            device=device,
                         )
                     else:
                         keywords = await provider.organic_keywords(
@@ -1067,7 +1083,7 @@ class CompetitorDiscoveryService:
 
     async def _require_semrush_available(self, project: Project, query: str | None) -> None:
         config = await self._configs.get(ServiceName.SEMRUSH)
-        if not config.enabled or not config.api_key:
+        if not config.configured:
             message = "Модуль SemRush выключен или не настроен — включите его в разделе «Модули»"
             raise ValidationFailed(
                 message,

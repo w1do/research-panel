@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "effective_url": "https://example.ru",
+    "scope": "ROOT_DOMAIN",
+    "month": "2026-12",
+    "limit": 50,
+    "offset": 0,
+    "url": "example.ru"
+  },
+  "data": [
+    {
+      "keyword": "пластиковые окна",
+      "position": 3,
+      "position_previous": 4,
+      "position_difference": 1,
+      "volume": 120000,
+      "cpc": {"value": 5.25, "currency": "USD"},
+      "keyword_difficulty": 72,
+      "competition_density": 85,
+      "results": 1250000000,
+      "url": "https://example.ru/okna",
+      "traffic": 1850,
+      "traffic_percent": 5.2,
+      "trends": [45, 52, 58, 65, 72, 78, 85, 88, 92, 95, 98, 100],
+      "intents": ["INFORMATIONAL", "COMMERCIAL"],
+      "keyword_serp_features": ["FEATURED_SNIPPET", "PEOPLE_ALSO_ASK"]
+    },
+    {
+      "keyword": "окна пвх",
+      "position": 7,
+      "position_previous": 6,
+      "position_difference": -1,
+      "volume": 30000,
+      "cpc": {"value": 4.05, "currency": "USD"},
+      "keyword_difficulty": 58,
+      "competition_density": 62,
+      "results": 890000000,
+      "url": "https://example.ru/okna-pvh",
+      "traffic": 920,
+      "traffic_percent": 2.1,
+      "trends": [30, 35, 40, 42, 45, 48, 52, 55, 58, 61, 64, 68],
+      "intents": ["INFORMATIONAL"],
+      "keyword_serp_features": ["AI_OVERVIEW"]
+    }
+  ]
+}

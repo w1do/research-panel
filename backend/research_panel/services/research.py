@@ -438,6 +438,7 @@ class ResearchService:
             providers=providers,
             region=region,
             semrush_database=semrush_database,
+            device=project.device.value,
             pipeline=pipeline,
             monitoring=monitoring,
         )
@@ -483,6 +484,7 @@ class ResearchService:
                 region=region,
                 engine=engine,
                 semrush_database=semrush_database,
+                device=project.device.value,
                 pipeline=pipeline,
             ),
             providers.pages.fetch_many(url_list) if providers.pages is not None else _empty_pages(),
@@ -673,6 +675,7 @@ class ResearchService:
         region: Region,
         engine: SearchEngine,
         semrush_database: str,
+        device: str = "desktop",
     ) -> tuple[
         dict[str, dict[str, DomainKeyword]],
         dict[str, list[ProviderError | DomainError | CooldownActive]],
@@ -696,7 +699,7 @@ class ResearchService:
             if keysso is not None and keysso_skip is None:
                 tasks.append(self._fetch_keysso_domain(keysso, domain, region))
             if semrush is not None and semrush_skip is None:
-                tasks.append(self._fetch_semrush_domain(semrush, domain, semrush_database))
+                tasks.append(self._fetch_semrush_domain(semrush, domain, semrush_database, device))
         results = await asyncio.gather(*tasks) if tasks else []
         keysso_map: dict[str, list[DomainKeyword]] = {}
         semrush_map: dict[str, list[DomainKeyword]] = {}
@@ -747,12 +750,14 @@ class ResearchService:
         provider: SemrushProviderProtocol,
         domain: str,
         database: str,
+        device: str = "desktop",
     ) -> tuple[str, str, list[DomainKeyword] | None, ProviderError | DomainError | None]:
         try:
             keywords = await provider.domain_organic(
                 domain,
                 database=database,
                 limit=min(SEMRUSH_KEYWORDS_LIMIT, self._settings.keywords_per_domain),
+                device=device,
             )
         except DomainError as error:
             return "semrush", domain, None, error
@@ -767,6 +772,7 @@ class ResearchService:
         providers: ProviderSet,
         region: Region,
         semrush_database: str,
+        device: str,
         pipeline: _Pipeline,
         monitoring: bool,
     ) -> tuple[list[DemandItem], KeywordDashboard | None, list[str]]:
@@ -806,6 +812,7 @@ class ResearchService:
                                 seed,
                                 database=semrush_database,
                                 limit=self._fullsearch_limit(index),
+                                device=device,
                             ),
                         )
                     )
@@ -818,13 +825,23 @@ class ResearchService:
                 calls.append(
                     self._demand_call(
                         DEMAND_SOURCE_RELATED,
-                        semrush.phrase_related(seed, database=semrush_database, limit=related_limit),
+                        semrush.phrase_related(
+                            seed,
+                            database=semrush_database,
+                            limit=related_limit,
+                            device=device,
+                        ),
                     )
                 )
                 calls.append(
                     self._demand_call(
                         DEMAND_SOURCE_QUESTIONS,
-                        semrush.phrase_questions(seed, database=semrush_database, limit=questions_limit),
+                        semrush.phrase_questions(
+                            seed,
+                            database=semrush_database,
+                            limit=questions_limit,
+                            device=device,
+                        ),
                     )
                 )
             try:
@@ -1034,6 +1051,7 @@ class ResearchService:
         region: Region,
         engine: SearchEngine,
         semrush_database: str,
+        device: str,
         pipeline: _Pipeline,
     ) -> dict[str, dict[str, DomainKeyword]]:
         started = time.monotonic()
@@ -1043,6 +1061,7 @@ class ResearchService:
             region,
             engine,
             semrush_database,
+            device,
         )
         errors_by_source = {
             source: [_failure(error) for error in source_errors] for source, source_errors in errors.items()
@@ -1133,6 +1152,7 @@ class ResearchService:
         provider: SemrushProviderProtocol,
         query: str,
         database: str,
+        device: str = "desktop",
     ) -> tuple[tuple[list[DemandKeyword], list[DemandKeyword]], int]:
         related_result, questions_result = await asyncio.gather(
             _safe(
@@ -1140,6 +1160,7 @@ class ResearchService:
                     query,
                     database=database,
                     limit=30,
+                    device=device,
                 )
             ),
             _safe(
@@ -1147,6 +1168,7 @@ class ResearchService:
                     query,
                     database=database,
                     limit=20,
+                    device=device,
                 )
             ),
         )

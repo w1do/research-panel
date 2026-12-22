@@ -90,6 +90,17 @@ class DomainKeyword:
     traffic: float | None
     traffic_source: str | None
     source: str
+    difficulty: int | None = None
+    cpc: float | None = None
+    competition: float | None = None
+    results: int | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +115,14 @@ class DemandKeyword:
     competition: float | None = None
     results: int | None = None
     serp_intent: str | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    traffic: int | None = None
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +139,7 @@ class CompetitorDomain:
     pages_in_index: int | None = None
     percent: float | None = None
     top_positions: dict[str, int] = field(default_factory=dict)
+    competition_density: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +150,8 @@ class PhraseCompetitor:
     position: int
     url: str | None
     source: str
+    traffic: int | None = None
+    serp_features: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,13 +258,41 @@ class SemrushProviderProtocol(Protocol):
 
     name: str
 
-    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]: ...
+    async def domain_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DomainKeyword]: ...
 
-    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+    async def phrase_fullsearch(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]: ...
 
-    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+    async def phrase_related(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]: ...
 
-    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]: ...
+    async def phrase_questions(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]: ...
 
     async def domain_organic_organic(
         self,
@@ -250,6 +300,7 @@ class SemrushProviderProtocol(Protocol):
         *,
         database: str,
         limit: int = 50,
+        device: str = "desktop",
     ) -> list[CompetitorDomain]: ...
 
     async def phrase_organic(
@@ -258,6 +309,7 @@ class SemrushProviderProtocol(Protocol):
         *,
         database: str,
         limit: int = 100,
+        device: str = "desktop",
     ) -> list[PhraseCompetitor]: ...
 
     async def check_connection(self) -> CheckResult: ...
@@ -270,7 +322,7 @@ class CreditMeter(Protocol):
     open a short-lived session of their own.
     """
 
-    async def check(self, provider: str, operation: str) -> None: ...
+    async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None: ...
 
     async def charge(self, provider: str, operation: str, *, credits: float) -> None: ...
 

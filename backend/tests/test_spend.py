@@ -134,7 +134,7 @@ async def test_cache_hit_does_not_charge_or_check() -> None:
         checks = 0
         charges = 0
 
-        async def check(self, provider: str, operation: str) -> None:
+        async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
             self.checks += 1
 
         async def charge(self, provider: str, operation: str, *, credits: float) -> None:
@@ -170,7 +170,7 @@ async def test_401_is_not_charged() -> None:
         checks = 0
         charges = 0
 
-        async def check(self, provider: str, operation: str) -> None:
+        async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
             self.checks += 1
 
         async def charge(self, provider: str, operation: str, *, credits: float) -> None:
@@ -235,7 +235,7 @@ async def test_spend_api_shape_default_period_and_validation(
 
 async def test_blocked_meter_prevents_http_request() -> None:
     class BlockedMeter:
-        async def check(self, provider: str, operation: str) -> None:
+        async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
             raise SpendLimitExceeded("Лимит исчерпан")
 
         async def charge(self, provider: str, operation: str, *, credits: float) -> None:
@@ -316,3 +316,116 @@ async def test_by_project_breakdown_has_state_and_hides_zero(database: Database,
     assert project_bucket["limit"] == 10
     assert project_bucket["percent"] == 50
     assert project_bucket["state"] == "ok"
+
+
+async def test_projected_check_blocks_before_limit_exceeded(
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _spend_project(database, settings)
+    await _settings_row(
+        database,
+        provider_spend_limits={"semrush": 100},
+        provider_spend_warn_percent=80,
+    )
+    async with database.session() as session:
+        service = SpendService(session)
+        await service.charge("semrush", "v4_domain_keywords", credits=10, project_id=project_id)
+        await session.commit()
+    async with database.session() as session:
+        service = SpendService(session)
+        await service.check("semrush", "v4_domain_keywords", project_id=project_id, projected=90)
+        await session.commit()
+    async with database.session() as session:
+        service = SpendService(session)
+        with pytest.raises(SpendLimitExceeded):
+            await service.check("semrush", "v4_domain_keywords", project_id=project_id, projected=91)
+        await session.commit()
+    async with database.session() as session:
+        blocked = (
+            await session.execute(
+                select(func.count()).select_from(AuditLog).where(AuditLog.action == "spend.blocked")
+            )
+        ).scalar_one()
+        row = (await session.execute(select(ProviderSpend))).scalar_one()
+
+    assert blocked == 1
+    assert row.blocked_at is not None
+
+
+async def test_transport_projected_check_prevents_request() -> None:
+    checked: list[tuple[str, str, float]] = []
+    calls = 0
+
+    class Meter:
+        async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
+            checked.append((provider, operation, projected))
+            if projected > 5:
+                raise SpendLimitExceeded("Лимит исчерпан")
+
+        async def charge(self, provider: str, operation: str, *, credits: float) -> None:
+            raise AssertionError("charge must not be called")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return json_response({"ok": True})
+
+    async with mock_client(handler) as client:
+        transport = HttpTransport(client, provider="semrush", meter=Meter())
+        with pytest.raises(SpendLimitExceeded):
+            await transport.get(
+                "https://api.semrush.com/apis/v4/domain-analytics/v1/organic-search/keywords/monthly",
+                params={"country": "ru", "limit": 10},
+                request_timeout=10,
+                projected_credits=100,
+                credits_for_response=lambda response: 0.0,
+            )
+
+    assert calls == 0
+    assert checked == [("semrush", "v4_domain_keywords", 100)]
+
+
+async def test_transport_charges_actual_v4_rows_and_skips_failures() -> None:
+    charges: list[tuple[str, str, float]] = []
+    responses = [
+        json_response({"meta": {"success": True}, "data": [{"keyword": "one"}, {"keyword": "two"}]}),
+        json_response({"meta": {"success": False}, "error": {"code": 400}}, 400),
+    ]
+
+    class Meter:
+        async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
+            return None
+
+        async def charge(self, provider: str, operation: str, *, credits: float) -> None:
+            charges.append((provider, operation, credits))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return responses.pop(0)
+
+    def rows(response: httpx.Response) -> float:
+        if response.status_code != 200:
+            return 0.0
+        data = response.json().get("data") or []
+        return 20.0 * len(data)
+
+    async with mock_client(handler) as client:
+        transport = HttpTransport(client, provider="semrush", meter=Meter())
+        first = await transport.get(
+            "https://api.semrush.com/apis/v4/domain-analytics/v1/keywords/gap/monthly",
+            params={"limit": 10},
+            request_timeout=10,
+            projected_credits=200,
+            credits_for_response=rows,
+        )
+        second = await transport.get(
+            "https://api.semrush.com/apis/v4/domain-analytics/v1/keywords/gap/monthly",
+            params={"limit": 10},
+            request_timeout=10,
+            projected_credits=200,
+            credits_for_response=rows,
+        )
+
+    assert first.status_code == 200
+    assert second.status_code == 400
+    assert charges == [("semrush", "v4_keyword_gap", 40.0)]

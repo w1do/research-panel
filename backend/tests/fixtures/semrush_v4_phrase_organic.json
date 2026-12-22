@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "keyword": "пластиковые окна",
+    "month": "2026-12",
+    "position_type": "ORGANIC",
+    "limit": 100,
+    "offset": 0
+  },
+  "data": [
+    {
+      "position": 1,
+      "domain": "competitor.ru",
+      "url": "https://competitor.ru/okna",
+      "traffic": 2500,
+      "keyword_serp_features": ["PEOPLE_ALSO_ASK"],
+      "position_serp_features": ["SITELINKS"]
+    },
+    {
+      "position": 5,
+      "domain": "www.small.ru",
+      "url": "https://small.ru/",
+      "traffic": 120,
+      "keyword_serp_features": [],
+      "position_serp_features": []
+    }
+  ]
+}

@@ -21,7 +21,21 @@ STATUS_TITLES = {
 LOST_METRICS: dict[str, tuple[str, ...]] = {
     "serpapi": ("serp", "suggestions", "paa", "related_searches"),
     "keysso": ("wordstat_volume", "similar_keys", "dashboard", "organic_keywords"),
-    "semrush": ("kd", "traffic", "google_volume", "questions"),
+    "semrush": (
+        "kd",
+        "traffic",
+        "google_volume",
+        "questions",
+        "intents",
+        "serp_features",
+        "trends",
+        "backlinks",
+        "domain_overview",
+        "gap",
+        "pages",
+        "url_keywords",
+        "position_changes",
+    ),
 }
 METRIC_TITLES = {
     "serp": "выдача",
@@ -36,6 +50,15 @@ METRIC_TITLES = {
     "traffic": "трафик",
     "google_volume": "частотность Google",
     "questions": "вопросы",
+    "intents": "интенты",
+    "serp_features": "SERP-фичи",
+    "trends": "динамика спроса",
+    "backlinks": "обзор ссылок",
+    "domain_overview": "обзор домена",
+    "gap": "Keyword Gap",
+    "pages": "страницы домена",
+    "url_keywords": "ключи URL",
+    "position_changes": "изменения позиций",
 }
 
 

@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 
 from research_panel.core.logging import get_logger
-from research_panel.modules.manifest import DEFAULT_SEMRUSH_BASE_URL
+from research_panel.modules.manifest import DEFAULT_SEMRUSH_BASE_URL, normalize_semrush_api_version
 from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
@@ -31,6 +31,7 @@ from research_panel.providers.http import (
     Sleep,
     create_http_client,
 )
+from research_panel.providers.semrush_v4 import SemRushV4Client
 
 logger = get_logger(__name__)
 
@@ -75,8 +76,11 @@ class SemRushProvider:
 
     def __init__(
         self,
-        api_key: str,
+        api_key: str = "",
         *,
+        api_key_v4: str | None = None,
+        api_version: str = "auto",
+        rates: Mapping[str, float] | None = None,
         base_url: str = DEFAULT_SEMRUSH_BASE_URL,
         check_url: str = "https://www.semrush.com/users/countapiunits.html",
         proxy_url: str | None = None,
@@ -90,6 +94,9 @@ class SemRushProvider:
         project_id: int | None = None,
     ) -> None:
         self._api_key = api_key
+        self._api_key_v4 = api_key_v4
+        self._api_version = normalize_semrush_api_version(api_version)
+        self._mode = self._select_mode()
         self._base_url = base_url.rstrip("/")
         self._check_url = check_url
         self._client = client or create_http_client(timeout=TIMEOUT, proxy_url=proxy_url)
@@ -104,12 +111,48 @@ class SemRushProvider:
             meter=meter,
             project_id=project_id,
         )
+        self._v4 = (
+            SemRushV4Client(
+                api_key_v4,
+                base_url=base_url,
+                proxy_url=proxy_url,
+                client=self._client,
+                cache=cache,
+                cache_ttl=cache_ttl,
+                use_cache=use_cache,
+                sleep=sleep,
+                limiter=limiter,
+                meter=meter,
+                project_id=project_id,
+                rates=rates,
+            )
+            if api_key_v4
+            else None
+        )
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
+    async def domain_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DomainKeyword]:
         """Return organic keywords of a domain."""
+        if self._uses_v4:
+            return await self._v4_client().domain_organic(
+                domain,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
+        return await self._v3_domain_organic(domain, database=database, limit=limit)
+
+    async def _v3_domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
         text = await self._get(
             self._params(
                 type_="domain_organic",
@@ -137,8 +180,23 @@ class SemRushProvider:
             )
         return keywords
 
-    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_related(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         """Return related keywords for a phrase."""
+        if self._uses_v4:
+            return await self._v4_client().phrase_related(
+                phrase,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
         return await self._demand(
             "phrase_related",
             phrase,
@@ -146,8 +204,23 @@ class SemRushProvider:
             limit=limit,
         )
 
-    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_fullsearch(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         """Return broad-match keywords for a phrase, most popular first."""
+        if self._uses_v4:
+            return await self._v4_client().phrase_fullsearch(
+                phrase,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
         return await self._demand(
             "phrase_fullsearch",
             phrase,
@@ -156,8 +229,23 @@ class SemRushProvider:
             sort=DEMAND_SORT,
         )
 
-    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_questions(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         """Return question keywords containing a phrase."""
+        if self._uses_v4:
+            return await self._v4_client().phrase_questions(
+                phrase,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
         return await self._demand(
             "phrase_questions",
             phrase,
@@ -165,8 +253,21 @@ class SemRushProvider:
             limit=limit,
         )
 
-    async def phrase_this(self, phrase: str, *, database: str) -> DemandKeyword | None:
+    async def phrase_this(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        device: str = "desktop",
+    ) -> DemandKeyword | None:
         """Return volume information for a single phrase."""
+        if self._uses_v4:
+            return await self._v4_client().phrase_this(
+                phrase,
+                database=database,
+                device=device,
+            )
+        self._require_v3()
         text = await self._get(
             self._params(
                 type_="phrase_this",
@@ -190,8 +291,17 @@ class SemRushProvider:
         *,
         database: str,
         limit: int = 50,
+        device: str = "desktop",
     ) -> list[CompetitorDomain]:
         """Return domains competing with a domain in organic search."""
+        if self._uses_v4:
+            return await self._v4_client().domain_organic_organic(
+                domain,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
         text = await self._get(
             self._params(
                 type_="domain_organic_organic",
@@ -231,8 +341,17 @@ class SemRushProvider:
         *,
         database: str,
         limit: int = 100,
+        device: str = "desktop",
     ) -> list[PhraseCompetitor]:
         """Return domains ranking organically for a phrase."""
+        if self._uses_v4:
+            return await self._v4_client().phrase_organic(
+                phrase,
+                database=database,
+                limit=limit,
+                device=device,
+            )
+        self._require_v3()
         text = await self._get(
             self._params(
                 type_="phrase_organic",
@@ -271,6 +390,13 @@ class SemRushProvider:
 
     async def check_connection(self) -> CheckResult:
         """Check the API key and report the remaining API units."""
+        if self._mode == "v4":
+            return await self._v4_client().check_connection()
+        if self._mode is None:
+            return CheckResult(status="warning", message="Ключ не задан", code="not_configured")
+        return await self._v3_check_connection()
+
+    async def _v3_check_connection(self) -> CheckResult:
         try:
             response = await self._transport.get(
                 self._check_url,
@@ -335,6 +461,36 @@ class SemRushProvider:
                 code="invalid_response",
             )
         return CheckResult(status="ok", message=f"Доступно API units: {units}")
+
+    @property
+    def _uses_v4(self) -> bool:
+        return self._mode == "v4"
+
+    def _select_mode(self) -> str | None:
+        if self._api_version == "v4":
+            return "v4" if self._api_key_v4 else None
+        if self._api_version == "v3":
+            return "v3" if self._api_key else None
+        if self._api_key_v4:
+            return "v4"
+        return "v3" if self._api_key else None
+
+    def _v4_client(self) -> SemRushV4Client:
+        if self._v4 is None:
+            raise ProviderError(
+                ProviderKind.AUTH,
+                "Не задан ключ SemRush v4",
+                provider=NAME,
+            )
+        return self._v4
+
+    def _require_v3(self) -> None:
+        if self._mode != "v3":
+            raise ProviderError(
+                ProviderKind.AUTH if self._mode is None else ProviderKind.INVALID_RESPONSE,
+                "Не задан ключ SemRush v3" if self._mode is None else "Ключ SemRush v4 не настроен",
+                provider=NAME,
+            )
 
     async def _demand(
         self,

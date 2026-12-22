@@ -45,6 +45,20 @@ def build_check_provider(
     project_id: int | None = None,
 ) -> CheckProvider | None:
     """Build one provider for a connection check without caching or limits."""
+    if service is ServiceName.SEMRUSH:
+        if not config.has_credentials:
+            return None
+        return SemRushProvider(
+            config.api_key or "",
+            api_key_v4=config.api_key_v4,
+            api_version=config.api_version,
+            base_url=config.base_url,
+            proxy_url=config.proxy_url,
+            cache=NullCache(),
+            use_cache=False,
+            meter=meter,
+            project_id=project_id,
+        )
     if not config.api_key:
         return None
     if service is ServiceName.SERPAPI:
@@ -59,16 +73,6 @@ def build_check_provider(
         )
     if service is ServiceName.KEYSSO:
         return KeysSoProvider(
-            config.api_key,
-            base_url=config.base_url,
-            proxy_url=config.proxy_url,
-            cache=NullCache(),
-            use_cache=False,
-            meter=meter,
-            project_id=project_id,
-        )
-    if service is ServiceName.SEMRUSH:
-        return SemRushProvider(
             config.api_key,
             base_url=config.base_url,
             proxy_url=config.proxy_url,
@@ -184,9 +188,11 @@ class ConfiguredProviderFactory:
         llm: LlmClientProtocol | None = None
         for manifest in MANIFESTS:
             config = configs[manifest.id]
-            if not config.configured or not config.api_key:
+            if not config.configured:
                 continue
             if manifest.id is ServiceName.SERPAPI:
+                if not config.api_key:
+                    continue
                 serpapi = SerpApiProvider(
                     config.api_key,
                     base_url=config.base_url,
@@ -199,6 +205,8 @@ class ConfiguredProviderFactory:
                     project_id=project_id,
                 )
             elif manifest.id is ServiceName.KEYSSO:
+                if not config.api_key:
+                    continue
                 keysso = KeysSoProvider(
                     config.api_key,
                     base_url=config.base_url,
@@ -211,8 +219,12 @@ class ConfiguredProviderFactory:
                     project_id=project_id,
                 )
             elif manifest.id is ServiceName.SEMRUSH:
+                rates = await self._configs.provider_rates(ServiceName.SEMRUSH.value)
                 semrush = SemRushProvider(
-                    config.api_key,
+                    config.api_key or "",
+                    api_key_v4=config.api_key_v4,
+                    api_version=config.api_version,
+                    rates=rates,
                     base_url=config.base_url,
                     proxy_url=config.proxy_url,
                     cache=cache,
@@ -223,6 +235,8 @@ class ConfiguredProviderFactory:
                     project_id=project_id,
                 )
             else:
+                if not config.api_key:
+                    continue
                 llm = LlmProvider(
                     config.api_key,
                     base_url=config.base_url,

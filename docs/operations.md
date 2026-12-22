@@ -171,7 +171,9 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 Период — календарный месяц в UTC. Одна строка на `(provider, period_start)` хранит число запросов, кредиты, разбивку по операциям и по проектам.
 
-Стоимость: кредиты за вызов по операции задаёт настройка `provider_spend_rates`. Если ставки нет, используется 1.0. Значения по умолчанию — условные единицы, не тарифы провайдеров; сверки с биллингом нет.
+Стоимость: кредиты за вызов по операции задаёт настройка `provider_spend_rates`. Если ставки нет, используется 1.0. Для v4-операций SemRush дефолты соответствуют единицам API из документации (`v4_keyword_metrics` 20/запрос, `v4_domain_summaries` 10/запрос, `v4_domain_trend` 10/строка, `v4_backlinks_overview` 45/запрос, `v4_keyword_gap` 20/строка, `v4_domain_pages` 10/строка, `v4_domain_keywords` 10/строка, `v4_keyword_changes` 20/строка, `v4_page_changes` 20/строка, `v4_serp_results` 10/строка, `v4_keyword_ideas_broad` 40/строка, `v4_keyword_ideas_related` 40/строка, `v4_domain_competitors` 40/строка, `v4_check` 0). Ставки v3-операций SemRush и остальных провайдеров остаются условными единицами; переопределение в `provider_spend_rates` применяется и к предварительной проверке, и к списанию.
+
+Биллинг v4: перед запросом проверяется лимит с учётом прогноза (`projected` — ставка за запрос или `ставка × limit` для построчных отчётов); после успешного ответа списывается фактическое значение (ставка за запрос либо `ставка × число строк data`). Ответы 200 с ошибкой в теле, пустой `data`, 401/403/402/429 и 5xx units не списывают. Предварительная проверка возвращает `spend_limit_exceeded` до сетевого вызова.
 
 Лимиты:
 
@@ -196,7 +198,7 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 - Дефолт глубины хранения: `DEFAULT_RETENTION_DAYS = 365` (`backend/research_panel/models/app_settings.py`).
 - Текущее значение меняется настройкой `retention_days` (диапазон 1..3650) через `update_app_settings` (MCP) или UI-настройки приложения.
-- Очистка: задача `research_panel.purge_expired` (Celery beat, ежедневно в 03:30) удаляет завершённые прогоны старше `retention_days` (`backend/research_panel/services/maintenance.py`).
+- Очистка: задача `research_panel.purge_expired` (Celery beat, ежедневно в 03:30) удаляет завершённые прогоны старше `retention_days`, а также устаревшие строки `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks` и `semrush_insights` по `fetched_at` (`backend/research_panel/services/maintenance.py`). Строки этих таблиц также удаляются каскадом при удалении проекта (`ON DELETE CASCADE`).
 - Партиционирование таблиц снимков не реализовано; таблица обычная с индексами (см. `design.md`).
 
 ## Расписание Celery beat
@@ -215,8 +217,9 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 ## Миграции
 
-- Схема БД ведётся Alembic в `backend/alembic/versions/`, ревизии `0001`–`0009`; применяются командой `alembic upgrade head` (в Compose сервис `migrations`).
+- Схема БД ведётся Alembic в `backend/alembic/versions/`, ревизии `0001`–`0010`; применяются командой `alembic upgrade head` (в Compose сервис `migrations`).
 - `0009_provider_modules` добавляет колонку `competitor_discoveries.mode` (`String(32)`, по умолчанию `combined`) и обратима downgrade. Таблица `service_settings` не менялась: существующие строки, ключи, `enabled` и `extra` читаются без изменений. Модули и capability-маршруты описаны в [docs/modules.md](modules.md).
+- `0010_semrush_v4` создаёт таблицы `keyword_metrics` (метрики ключей по месяцам), `domain_metrics_monthly` (месячные метрики домена), `domain_backlinks` (обзор ссылок) и `semrush_insights` (сохранённые ответы v4: gap, pages, url_keywords, changes и др.) с уникальными ключами по проекту и FK на `projects` с `ON DELETE CASCADE`; downgrade удаляет только эти четыре таблицы. Существующие таблицы, снимки, настройки и ключи не меняются; применяется и на пустую БД.
 - Остальные миграции: `0001` начальная схема, `0002` `site_url` и время создания прогона, `0003` diff мониторинга и системный актор, `0004` прокси сервисов и прокси страниц, `0005` контент-брифы, `0006` автопоиск конкурентов, `0007` калибровка автопоиска, `0008` расходы провайдеров.
 
 ## Секреты
@@ -228,7 +231,7 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 
 ### Маскирование в логах и ошибках
 
-- `redact_text` (`providers/redaction.py`) заменяет значения после `api_key`, `token`, `key`, `password`, `secret`, `authorization` и подобных на `***`, а пароль в URL прокси — на `***`.
+- `redact_text` (`providers/redaction.py`) заменяет значения после `api_key`, `token`, `key`, `password`, `secret`, `authorization` и подобных на `***`, пароль в URL прокси — на `***`, а также `Authorization: Apikey <key>` и голый `Apikey <key>` — на `Apikey ***`.
 - `redact_params` заменяет на `***` значения параметров с именами из `SENSITIVE_KEYS` (`api_key`, `token`, `authorization`, `x-keyso-token`, `x-opencode-session`, `secret`, `password` и др.).
 - Фильтр `attach_redaction` (`core/logging.py`) применяется к обработчикам корневого логгера, HTTP-клиентов и Celery-воркеров (`tasks/celery_app.py`). Заголовок `Authorization` в сообщениях дополнительно маскируется.
 - Сообщения об ошибках провайдеров (`serpapi.py`, `keysso.py`, `llm.py`, `http.py`, `page_meta.py`) проходят через `redact_text` до сохранения в записи прогона.
@@ -236,5 +239,5 @@ MCP-ошибки возвращаются через `domain_errors()` (`mcp-ser
 ## Логи и аудит
 
 - MCP-вызовы журналируются (`calls.py`, `log_tool_call`): `tool`, `call_id`, `duration_ms`, `outcome`, `error_code` и безопасные аргументы из белого списка `SAFE_VALUE_ARGUMENTS`.
-- Действия пользователей пишутся в журнал аудита (`backend/research_panel/services/audit.py`, модель `models/audit_log.py`). Настройки модулей и сервисов: `settings.service.update` (payload: `fields`, маркеры `api_key`/`proxy_url` — `set` или `cleared`) и `settings.service.test` (`status`, `code`); изменения через MCP — с `actor=mcp`. Автопоиск и авто-ключи: `competitor.discover`, `competitor.recalibrate`, `query.add`.
+- Действия пользователей пишутся в журнал аудита (`backend/research_panel/services/audit.py`, модель `models/audit_log.py`). Настройки модулей и сервисов: `settings.service.update` (payload: `fields`, маркеры `api_key`/`api_key_v4`/`proxy_url` и иных секретов — `set` или `cleared`, `api_version` — `set` или `cleared`) и `settings.service.test` (`status`, `code`); изменения через MCP — с `actor=mcp`. Автопоиск и авто-ключи: `competitor.discover`, `competitor.recalibrate`, `query.add`.
 - Логи сервисов: `docker compose logs <сервис>` (`docker-compose.yml`).

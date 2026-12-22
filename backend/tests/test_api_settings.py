@@ -46,7 +46,10 @@ async def test_list_services_contract(auth_client: AsyncClient) -> None:
         "enabled",
         "configured",
         "has_key",
+        "has_key_v4",
         "api_key_masked",
+        "api_key_v4_masked",
+        "api_version",
         "base_url",
         "default_base_url",
         "model",
@@ -95,6 +98,56 @@ async def test_update_service_masks_key(
     assert row.api_key_encrypted is not None
     assert row.api_key_encrypted != secret
     assert secret not in json.dumps([entry.payload for entry in audit], ensure_ascii=False)
+
+
+async def test_update_service_semrush_v4_key_and_version(
+    auth_client: AsyncClient,
+    database: Database,
+) -> None:
+    secret = "v4-key-1234"
+    response = await auth_client.patch(
+        "/api/settings/services/semrush",
+        json={"api_key_v4": secret, "api_version": "v4"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["configured"] is True
+    assert body["has_key"] is False
+    assert body["has_key_v4"] is True
+    assert body["api_key_v4_masked"] == "v4-…1234"
+    assert body["api_version"] == "v4"
+    assert secret not in response.text
+    async with database.session() as session:
+        row = await ServiceSettingRepository(session).get_by_service(ServiceName.SEMRUSH)
+    assert row is not None
+    assert row.extra.get("api_key_v4_encrypted") is not None
+    assert row.extra.get("api_key_v4_encrypted") != secret
+    assert row.extra.get("api_version") == "v4"
+
+    cleared = await auth_client.patch(
+        "/api/settings/services/semrush",
+        json={"api_key_v4": None, "api_version": None},
+    )
+    assert cleared.status_code == 200
+    body = cleared.json()
+    assert body["configured"] is False
+    assert body["has_key_v4"] is False
+    assert body["api_key_v4_masked"] is None
+    assert body["api_version"] == "auto"
+
+    invalid = await auth_client.patch(
+        "/api/settings/services/semrush",
+        json={"api_version": "v5"},
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "validation_failed"
+
+    wrong_service = await auth_client.patch(
+        "/api/settings/services/serpapi",
+        json={"api_key_v4": "v4-key-1234"},
+    )
+    assert wrong_service.status_code == 422
+    assert wrong_service.json()["error"]["code"] == "validation_failed"
 
 
 async def test_update_validation_errors(auth_client: AsyncClient) -> None:

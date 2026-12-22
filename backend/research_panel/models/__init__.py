@@ -12,6 +12,12 @@ from research_panel.models.provider_spend import ProviderSpend
 from research_panel.models.query import KeyQuery
 from research_panel.models.recommendation import Recommendation
 from research_panel.models.run import Run
+from research_panel.models.semrush import (
+    DomainBacklink,
+    DomainMetricMonthly,
+    KeywordMetric,
+    SemrushInsight,
+)
 from research_panel.models.service_setting import ServiceSetting
 from research_panel.models.snapshot import Snapshot
 
@@ -23,12 +29,16 @@ __all__ = [
     "CompetitorCandidate",
     "CompetitorDiscovery",
     "ContentBrief",
+    "DomainBacklink",
+    "DomainMetricMonthly",
     "KeyQuery",
+    "KeywordMetric",
     "Metric",
     "Project",
     "ProviderSpend",
     "Recommendation",
     "Run",
+    "SemrushInsight",
     "ServiceSetting",
     "Snapshot",
 ]

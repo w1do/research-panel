@@ -42,6 +42,35 @@ def test_keyword_norm_lowercases_trims_and_replaces_yo() -> None:
     assert keyword_norm("съёмка\tквартир") == "съемка квартир"
 
 
+def test_demand_keeps_additive_v4_metrics() -> None:
+    rows = [
+        DemandKeyword(
+            "окна",
+            100,
+            "semrush",
+            intents=["commercial"],
+            serp_features=["people_also_ask"],
+            trends=[1, 2, 3],
+            traffic=50,
+            paa=True,
+        )
+    ]
+
+    items = demand_from_keywords(rows, source="semrush_fullsearch")
+    merged = build_demand_pool([[items[0]], [DemandItem(keyword="окна", volume=120, source="keysso")]])
+
+    assert items[0].intents == ["commercial"]
+    assert items[0].serp_features == ["people_also_ask"]
+    assert items[0].trends == [1, 2, 3]
+    assert items[0].traffic == 50
+    assert items[0].paa is True
+    assert merged[0].volume == 120
+    assert merged[0].intents == ["commercial"]
+    assert merged[0].serp_features == ["people_also_ask"]
+    assert merged[0].trends == [1, 2, 3]
+    assert merged[0].paa is True
+
+
 def test_merge_prefers_semrush_for_google() -> None:
     keysso = [domain_keyword("окна", volume=100, volume_source="wordstat")]
     semrush = [

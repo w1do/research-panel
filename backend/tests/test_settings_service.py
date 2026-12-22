@@ -25,7 +25,7 @@ from research_panel.schemas.settings import (
     ServiceCheckRequest,
     ServiceSettingUpdate,
 )
-from research_panel.services.service_config import ServiceConfigService
+from research_panel.services.service_config import ServiceConfig, ServiceConfigService
 from research_panel.services.settings import (
     WARNING_DISABLED,
     WARNING_NO_KEY,
@@ -620,3 +620,34 @@ async def test_list_llm_models_works_for_disabled_service_with_key(
         models = await SettingsService(session, settings).list_llm_models()
 
     assert [(model.id, model.name) for model in models] == [("deepseek-v4.1-flash", "DeepSeek V4.1 Flash")]
+
+
+async def test_check_uses_semrush_v4_key_and_version(
+    database: Database,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeCheckProvider(result=CheckResult(status="ok", message="Ключ SemRush v4 принят"))
+    captured = install_fake(monkeypatch, fake)
+    async with database.session() as session:
+        service = SettingsService(session, settings)
+        saved = await service.update_service(
+            ServiceName.SEMRUSH,
+            ServiceSettingUpdate(api_key_v4=secret("v4-key-1234"), api_version="v4"),
+            actor=Actor.UI,
+        )
+        check = await service.test_service(
+            ServiceName.SEMRUSH,
+            ServiceCheckRequest(),
+            actor=Actor.UI,
+        )
+
+    assert saved.configured is True
+    assert saved.api_key_v4_masked == "v4-…1234"
+    assert check.status == "ok"
+    assert len(captured) == 1
+    _, config = captured[0]
+    assert isinstance(config, ServiceConfig)
+    assert config.api_key is None
+    assert config.api_key_v4 == "v4-key-1234"
+    assert config.api_version == "v4"

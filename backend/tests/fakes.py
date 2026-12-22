@@ -130,37 +130,70 @@ class FakeSemrush:
     databases: list[str] = field(default_factory=list)
     phrases: list[str] = field(default_factory=list)
     limits: list[int] = field(default_factory=list)
+    devices: list[str] = field(default_factory=list)
     domain_calls: list[str] = field(default_factory=list)
     phrase_calls: list[str] = field(default_factory=list)
 
-    async def domain_organic(self, domain: str, *, database: str, limit: int) -> list[DomainKeyword]:
+    async def domain_organic(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DomainKeyword]:
         self.calls += 1
         self.domain_calls.append(domain)
         self.databases.append(database)
+        self.devices.append(device)
         if self.domain_error is not None:
             raise self.domain_error
         if self.error is not None:
             raise self.error
         return self.domain.get(domain, [])
 
-    async def phrase_fullsearch(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_fullsearch(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         self.databases.append(database)
         self.phrases.append(phrase)
         self.limits.append(limit)
+        self.devices.append(device)
         if self.error is not None:
             raise self.error
         return self.fullsearch
 
-    async def phrase_related(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_related(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         self.databases.append(database)
         self.limits.append(limit)
+        self.devices.append(device)
         if self.error is not None:
             raise self.error
         return self.related
 
-    async def phrase_questions(self, phrase: str, *, database: str, limit: int) -> list[DemandKeyword]:
+    async def phrase_questions(
+        self,
+        phrase: str,
+        *,
+        database: str,
+        limit: int,
+        device: str = "desktop",
+    ) -> list[DemandKeyword]:
         self.databases.append(database)
         self.limits.append(limit)
+        self.devices.append(device)
         if self.error is not None:
             raise self.error
         return self.questions
@@ -171,9 +204,11 @@ class FakeSemrush:
         *,
         database: str,
         limit: int = 50,
+        device: str = "desktop",
     ) -> list[CompetitorDomain]:
         self.databases.append(database)
         self.limits.append(limit)
+        self.devices.append(device)
         if self.error is not None:
             raise self.error
         return self.competitors
@@ -184,10 +219,12 @@ class FakeSemrush:
         *,
         database: str,
         limit: int = 100,
+        device: str = "desktop",
     ) -> list[PhraseCompetitor]:
         self.phrase_calls.append(phrase)
         self.databases.append(database)
         self.limits.append(limit)
+        self.devices.append(device)
         if self.error is not None:
             raise self.error
         return self.phrase_results.get(phrase, [])

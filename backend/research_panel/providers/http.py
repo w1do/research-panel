@@ -108,6 +108,8 @@ class HttpTransport:
         use_cache: bool | None = None,
         cache_validator: Callable[[httpx.Response], bool] | None = None,
         max_elapsed: float | None = None,
+        projected_credits: float | None = None,
+        credits_for_response: Callable[[httpx.Response], float] | None = None,
     ) -> httpx.Response:
         """GET a provider endpoint, retrying transient failures."""
         return await self.request(
@@ -123,6 +125,8 @@ class HttpTransport:
             use_cache=use_cache,
             cache_validator=cache_validator,
             max_elapsed=max_elapsed,
+            projected_credits=projected_credits,
+            credits_for_response=credits_for_response,
         )
 
     async def post(
@@ -163,10 +167,13 @@ class HttpTransport:
         use_cache: bool | None = None,
         cache_validator: Callable[[httpx.Response], bool] | None = None,
         max_elapsed: float | None = None,
+        projected_credits: float | None = None,
+        credits_for_response: Callable[[httpx.Response], float] | None = None,
     ) -> httpx.Response:
         """Perform a provider request, retrying transient failures."""
         params = params or {}
         enabled = self._use_cache if use_cache is None else use_cache
+        v4_billing = projected_credits is not None or credits_for_response is not None
         endpoint = urlparse(url).path
         cache_key: str | None = None
         if method == "GET" and enabled and self._cache is not None and self._cache_ttl > 0:
@@ -181,7 +188,14 @@ class HttpTransport:
         while True:
             response: httpx.Response | None = None
             if self._meter is not None:
-                await self._meter.check(self._provider, operation)
+                if v4_billing:
+                    await self._meter.check(
+                        self._provider,
+                        operation,
+                        projected=float(projected_credits or 0.0),
+                    )
+                else:
+                    await self._meter.check(self._provider, operation)
             if self._limiter is not None:
                 await self._limiter.acquire()
             if self._concurrency is not None:
@@ -227,8 +241,14 @@ class HttpTransport:
                 if self._concurrency is not None:
                     self._concurrency.release()
 
-            if self._meter is not None and response.status_code not in {401, 403}:
-                await self._meter.charge(self._provider, operation, credits=0.0)
+            if self._meter is not None:
+                if v4_billing:
+                    if response.status_code == 200 and credits_for_response is not None:
+                        amount = float(credits_for_response(response))
+                        if amount > 0:
+                            await self._meter.charge(self._provider, operation, credits=amount)
+                elif response.status_code not in {401, 403}:
+                    await self._meter.charge(self._provider, operation, credits=0.0)
             if response.status_code in empty_statuses:
                 return response
 
@@ -306,6 +326,24 @@ def operation_for_path(provider: str, path: str, params: Mapping[str, Any] | Non
         }
         return mapping.get(normalized, "request")
     if provider == "semrush":
+        v4_operations = {
+            "/apis/v4/keywords/v1/metrics": "v4_keyword_metrics",
+            "/apis/v4/domain-analytics/v1/domain-summaries/monthly": "v4_domain_summaries",
+            "/apis/v4/domain-analytics/v1/domain-summaries/trend/monthly": "v4_domain_trend",
+            "/apis/v4/backlinks/v1/overview": "v4_backlinks_overview",
+            "/apis/v4/domain-analytics/v1/keywords/gap/monthly": "v4_keyword_gap",
+            "/apis/v4/domain-analytics/v1/organic-search/pages/monthly": "v4_domain_pages",
+            "/apis/v4/domain-analytics/v1/organic-search/keywords/monthly": "v4_domain_keywords",
+            "/apis/v4/domain-analytics/v1/organic-search/keywords/changes/monthly": "v4_keyword_changes",
+            "/apis/v4/domain-analytics/v1/organic-search/pages/changes/monthly": "v4_page_changes",
+            "/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly": "v4_serp_results",
+            "/apis/v4/keywords/v1/ideas/broad-match": "v4_keyword_ideas_broad",
+            "/apis/v4/keywords/v1/ideas/related": "v4_keyword_ideas_related",
+            "/apis/v4/domain-analytics/v1/organic-search/competitors/monthly": "v4_domain_competitors",
+            "/apis/v4/domain-analytics/v1/meta/countries": "v4_check",
+        }
+        if normalized in v4_operations:
+            return v4_operations[normalized]
         if normalized == "/users/countapiunits.html":
             return "check"
         return str(values.get("type") or "request")

@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "country": "ru",
+    "keyword": "пластиковые окна",
+    "month": "2026-12",
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true
+  },
+  "data": {
+    "search_volume": 18100,
+    "cpc": 87,
+    "keyword_difficulty": 47,
+    "competitive_density": 97,
+    "number_of_results": 180,
+    "intents": ["COMMERCIAL", "INFORMATIONAL"],
+    "trends": [82, 78, 85, 90, 88, 92, 95, 100, 96, 91, 87, 84],
+    "serp_features": ["SITELINKS", "PEOPLE_ALSO_ASK", "AI_OVERVIEW"]
+  }
+}

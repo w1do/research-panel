@@ -14,6 +14,12 @@ from research_panel.core.logging import get_logger
 from research_panel.models.enums import RunStatus
 from research_panel.models.run import Run
 from research_panel.repositories.app_settings import AppSettingsRepository
+from research_panel.repositories.semrush import (
+    DomainBacklinkRepository,
+    DomainMetricRepository,
+    KeywordMetricRepository,
+    SemrushInsightRepository,
+)
 
 logger = get_logger(__name__)
 
@@ -50,6 +56,10 @@ class MaintenanceService:
             .execution_options(synchronize_session=False)
         )
         result = await self._session.execute(statement)
+        await KeywordMetricRepository(self._session).delete_stale(threshold)
+        await DomainMetricRepository(self._session).delete_stale(threshold)
+        await DomainBacklinkRepository(self._session).delete_stale(threshold)
+        await SemrushInsightRepository(self._session).delete_stale(threshold)
         await self._session.commit()
         deleted = int(cast(CursorResult[Any], result).rowcount or 0)
         logger.info(

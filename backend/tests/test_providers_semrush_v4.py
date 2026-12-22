@@ -1,0 +1,603 @@
+"""SemRush API v4: JSON reports, parameter mapping, billing, cache and errors."""
+
+from __future__ import annotations
+
+import json
+import re
+
+import httpx
+import pytest
+
+from research_panel.models.app_settings import DEFAULT_PROVIDER_SPEND_RATES
+from research_panel.providers.base import ProviderError, ProviderKind
+from research_panel.providers.cache import MemoryCache
+from research_panel.providers.semrush import SemRushProvider
+from research_panel.providers.semrush_v4 import SemRushV4Client, country_from_database
+from tests.conftest import fixture_text
+from tests.provider_utils import RecordingSleep, json_response, mock_client, text_response
+
+V4_KEY = "v4-secret-key-1234"
+MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
+
+
+class RecordingMeter:
+    def __init__(self) -> None:
+        self.checks: list[tuple[str, str, float]] = []
+        self.charges: list[tuple[str, str, float]] = []
+
+    async def check(self, provider: str, operation: str, *, projected: float = 0.0) -> None:
+        self.checks.append((provider, operation, projected))
+
+    async def charge(self, provider: str, operation: str, *, credits: float) -> None:
+        self.charges.append((provider, operation, credits))
+
+
+async def test_v4_domain_organic_parses_json_and_maps_parameters() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_domain_organic.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        keywords = await provider.domain_organic("example.ru", database="ru", limit=50, device="mobile")
+
+    assert len(keywords) == 2
+    first = keywords[0]
+    assert first.keyword == "пластиковые окна"
+    assert first.position == 3
+    assert first.volume == 120000
+    assert first.url == "https://example.ru/okna"
+    assert first.traffic == 1850.0
+    assert first.source == "semrush"
+    assert first.difficulty == 72
+    assert first.cpc == 5.25
+    assert first.competition == 0.85
+    assert first.results == 1250000000
+    assert first.intents == ["informational", "commercial"]
+    assert first.position_previous == 4
+    assert first.position_change == 1
+    assert first.serp_features == ["featured_snippet", "people_also_ask"]
+    assert len(first.trends) == 12
+    assert first.paa is True
+    assert first.ai_overview is False
+    assert keywords[1].paa is False
+    assert keywords[1].ai_overview is True
+
+    request = captured[0]
+    params = request.url.params
+    assert request.url.path == "/apis/v4/domain-analytics/v1/organic-search/keywords/monthly"
+    assert request.headers["Authorization"] == f"Apikey {V4_KEY}"
+    assert params["url"] == "example.ru"
+    assert params["scope"] == "ROOT_DOMAIN"
+    assert params["country"] == "ru"
+    assert params["device_type"] == "MOBILE"
+    assert params["position_type"] == "ORGANIC"
+    assert params["limit"] == "50"
+    assert params["offset"] == "0"
+    assert MONTH_RE.match(params["month"])
+    assert "keyword" in params["fields"]
+    assert "key" not in params
+    assert V4_KEY not in str(request.url)
+
+
+@pytest.mark.parametrize(
+    ("database", "device", "expected_country", "expected_device"),
+    [
+        ("msk", "desktop", "ru", "DESKTOP"),
+        ("spb", "mobile", "ru", "MOBILE"),
+        ("ua", "desktop", "ua", "DESKTOP"),
+        ("by", "desktop", "by", "DESKTOP"),
+        ("mobile-us", "mobile", "us", "MOBILE"),
+        ("unknown", None, "ru", "DESKTOP"),
+    ],
+)
+async def test_v4_country_and_device_mapping(
+    database: str,
+    device: str | None,
+    expected_country: str,
+    expected_device: str,
+) -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_domain_organic.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        await provider.domain_organic(
+            "example.ru",
+            database=database,
+            limit=10,
+            device=device or "desktop",
+        )
+
+    params = captured[0].url.params
+    assert params["country"] == expected_country
+    assert params["device_type"] == expected_device
+
+
+def test_country_from_database_normalizes_mobile_prefix() -> None:
+    assert country_from_database("ru") == "ru"
+    assert country_from_database("mobile-us") == "us"
+    assert country_from_database("") == "ru"
+    assert country_from_database(None) == "ru"
+    assert country_from_database("gkv") == "ru"
+
+
+async def test_v4_phrase_reports_parse_and_sort() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/ideas/related"):
+            return text_response(fixture_text("semrush_v4_related.json"))
+        if request.url.params.get("is_question") == "true":
+            return text_response(fixture_text("semrush_v4_questions.json"))
+        return text_response(fixture_text("semrush_v4_broad_match.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        fullsearch = await provider.phrase_fullsearch("пластиковые окна", database="mobile-us", limit=1000)
+        related = await provider.phrase_related("пластиковые окна", database="ru", limit=30)
+        questions = await provider.phrase_questions("пластиковые окна", database="ru", limit=20)
+
+    assert [item.keyword for item in fullsearch] == ["пластиковые окна", "окна пластиковые"]
+    assert fullsearch[0].volume == 18100
+    assert fullsearch[0].difficulty == 47
+    assert fullsearch[0].cpc == 0.87
+    assert fullsearch[0].competition == 0.97
+    assert fullsearch[0].results == 180
+    assert fullsearch[0].serp_intent == "commercial"
+    assert fullsearch[0].intents == ["commercial"]
+    assert fullsearch[0].serp_features == ["sitelinks", "people_also_ask"]
+    assert fullsearch[0].paa is True
+    assert fullsearch[0].ai_overview is False
+    assert fullsearch[1].intents == ["commercial", "transactional"]
+    assert len(related) == 2
+    assert related[0].keyword == "окна"
+    assert related[0].cpc == 0.82
+    assert related[0].difficulty == 39
+    assert related[0].competition == 0.4
+    assert related[1].ai_overview is True
+    assert len(questions) == 1
+    assert questions[0].keyword == "как отрегулировать пластиковое окно"
+    assert questions[0].difficulty == 13
+    assert questions[0].paa is True
+
+    broad_params = captured[0].url.params
+    assert captured[0].url.path.endswith("/apis/v4/keywords/v1/ideas/broad-match")
+    assert broad_params["keyword"] == "пластиковые окна"
+    assert broad_params["country"] == "us"
+    assert broad_params["limit"] == "500"
+    assert broad_params["offset"] == "0"
+    assert broad_params["order_by"] == "search_volume"
+    assert broad_params["direction"] == "DESC"
+    assert captured[0].headers["Authorization"] == f"Apikey {V4_KEY}"
+    assert captured[1].url.path.endswith("/apis/v4/keywords/v1/ideas/related")
+    assert captured[1].url.params["limit"] == "30"
+    assert captured[2].url.path.endswith("/apis/v4/keywords/v1/ideas/broad-match")
+    assert captured[2].url.params["is_question"] == "true"
+    assert captured[2].url.params["limit"] == "20"
+
+
+async def test_v4_phrase_this_parses_metrics_and_empty_returns_none() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["keyword"] == "пластиковые окна":
+            return text_response(fixture_text("semrush_v4_metrics.json"))
+        return text_response(fixture_text("semrush_v4_metrics_empty.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        keyword = await provider.phrase_this("пластиковые окна", database="ru")
+        missing = await provider.phrase_this("нет такого запроса", database="ru")
+
+    assert keyword is not None
+    assert keyword.keyword == "пластиковые окна"
+    assert keyword.volume == 18100
+    assert keyword.difficulty == 47
+    assert keyword.cpc == 0.87
+    assert keyword.competition == 0.97
+    assert keyword.results == 180
+    assert keyword.serp_intent == "commercial"
+    assert keyword.intents == ["commercial", "informational"]
+    assert keyword.serp_features == ["sitelinks", "people_also_ask", "ai_overview"]
+    assert keyword.paa is True
+    assert keyword.ai_overview is True
+    assert len(keyword.trends) == 12
+    assert missing is None
+
+
+async def test_v4_domain_competitors_and_phrase_organic() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/serp-results/monthly"):
+            return text_response(fixture_text("semrush_v4_phrase_organic.json"))
+        return text_response(fixture_text("semrush_v4_domain_competitors.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        competitors = await provider.domain_organic_organic("example.ru", database="ru", limit=50)
+        phrase = await provider.phrase_organic("пластиковые окна", database="ru", limit=100)
+
+    assert [item.domain for item in competitors] == ["competitor.ru", "small.ru"]
+    assert competitors[0].common_keywords == 120
+    assert competitors[0].organic_keywords == 4500
+    assert competitors[0].organic_traffic == 7800
+    assert competitors[0].competition_density == 68.5
+    assert [item.domain for item in phrase] == ["competitor.ru", "small.ru"]
+    assert phrase[0].position == 1
+    assert phrase[0].url == "https://competitor.ru/okna"
+    assert phrase[0].traffic == 2500
+    assert phrase[0].serp_features == ["people_also_ask"]
+
+    competitor_params = captured[0].url.params
+    assert captured[0].url.path == "/apis/v4/domain-analytics/v1/organic-search/competitors/monthly"
+    assert competitor_params["domain"] == "example.ru"
+    assert competitor_params["country"] == "ru"
+    assert competitor_params["device_type"] == "DESKTOP"
+    assert competitor_params["limit"] == "50"
+    assert competitor_params["offset"] == "0"
+    assert "common_keywords" in competitor_params["fields"]
+    phrase_params = captured[1].url.params
+    assert captured[1].url.path == "/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly"
+    assert phrase_params["keyword"] == "пластиковые окна"
+    assert phrase_params["position_type"] == "ORGANIC"
+    assert phrase_params["limit"] == "100"
+    assert "keyword_serp_features" in phrase_params["fields"]
+
+
+async def test_v4_empty_list_returns_empty() -> None:
+    async with mock_client(lambda request: text_response(fixture_text("semrush_v4_empty.json"))) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        assert await provider.domain_organic("example.ru", database="ru", limit=50) == []
+        assert await provider.phrase_fullsearch("окна", database="ru", limit=50) == []
+        assert await provider.phrase_organic("окна", database="ru", limit=50) == []
+        assert await provider.domain_organic_organic("example.ru", database="ru", limit=50) == []
+
+
+@pytest.mark.parametrize(
+    ("status", "payload", "kind"),
+    [
+        (401, {"meta": {"success": False, "status_code": 401}, "error": {"code": 401}}, ProviderKind.AUTH),
+        (403, {"meta": {"success": False, "status_code": 403}, "error": {"code": 403}}, ProviderKind.AUTH),
+        (402, {"meta": {"success": False, "status_code": 402}, "error": {"code": 402}}, ProviderKind.QUOTA),
+        (
+            448,
+            {"meta": {"success": False, "status_code": 448}, "error": {"code": 448}},
+            ProviderKind.GEO_BLOCKED,
+        ),
+        (
+            400,
+            {"meta": {"success": False}, "error": {"code": 400, "message": "keyword is required"}},
+            ProviderKind.BAD_REQUEST,
+        ),
+    ],
+)
+async def test_v4_error_statuses(status: int, payload: dict[str, object], kind: ProviderKind) -> None:
+    async with mock_client(lambda request: json_response(payload, status)) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        with pytest.raises(ProviderError) as error:
+            await provider.domain_organic("example.ru", database="ru", limit=50)
+
+    assert error.value.kind is kind
+    assert V4_KEY not in error.value.message
+
+
+async def test_v4_rate_limit_is_retried_then_reported_without_cooldown_kind() -> None:
+    sleep = RecordingSleep()
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return json_response({"meta": {"success": False}, "error": {"code": 429}}, 429)
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client, sleep=sleep)
+        with pytest.raises(ProviderError) as error:
+            await provider.phrase_fullsearch("окна", database="ru", limit=10)
+
+    assert error.value.kind is ProviderKind.RATE_LIMIT
+    assert calls == 3
+    assert len(sleep.calls) == 2
+
+
+async def test_v4_server_error_is_retried_then_unavailable() -> None:
+    sleep = RecordingSleep()
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return json_response({"error": "boom"}, 500)
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client, sleep=sleep)
+        with pytest.raises(ProviderError) as error:
+            await provider.domain_organic("example.ru", database="ru", limit=10)
+
+    assert error.value.kind is ProviderKind.UNAVAILABLE
+    assert calls == 3
+    assert len(sleep.calls) == 2
+
+
+@pytest.mark.parametrize("body", ["", "<html>bad gateway</html>", "not json"])
+async def test_v4_invalid_response_is_not_retried(body: str) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return text_response(body)
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        with pytest.raises(ProviderError) as error:
+            await provider.domain_organic("example.ru", database="ru", limit=10)
+
+    assert error.value.kind is ProviderKind.INVALID_RESPONSE
+    assert calls == 1
+
+
+async def test_v4_invalid_structure_is_invalid_response() -> None:
+    payload = {"meta": {"success": True}, "data": "oops"}
+    async with mock_client(lambda request: json_response(payload)) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        with pytest.raises(ProviderError) as error:
+            await provider.domain_organic("example.ru", database="ru", limit=10)
+    assert error.value.kind is ProviderKind.INVALID_RESPONSE
+
+
+async def test_v4_error_payload_does_not_leak_key() -> None:
+    payload = {
+        "meta": {"success": False, "status_code": 400},
+        "error": {"code": 400, "message": f"invalid api key: {V4_KEY}"},
+    }
+    async with mock_client(lambda request: json_response(payload, 400)) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        with pytest.raises(ProviderError) as error:
+            await provider.domain_organic("example.ru", database="ru", limit=10)
+
+    assert error.value.kind is ProviderKind.AUTH
+    assert V4_KEY not in error.value.message
+
+
+async def test_v4_check_connection_uses_auth_header_and_reports_ok() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_meta_countries.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        result = await provider.check_connection()
+
+    assert result.status == "ok"
+    assert result.message == "Ключ SemRush v4 принят"
+    assert result.code is None
+    request = captured[0]
+    assert request.url.path == "/apis/v4/domain-analytics/v1/meta/countries"
+    assert request.headers["Authorization"] == f"Apikey {V4_KEY}"
+    assert V4_KEY not in str(request.url)
+
+
+@pytest.mark.parametrize(
+    ("status", "payload", "code"),
+    [
+        (401, {"meta": {"success": False}, "error": {"code": 401}}, "auth_failed"),
+        (402, {"meta": {"success": False}, "error": {"code": 402}}, "quota_exceeded"),
+        (429, {"meta": {"success": False}, "error": {"code": 429}}, "unavailable"),
+        (448, {"meta": {"success": False}, "error": {"code": 448}}, "geo_blocked"),
+        (500, {"meta": {"success": False}, "error": {"code": 500}}, "unavailable"),
+    ],
+)
+async def test_v4_check_connection_error_codes(
+    status: int,
+    payload: dict[str, object],
+    code: str,
+) -> None:
+    async with mock_client(lambda request: json_response(payload, status)) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        result = await provider.check_connection()
+    assert result.status == "error"
+    assert result.code == code
+    assert V4_KEY not in result.message
+
+
+async def test_v4_check_connection_invalid_json() -> None:
+    async with mock_client(lambda request: text_response("not json")) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        result = await provider.check_connection()
+    assert result.status == "error"
+    assert result.code == "invalid_response"
+
+
+async def test_v4_version_selection() -> None:
+    async with mock_client(
+        lambda request: text_response(fixture_text("semrush_v4_meta_countries.json"))
+    ) as client:
+        auto_v3 = SemRushProvider("v3-key", client=client)
+        assert auto_v3._mode == "v3"
+
+    async with mock_client(
+        lambda request: text_response(fixture_text("semrush_v4_domain_organic.json"))
+    ) as client:
+        auto_v4 = SemRushProvider("v3-key", api_key_v4=V4_KEY, client=client)
+        assert auto_v4._mode == "v4"
+        forced_v3 = SemRushProvider(
+            "v3-key",
+            api_key_v4=V4_KEY,
+            api_version="v3",
+            client=client,
+        )
+        assert forced_v3._mode == "v3"
+
+    async with mock_client(lambda request: json_response({})) as client:
+        forced_v4_missing = SemRushProvider(
+            "v3-key",
+            api_version="v4",
+            client=client,
+        )
+        assert forced_v4_missing._mode is None
+        result = await forced_v4_missing.check_connection()
+        assert result.status == "warning"
+        assert result.code == "not_configured"
+
+
+async def test_v4_cache_hit_skips_http_and_billing() -> None:
+    cache = MemoryCache()
+    meter = RecordingMeter()
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return text_response(fixture_text("semrush_v4_domain_organic.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(
+            V4_KEY,
+            base_url="https://semrush.test",
+            client=client,
+            cache=cache,
+            cache_ttl=60,
+            meter=meter,
+        )
+        first = await v4.domain_organic("example.ru", database="ru", limit=10)
+        second = await v4.domain_organic("example.ru", database="ru", limit=10)
+        await v4.domain_organic("example.ru", database="ru", limit=10, device="mobile")
+        await v4.domain_organic("example.ru", database="us", limit=10)
+
+    assert len(first) == len(second) == 2
+    assert calls == 3
+    assert meter.checks == [
+        ("semrush", "v4_domain_keywords", 100.0),
+        ("semrush", "v4_domain_keywords", 100.0),
+        ("semrush", "v4_domain_keywords", 100.0),
+    ]
+    assert meter.charges == [
+        ("semrush", "v4_domain_keywords", 20.0),
+        ("semrush", "v4_domain_keywords", 20.0),
+        ("semrush", "v4_domain_keywords", 20.0),
+    ]
+
+
+async def test_v4_cache_key_differs_by_params() -> None:
+    cache = MemoryCache()
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return text_response(fixture_text("semrush_v4_domain_organic.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(
+            V4_KEY,
+            base_url="https://semrush.test",
+            client=client,
+            cache=cache,
+            cache_ttl=60,
+        )
+        await v4.domain_organic("example.ru", database="ru", limit=10, month="2026-01")
+        await v4.domain_organic("example.ru", database="ru", limit=10, month="2026-02")
+        await v4.domain_organic("example.ru", database="ru", limit=20, month="2026-01")
+        await v4.phrase_organic("окна", database="ru", limit=10, month="2026-01")
+        await v4.domain_organic_organic("example.ru", database="ru", limit=10, month="2026-01")
+
+    assert calls == 5
+
+
+async def test_v4_billing_and_errors_do_not_charge() -> None:
+    meter = RecordingMeter()
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if request.url.path.endswith("/metrics"):
+            return text_response(fixture_text("semrush_v4_metrics.json"))
+        return json_response({"meta": {"success": False}, "error": {"code": 401}}, 401)
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        keyword = await v4.phrase_this("пластиковые окна", database="ru")
+        assert keyword is not None
+        with pytest.raises(ProviderError):
+            await v4.domain_organic("example.ru", database="ru", limit=10)
+
+    assert meter.checks == [
+        ("semrush", "v4_keyword_metrics", 20.0),
+        ("semrush", "v4_domain_keywords", 100.0),
+    ]
+    assert meter.charges == [("semrush", "v4_keyword_metrics", 20.0)]
+
+
+async def test_v4_empty_rows_callback_charges_nothing() -> None:
+    meter = RecordingMeter()
+
+    async with mock_client(lambda request: text_response(fixture_text("semrush_v4_empty.json"))) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        assert await v4.domain_organic("example.ru", database="ru", limit=10) == []
+
+    assert meter.checks == [("semrush", "v4_domain_keywords", 100.0)]
+    assert meter.charges == []
+
+
+async def test_v4_rate_override_applies_to_projected_and_actual() -> None:
+    meter = RecordingMeter()
+    async with mock_client(
+        lambda request: text_response(fixture_text("semrush_v4_domain_organic.json"))
+    ) as client:
+        v4 = SemRushV4Client(
+            V4_KEY,
+            base_url="https://semrush.test",
+            client=client,
+            meter=meter,
+            rates={"v4_domain_keywords": 5.0},
+        )
+        await v4.domain_organic("example.ru", database="ru", limit=10)
+
+    assert meter.checks == [("semrush", "v4_domain_keywords", 50.0)]
+    assert meter.charges == [("semrush", "v4_domain_keywords", 10.0)]
+
+
+def test_v4_default_spend_rates_match_documented_units() -> None:
+    rates = DEFAULT_PROVIDER_SPEND_RATES["semrush"]
+    assert rates["v4_keyword_metrics"] == 20.0
+    assert rates["v4_domain_summaries"] == 10.0
+    assert rates["v4_domain_trend"] == 10.0
+    assert rates["v4_backlinks_overview"] == 45.0
+    assert rates["v4_keyword_gap"] == 20.0
+    assert rates["v4_domain_pages"] == 10.0
+    assert rates["v4_domain_keywords"] == 10.0
+    assert rates["v4_keyword_changes"] == 20.0
+    assert rates["v4_page_changes"] == 20.0
+    assert rates["v4_serp_results"] == 10.0
+    assert rates["v4_keyword_ideas_broad"] == 40.0
+    assert rates["v4_keyword_ideas_related"] == 40.0
+    assert rates["v4_domain_competitors"] == 40.0
+    assert rates["v4_check"] == 0.0
+    assert rates["domain_organic"] == 1.0
+
+
+def test_v4_fixtures_are_valid_json() -> None:
+    for name in (
+        "semrush_v4_domain_organic.json",
+        "semrush_v4_phrase_organic.json",
+        "semrush_v4_domain_competitors.json",
+        "semrush_v4_metrics.json",
+        "semrush_v4_metrics_empty.json",
+        "semrush_v4_broad_match.json",
+        "semrush_v4_questions.json",
+        "semrush_v4_related.json",
+        "semrush_v4_meta_countries.json",
+        "semrush_v4_empty.json",
+    ):
+        assert isinstance(json.loads(fixture_text(name)), dict)

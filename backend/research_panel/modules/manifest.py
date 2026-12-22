@@ -30,6 +30,7 @@ class Capability(StrEnum):
     RELATED = "related"
     QUESTIONS = "questions"
     LLM = "llm"
+    INSIGHTS = "insights"
 
 
 class SettingType(StrEnum):
@@ -135,16 +136,32 @@ SEMRUSH_FIELDS = (
         key="api_key",
         label="API-ключ",
         type=SettingType.SECRET,
-        required=True,
-        hint="Ключ из личного кабинета SemRush",
+        required=False,
+        hint="Ключ API v3 (устарел с 16.11.2026, отключается в конце 2027 года)",
         write_only=True,
+    ),
+    SettingField(
+        key="api_key_v4",
+        label="API-ключ v4",
+        type=SettingType.SECRET,
+        required=False,
+        hint="Ключ API v4 из раздела API keys личного кабинета SemRush",
+        write_only=True,
+    ),
+    SettingField(
+        key="api_version",
+        label="Версия API",
+        type=SettingType.SELECT,
+        default="auto",
+        hint="auto — v4 при заданном ключе v4, иначе v3; v4; v3 (устарел)",
+        options=("auto", "v4", "v3"),
     ),
     SettingField(
         key="base_url",
         label="Базовый URL",
         type=SettingType.URL,
         default=DEFAULT_SEMRUSH_BASE_URL,
-        hint="Адрес API SemRush без завершающего слэша",
+        hint="Адрес API SemRush без завершающего слэша; пути v4 добавляются как /apis/v4/...",
     ),
     SettingField(
         key="proxy_url",
@@ -225,6 +242,7 @@ MANIFESTS: tuple[ModuleManifest, ...] = (
             Capability.COMPETITORS,
             Capability.RELATED,
             Capability.QUESTIONS,
+            Capability.INSIGHTS,
         ),
         priority=10,
         settings=SEMRUSH_FIELDS,
@@ -255,3 +273,9 @@ def manifests_for_capability(capability: Capability) -> tuple[ModuleManifest, ..
     """Return enabled-capable manifests in fallback priority order."""
     matching = [manifest for manifest in MANIFESTS if capability in manifest.capabilities]
     return tuple(sorted(matching, key=lambda manifest: (manifest.priority, manifest.id.value)))
+
+
+def normalize_semrush_api_version(value: Any) -> str:
+    """Normalize SemRush API version; unknown values fall back to ``auto``."""
+    text = str(value or "auto").strip().casefold()
+    return text if text in {"auto", "v4", "v3"} else "auto"

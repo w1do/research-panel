@@ -77,15 +77,20 @@ class ModuleService:
     ) -> ModuleRead:
         """Apply enabled and schema-checked settings; secrets stay write-only."""
         manifest = _require_manifest(module_id)
-        values = self._update_values(manifest, payload)
-        if not values:
+        values, extra_changes = self._update_values(manifest, payload)
+        if not values and not extra_changes:
             message = "Не передано ни одного поля для обновления"
             raise ValidationFailed(message)
         try:
             update = ServiceSettingUpdate(**values)
         except ValidationError as error:
             raise ValidationFailed(_validation_message(error)) from error
-        await self._settings_service.update_service(manifest.id, update, actor=actor)
+        await self._settings_service.update_service(
+            manifest.id,
+            update,
+            actor=actor,
+            extra_changes=extra_changes or None,
+        )
         return await self.get_module(manifest.id.value)
 
     async def test_module(self, module_id: str, *, actor: Actor) -> ModuleTestRead:
@@ -102,8 +107,13 @@ class ModuleService:
             latency_ms=check.latency_ms,
         )
 
-    def _update_values(self, manifest: ModuleManifest, payload: ModuleUpdate) -> dict[str, Any]:
+    def _update_values(
+        self,
+        manifest: ModuleManifest,
+        payload: ModuleUpdate,
+    ) -> tuple[dict[str, Any], dict[str, tuple[str, Any]]]:
         values: dict[str, Any] = {}
+        extra_changes: dict[str, tuple[str, Any]] = {}
         fields = payload.model_fields_set
         if "settings" in fields and payload.settings is not None:
             for key, value in payload.settings.items():
@@ -112,10 +122,10 @@ class ModuleService:
                     message = f"Неизвестная настройка модуля {manifest.id.value}: {key}"
                     raise ValidationFailed(message)
                 normalized = _validate_setting(manifest, field, value)
-                _apply_setting(values, field, normalized)
+                _apply_setting(values, extra_changes, field, normalized)
         if "enabled" in fields and payload.enabled is not None:
             values["enabled"] = payload.enabled
-        return values
+        return values, extra_changes
 
     def _read(
         self,
@@ -193,7 +203,9 @@ def _secret_value(field: SettingField, config: ServiceConfig) -> str | None:
         return config.api_key
     if field.key == "proxy_url":
         return config.proxy_url
-    return None
+    if field.key == "api_key_v4":
+        return config.api_key_v4
+    return config.secrets.get(field.key)
 
 
 def _plain_value(field: SettingField, config: ServiceConfig) -> Any:
@@ -201,6 +213,8 @@ def _plain_value(field: SettingField, config: ServiceConfig) -> Any:
         return config.base_url
     if field.key == "model":
         return config.model
+    if field.key == "api_version":
+        return config.api_version
     return config.options.get(field.key, field.default)
 
 
@@ -257,7 +271,12 @@ def _validate_setting(manifest: ModuleManifest, field: SettingField, value: Any)
     return value
 
 
-def _apply_setting(values: dict[str, Any], field: SettingField, value: Any) -> None:
+def _apply_setting(
+    values: dict[str, Any],
+    extra_changes: dict[str, tuple[str, Any]],
+    field: SettingField,
+    value: Any,
+) -> None:
     if field.key == "api_key":
         if value is None:
             values["clear_api_key"] = True
@@ -269,6 +288,12 @@ def _apply_setting(values: dict[str, Any], field: SettingField, value: Any) -> N
         return
     if field.key in {"base_url", "model"}:
         values[field.key] = value
+        return
+    if field.type is SettingType.SECRET:
+        extra_changes[field.key] = ("secret", value)
+        return
+    if field.type in (SettingType.SELECT, SettingType.BOOLEAN, SettingType.NUMBER, SettingType.TEXT):
+        extra_changes[field.key] = ("plain", value)
         return
     message = f"Настройка {field.key} не поддерживается хранилищем модулей"
     raise ValidationFailed(message)

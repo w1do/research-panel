@@ -2,7 +2,7 @@
 
 Панель использует четыре внешних сервиса: SerpAPI (выдача поиска), Keys.so (частотность и позиции), SemRush (аналитика) и LLM (OpenAI-совместимый API). Ключи и параметры хранятся в настройках сервисов (`update_service_settings` в MCP или UI). Секреты принимаются только на запись и возвращаются масками.
 
-Реализация провайдеров: `backend/research_panel/providers/` (`serpapi.py`, `keysso.py`, `semrush.py`, `llm.py`), общий HTTP-транспорт и ретраи — `providers/http.py`.
+Реализация провайдеров: `backend/research_panel/providers/` (`serpapi.py`, `keysso.py`, `semrush.py`, `semrush_v4.py`, `llm.py`), общий HTTP-транспорт и ретраи — `providers/http.py`.
 
 ## Модули провайдеров
 
@@ -18,7 +18,7 @@
 |---|---|---|---|
 | `serpapi` | органическая выдача, автодополнение | `https://serpapi.com` | `GET {base}/account.json` |
 | `keysso` | частотность, позиции | `https://api.keys.so` | `GET {base}/limits/all` |
-| `semrush` | аналитика | `https://api.semrush.com` | `GET https://www.semrush.com/users/countapiunits.html?key=…` — остаток API units (`providers/semrush.py`). HTTP 448 или признаки блокировки → `geo_blocked`; ответ `ERROR 120/122` → `auth_failed`, `ERROR 130–135` → `quota_exceeded` |
+| `semrush` | аналитика | `https://api.semrush.com` | v3: `GET https://www.semrush.com/users/countapiunits.html?key=…` — остаток API units; v4: `GET {base}/apis/v4/domain-analytics/v1/meta/countries` с `Authorization: Apikey <key>` — ключ принят (`providers/semrush.py`, `providers/semrush_v4.py`). HTTP 448 или признаки блокировки → `geo_blocked`; ответ `ERROR 120/122` → `auth_failed`, `ERROR 130–135` → `quota_exceeded`; v4 HTTP 401/403 → `auth_failed`, квота → `quota_exceeded` |
 | `llm` | генерация рекомендаций | `https://opencode.ai/inference/go/openai/v1` | для хоста `opencode.ai` — фиксированный `GET https://opencode.ai/inference/go/v1/usage`; для остальных хостов — `GET {base}/models` (`providers/llm.py`) |
 
 Base URL переопределяется параметром `base_url` в `update_service_settings`; `reset_base_url=true` возвращает значение по умолчанию.
@@ -152,6 +152,41 @@ update_service_settings(service="llm", model="<модель из списка>")
 - `phrase_organic(phrase, database, limit=100)` (`providers/semrush.py`, `type=phrase_organic`, экспорт `Po,Ur,Dn`) возвращает домены органической выдачи по запросу: позицию, URL и домен (`PhraseCompetitor`). Используется запросным сигналом автопоиска конкурентов; ошибки не кэшируются, успешные ответы — общий кэш 6 часов, ставка расхода `phrase_organic` = 1 в `DEFAULT_PROVIDER_SPEND_RATES`, операция учёта — `phrase_organic` (`providers/http.py`, `operation_for_path`).
 - Пустой ответ по `phrase_fullsearch`, `phrase_related`, `phrase_questions` (и по `domain_organic`) пишет INFO-запись в лог с полем `nothing_found`: `True`, если текст содержит `NOTHING FOUND` (`_is_nothing_found`, `providers/semrush.py`; запись — в методе многострочного запроса). `phrase_this` пишет то же поле. Поле `nothing_found` — только в логе; в статус прогона оно не выводится. В статусе пустой отчёт отмечается как `0 (пусто)` (`_demand_counts_note`, `services/research.py`), ошибка — как `ошибка`.
 
+### SemRush API v4
+
+SemRush объявил v3 устаревшим с 16.11.2026 и отключает его в конце 2027 года. Панель умеет обе версии и выбирает её настройкой модуля `api_version`:
+
+- `auto` (по умолчанию): v4, если задан `api_key_v4`, иначе v3, если задан `api_key`;
+- `v4`: только v4, нужен `api_key_v4`; без него модуль `configured=false`;
+- `v3`: только v3, нужен `api_key`; без него модуль `configured=false`. Переключения между версиями при ошибках нет.
+
+Ключ v3 хранится в `service_settings.api_key_encrypted` (поле модуля `api_key`), ключ v4 — в `service_settings.extra.api_key_v4_encrypted` (поле модуля `api_key_v4`), версия — в `extra.api_version`. Все секреты write-only и возвращаются только масками; `api_version: null` возвращает `auto`. Схема `service_settings` не меняется. Подробности полей — [modules.md](modules.md).
+
+Клиент v4 — `backend/research_panel/providers/semrush_v4.py` (`SemRushV4Client`), фасад с прежними сигнатурами семи методов — `providers/semrush.py` (`SemRushProvider`). Запросы идут на `{base_url}/apis/v4/...` с заголовком `Authorization: Apikey <key>`, ответ — JSON, ключ не попадает в URL, параметры, кэш-ключи и сообщения об ошибках. `redact_text` маскирует `Authorization: Apikey <key>` и `Apikey <key>`. Параметры регионов: `database` → `country` (`services/regions.py`: `ru`, `ua`, `by`, `us`; неизвестное значение и `mobile-<код>` нормализуются, неизвестное → `ru`), `device` проекта → `device_type` (`DESKTOP`/`MOBILE`, по умолчанию `DESKTOP`), месяц `YYYY-MM` (по умолчанию текущий UTC-месяц).
+
+Подтверждено по официальной документации SemRush (архивные снимки 08.08.2026–17.12.2026, 22.12.2026):
+
+| Метод панели | Endpoint v4 | Параметры | Ставка |
+|---|---|---|---|
+| `domain_organic` | `GET /apis/v4/domain-analytics/v1/organic-search/keywords/monthly` | `url`, `scope=ROOT_DOMAIN`, `country`, `device_type`, `month`, `position_type=ORGANIC`, `limit` (1..5000), `offset`, `fields`, `order_by`, `direction`, `filter` | 10 units за строку |
+| `phrase_organic` | `GET /apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly` | `keyword`, `country`, `device_type`, `month`, `position_type=ORGANIC`, `limit`, `offset`, `fields` | 10 units за строку |
+| `domain_organic_organic` | `GET /apis/v4/domain-analytics/v1/organic-search/competitors/monthly` | `domain`, `country`, `device_type`, `month`, `limit`, `offset`, `fields`, `order_by`, `direction` | 40 units за строку |
+| `phrase_fullsearch` | `GET /apis/v4/keywords/v1/ideas/broad-match` | `keyword`, `country`, `limit` (1..1000), `offset`, `order_by=search_volume`, `direction=DESC`, `filter`, `is_question`, `format` | 40 units за строку |
+| `phrase_related` | `GET /apis/v4/keywords/v1/ideas/related` | как broad-match, в ответе дополнительно `relevance` | 40 units за строку |
+| `phrase_questions` | `GET /apis/v4/keywords/v1/ideas/broad-match` с `is_question=true` | как broad-match | 40 units за строку |
+| `phrase_this` | `GET /apis/v4/keywords/v1/metrics` | `keyword`, `country`, `month`, `format` | 20 units за запрос |
+| проверка ключа | `GET /apis/v4/domain-analytics/v1/meta/countries` | без параметров, тот же заголовок | 0 units |
+
+Ставка действует и для других подтверждённых v4-endpoint'ов, заведённых в `DEFAULT_PROVIDER_SPEND_RATES`: `domain-summaries/monthly` — 10/запрос, `domain-summaries/trend/monthly` — 10/строка, `backlinks/v1/overview` — 45/запрос, `keywords/gap/monthly` — 20/строка, `organic-search/pages/monthly` — 10/строка, `organic-search/keywords/changes/monthly` — 20/строка, `organic-search/pages/changes/monthly` — 20/строка, `keywords/v1/metrics` — 20/запрос, `meta/countries` — 0. Значения `provider_spend_rates` переопределяют ставку и для предварительной проверки лимита, и для списания.
+
+Поля domain-отчётов: `keyword`, `position`, `position_previous`, `position_difference`, `volume`, `cpc {value, currency}`, `keyword_difficulty`, `competition_density`, `results`, `url`, `traffic`, `traffic_percent`, `trends`, `intents`, `keyword_serp_features`, `is_serp_feature`, `serp_feature`, `type`. В моделях `cpc` приводится к USD (`{value}` в domain, целые центы в `keywords/v1/metrics` делятся на 100), `competition` — к шкале 0–1 (`competitive_density` 0–100 делится на 100), интенты и SERP-фичи нормализуются в нижний регистр; распознаются коды `PEOPLE_ALSO_ASK`/`PAA` → `paa`, `AI_OVERVIEW` → `ai_overview`. Идеи возвращают `data: [{keyword, metrics: {search_volume, cpc, keyword_difficulty, competitive_density, number_of_results, intents, trends, serp_features}}]`; при отсутствии данных `keywords/v1/metrics` отдаёт пустые `intents`, `trends`, `serp_features`, и `phrase_this` возвращает `None`.
+
+Ошибки v4: `{"meta": {"success": false, ...}, "error": {"code", "message", ...}}`. HTTP 401/403 или ошибка ключа в теле → `auth`; 402 или сообщение о квоте/units → `quota`; 429 → `rate_limit` (повторы как у v3, паузу не включает); 448 или признаки блокировки → `geo_blocked`; HTTP ≥500 → `unavailable`; прочие 4xx → `bad_request`; пустое тело, не JSON, отсутствие `data` или неожиданная структура → `invalid_response`. Ответы с ошибкой не кэшируются; 401/402/403/429/5xx не списывают units.
+
+Официальная страница «API unit balance» (снимок от 09.12.2026) больше не публикует отдельный endpoint остатка units — остаток смотрят в кабинете. Старый `countapiunits.html` оставлен только для v3. Поэтому `check_connection` в режиме v4 вызывает подтверждённый бесплатный `meta/countries` и при успехе возвращает `status="ok"`, `message="Ключ SemRush v4 принят"` (без числа units); остаток units v4 через API на 22.12.2026 не подтверждён. Неподтверждённых путей среди семи текущих отчётов нет.
+
+Кэш `providers/cache.py` общий: ключ включает путь endpoint'а, поэтому ответы v3 (`/`) и v4 (`/apis/v4/...`) хранятся раздельно, а параметры `country`, `device_type`, `month`, `scope`, `limit`, `offset` и фильтры входят в ключ. Ключ API в ключ кэша не входит. Cooldown (`providers/breaker.py`) общий для v3 и v4 по источнику `semrush`.
+
 ### Автопоиск конкурентов: SemRush по запросу и авто-ключи
 
 `POST /api/projects/{id}/competitors/discover` и MCP `discover_competitors` принимают `mode` (`combined` по умолчанию, `semrush`), `query` (ВЧ-запрос; без него берётся главный запрос проекта) и `include_keywords` (по умолчанию `true`). Запуск хранит `mode` в `competitor_discoveries.mode` (миграция `0009_provider_modules`), параметры запроса — в `stats.query` и `stats.include_keywords`, исполнитель задачи — в `stats.actor` при постановке.
@@ -185,7 +220,7 @@ update_service_settings(service="llm", model="<модель из списка>")
 
 | Источник | Что теряется при отказе | Итог прогона |
 |---|---|---|
-| `semrush` | Kd (в приоритете ключа `_difficulty_factor` = 1.0, сложность не учитывается), трафик, вопросы, частотность Google | `partial`, если Keys.so или SerpAPI отдали данные |
+| `semrush` | Kd (в приоритете ключа `_difficulty_factor` = 1.0, сложность не учитывается), трафик, вопросы, частотность Google, интенты, SERP-фичи, динамика спроса, обзор домена, бэклинки, разрывы, страницы, ключи URL, изменения позиций | `partial`, если Keys.so или SerpAPI отдали данные |
 | `serpapi` | выдача, подсказки, PAA, похожие запросы | `partial` |
 | `keysso` | частотность Wordstat, похожие ключи, дашборд ключа, ключи конкурентов | `partial` |
 
@@ -229,6 +264,7 @@ update_service_settings(service="llm", model="<модель из списка>")
 
 - Все внешние запросы через `HttpTransport.request` (`backend/research_panel/providers/http.py`) учитываются в месячном расходе провайдера. Перед запросом проверяется лимит. Если лимит исчерпан, запрос не выполняется и возвращается `spend_limit_exceeded`.
 - Списание происходит после ответа, кроме статусов 401 и 403.
+- v4: перед вызовом проверяется проектный лимит `credits + projected`, где `projected` — ставка за запрос или `ставка × limit` для построчных отчётов. После успешного ответа списывается фактическое число: ставка за запрос либо `ставка × число строк data`. Ошибки, пустой `data` и ответы с ошибкой units не списывают; повторы и ответы из кэша не списывают. `check` v4 не тратит units.
 - Ответы из кэша (`providers/cache.py`) не учитываются и лимит не проверяют.
 - Загрузка страниц (`PageMetaProvider`, `providers/page_meta.py`) в учёт не входит.
 

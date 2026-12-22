@@ -92,11 +92,27 @@ class ServiceSettingRead(BaseModel):
         description="Задан ли ключ сервиса.",
         examples=[True],
     )
+    has_key_v4: bool = Field(
+        default=False,
+        description="Задан ли отдельный ключ SemRush API v4.",
+        examples=[False],
+    )
     api_key_masked: str | None = Field(
         default=None,
         description="Маскированное значение сохранённого ключа; открытый ключ не возвращается никогда. "
         "null — ключ не задан.",
         examples=["sk-…f3a1"],
+    )
+    api_key_v4_masked: str | None = Field(
+        default=None,
+        description="Маскированное значение сохранённого ключа SemRush v4; открытый ключ не возвращается. "
+        "null — ключ не задан.",
+        examples=["v4s…f3a1"],
+    )
+    api_version: str = Field(
+        default="auto",
+        description="Выбранная версия API SemRush: `auto`, `v4` или `v3`.",
+        examples=["auto"],
     )
     base_url: str = Field(
         description="Действующий базовый URL сервиса.",
@@ -153,6 +169,17 @@ class ServiceSettingUpdate(BaseModel):
         "маскируется. null — ключ не менять.",
         examples=["sk-live-0123456789"],
     )
+    api_key_v4: SecretStr | None = Field(
+        default=None,
+        description="Новый ключ SemRush API v4: сохраняется зашифрованным и маскируется. "
+        "null — очистить ключ v4, отсутствие поля — не менять.",
+        examples=["v4-live-0123456789"],
+    )
+    api_version: str | None = Field(
+        default=None,
+        description="Версия API SemRush: `auto`, `v4` или `v3`; null — вернуть `auto`.",
+        examples=["auto"],
+    )
     clear_api_key: bool = Field(
         default=False,
         description="Удалить сохранённый ключ; нельзя сочетать с api_key.",
@@ -193,6 +220,30 @@ class ServiceSettingUpdate(BaseModel):
             raise ValueError(message)
         return SecretStr(secret)
 
+    @field_validator("api_key_v4")
+    @classmethod
+    def _normalize_api_key_v4(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        secret = value.get_secret_value().strip()
+        if not secret:
+            return None
+        if len(secret) > MAX_API_KEY_LENGTH:
+            message = f"Ключ длиннее {MAX_API_KEY_LENGTH} символов"
+            raise ValueError(message)
+        return SecretStr(secret)
+
+    @field_validator("api_version")
+    @classmethod
+    def _normalize_api_version(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip().casefold()
+        if text not in {"auto", "v4", "v3"}:
+            message = "Версия API должна быть одной из: auto, v4, v3"
+            raise ValueError(message)
+        return text
+
     @field_validator("base_url")
     @classmethod
     def _normalize_base_url(cls, value: str | None) -> str | None:
@@ -231,6 +282,16 @@ class ServiceCheckRequest(BaseModel):
         description="Ключ для проверки вместо сохранённого; на диск не попадает и в ответах не возвращается.",
         examples=["sk-live-0123456789"],
     )
+    api_key_v4: SecretStr | None = Field(
+        default=None,
+        description="Ключ SemRush v4 для проверки вместо сохранённого; в ответах не возвращается.",
+        examples=["v4-live-0123456789"],
+    )
+    api_version: str | None = Field(
+        default=None,
+        description="Версия API SemRush для проверки: `auto`, `v4` или `v3`.",
+        examples=["v4"],
+    )
     base_url: str | None = Field(
         default=None,
         description="Базовый URL для проверки вместо сохранённого.",
@@ -259,6 +320,30 @@ class ServiceCheckRequest(BaseModel):
             message = f"Ключ длиннее {MAX_API_KEY_LENGTH} символов"
             raise ValueError(message)
         return SecretStr(secret)
+
+    @field_validator("api_key_v4")
+    @classmethod
+    def _normalize_api_key_v4(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        secret = value.get_secret_value().strip()
+        if not secret:
+            return None
+        if len(secret) > MAX_API_KEY_LENGTH:
+            message = f"Ключ длиннее {MAX_API_KEY_LENGTH} символов"
+            raise ValueError(message)
+        return SecretStr(secret)
+
+    @field_validator("api_version")
+    @classmethod
+    def _normalize_api_version(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip().casefold()
+        if text not in {"auto", "v4", "v3"}:
+            message = "Версия API должна быть одной из: auto, v4, v3"
+            raise ValueError(message)
+        return text
 
     @field_validator("base_url")
     @classmethod

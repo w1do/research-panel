@@ -8,13 +8,13 @@
 
 - `id` — `ServiceName`: `serpapi`, `keysso`, `semrush`, `llm`;
 - `name`, `description` — для интерфейса и MCP;
-- `capabilities` — роли в ресерче: `serp` (выдача), `demand` (спрос), `keywords` (ключи доменов), `competitors` (конкуренты), `related` (похожие запросы), `questions` (вопросы), `llm` (генерация текста);
+- `capabilities` — роли в ресерче: `serp` (выдача), `demand` (спрос), `keywords` (ключи доменов), `competitors` (конкуренты), `related` (похожие запросы), `questions` (вопросы), `llm` (генерация текста), `insights` (углублённые данные SemRush v4);
 - `priority` — меньше значит выше в порядке фолбэка; сортировка `manifests_for_capability` по `(priority, id)`; `llm` использует `priority` 10;
 - `settings` — кортеж `SettingField(key, label, type, default, required, hint, options, write_only)`.
 
 Типы `SettingType`: `secret` (write-only секрет), `url` (абсолютный URL), `text`, `select` (со `options`), `number`, `boolean`. Секреты возвращаются только масками (`mask_secret`, для прокси — `mask_proxy_url` в `core/security.py`). Значения по умолчанию `base_url` и `model` живут в манифестах; `ServiceConfigService` подставляет их, если в БД значение не задано.
 
-Хранилище `service_settings` поддерживает ключи `api_key` (шифруется), `base_url`, `model` (только `llm`), `proxy_url` (шифруется в `extra`) и `enabled`. Остальные типы `SettingField` валидируются по схеме, но запись в хранилище для них пока не поддерживается и даёт `422 validation_failed`.
+Хранилище `service_settings` поддерживает ключи `api_key` (шифруется в `api_key_encrypted`), `base_url`, `model` (только `llm`), `proxy_url` (шифруется в `extra`), `enabled`, а также любые поля манифеста: секреты пишутся в `extra["<key>_encrypted"]` (шифрование `SecretCipher`), `select`, `boolean`, `number` и `text` — в `extra[key]`. `null` в `PATCH` сбрасывает значение: секрет очищается, `select` возвращается к `default` манифеста; неизвестный ключ, значение вне `options` или неверный тип дают `422 validation_failed` и не меняют настройки. Для SemRush: `api_key_v4` → `extra.api_key_v4_encrypted`, `api_version` (`auto`/`v4`/`v3`, по умолчанию `auto`) → `extra.api_version`. `ServiceConfig` учитывает версию: в `auto` настроен v4 при заданном ключе v4, иначе v3 при ключе v3; в `v4`/`v3` нужен ключ соответствующей версии.
 
 ## Модули
 
@@ -22,10 +22,10 @@
 |---|---|---|---|---|---|
 | `serpapi` | SerpAPI | 30 | `serp`, `demand`, `related`, `questions` | `https://serpapi.com` | `api_key` (secret, обязателен), `base_url` (url), `proxy_url` (secret) |
 | `keysso` | Keys.so | 20 | `demand`, `keywords`, `competitors`, `related`, `questions` | `https://api.keys.so` | `api_key` (secret, обязателен), `base_url` (url), `proxy_url` (secret) |
-| `semrush` | SemRush | 10 | `demand`, `keywords`, `competitors`, `related`, `questions` | `https://api.semrush.com` | `api_key` (secret, обязателен), `base_url` (url), `proxy_url` (secret) |
+| `semrush` | SemRush | 10 | `demand`, `keywords`, `competitors`, `related`, `questions`, `insights` | `https://api.semrush.com` | `api_key` (secret, необязателен, ключ v3), `api_key_v4` (secret, необязателен, ключ v4), `api_version` (select `auto`/`v4`/`v3`, по умолчанию `auto`), `base_url` (url), `proxy_url` (secret) |
 | `llm` | LLM (OpenCode Go) | 10 | `llm` | `https://opencode.ai/inference/go/openai/v1` | `api_key` (secret, обязателен), `base_url` (url), `model` (text, по умолчанию `deepseek-v4.1-flash`), `proxy_url` (secret) |
 
-Прокси для входа в SemRush используется для обхода географической блокировки (подробности проверки — [providers.md](providers.md)).
+Прокси для входа в SemRush используется для обхода географической блокировки; API v4, маппинг v3/v4 и проверка ключей описаны в [providers.md](providers.md).
 
 ### Capability-маршруты
 
@@ -39,6 +39,7 @@
 | `competitors` | `semrush` → `keysso` | `_stage_competitors`, сбор доменов в автопоиске |
 | `related` / `questions` | `semrush` → `keysso` → `serpapi` | спрос, вопросы, похожие запросы |
 | `llm` | `llm` | рекомендации (`services/recommendation.py`) и брифы (`services/brief.py`) через `build_llm_provider` |
+| `insights` | `semrush` | данные возможностей SemRush v4 (обзоры домена, бэклинки, разрывы, страницы, ключи URL, изменения позиций) |
 
 Если модуль выключен или не настроен, он не попадает в маршрут; при выключенном SemRush прогон продолжается на Keys.so и SerpAPI и сохраняет статус не хуже `partial` ([providers.md](providers.md#отказ-источника-и-деградация)).
 
@@ -79,7 +80,7 @@ Cooldown (`providers/breaker.py`): после фатальной ошибки п
 | `PATCH /api/modules/{module_id}` | Частично: `enabled` и/или `settings` |
 | `POST /api/modules/{module_id}/test` | Проверка подключения с сохранёнными настройками; всегда `200`, итог в теле |
 
-`PATCH` принимает тело `ModuleUpdate`: `enabled` (`true`/`false`, `null` недопустим), `settings` — объект с ключами настроек модуля. `null` в `settings` сбрасывает значение: `api_key` — очищает ключ (`clear_api_key`), `proxy_url` — удаляет прокси, `base_url` и `model` — возвращают значение по умолчанию из манифеста. Ответ — сохранённый модуль с масками.
+`PATCH` принимает тело `ModuleUpdate`: `enabled` (`true`/`false`, `null` недопустим), `settings` — объект с ключами настроек модуля. `null` в `settings` сбрасывает значение: `api_key` — очищает ключ (`clear_api_key`), `api_key_v4` — очищает ключ v4, `api_version` — возвращает `auto`, `proxy_url` — удаляет прокси, `base_url` и `model` — возвращают значение по умолчанию из манифеста. Маски секретов возвращаются в `masked`, значения — в `value` только для несекретных полей. Ответ — сохранённый модуль с масками.
 
 Пример:
 
@@ -150,7 +151,7 @@ Authorization: Bearer <token>
 2. Описать манифест в `modules/manifest.py`: `id`, `name`, `description`, `capabilities`, `priority`, кортеж `SettingField`; добавить в `MANIFESTS` (и при необходимости `DEFAULT_BASE_URLS` в `services/service_config.py` собирается автоматически из манифестов). Форма `/modules` и API/MCP подхватят схему из манифеста.
 3. Реализовать адаптер в `providers/<name>.py` по протоколу из `providers/base.py`; добавить сборку в `providers/registry.py`: `build_check_provider`, ветку в `ConfiguredProviderFactory.build`, поле в `ProviderSet` и `ProviderSet.provider`, при `llm` — `build_llm_provider`. HTTP-вызовы делать через `HttpTransport`, чтобы работали кэш, повторы, расходы, маскирование секретов.
 4. Если появилась новая capability — добавить её в `Capability`, проставить в манифестах и использовать `providers.for_capability(capability)` в стадии (`services/research.py` или сервисе). Для существующих ролей маршрут подхватится по `priority`.
-5. Для новых полей настроек, не входящих в `api_key`/`base_url`/`model`/`proxy_url`, расширить `ModuleService._apply_setting` и хранилище; для новых данных — миграция Alembic (пример — `0009_provider_modules`) и запись в `ARCHITECTURE.md`.
+5. Для новых полей настроек манифеста достаточно объявить поле типа `secret`/`select`/`boolean`/`number`/`text`: `ModuleService._apply_setting` и `SettingsService.update_service` сохраняют их в `extra`; схема `service_settings` не меняется. Для новых данных — миграция Alembic (примеры — `0009_provider_modules`, `0010_semrush_v4`) и запись в `ARCHITECTURE.md`.
 6. Покрыть тестами (`backend/tests/test_modules.py`, `mcp-server/tests/test_modules.py`): схема манифеста, маршрут и фолбэк, выключенный модуль, API/MCP-контракт, маскирование секретов. Обновить [docs/providers.md](providers.md), [docs/mcp.md](mcp.md), `MAP.md`.
 
 ## Что заменено
@@ -159,3 +160,4 @@ Authorization: Bearer <token>
 - На странице «Настройки» остались прикладные параметры: хранение истории, настройки автопоиска конкурентов, расходы провайдеров и ссылка на «Модули».
 - Старые REST-эндпоинты и MCP-инструменты настроек сервисов оставлены без изменения контракта.
 - Миграция `0009_provider_modules` добавляет `competitor_discoveries.mode` (`combined` по умолчанию); `service_settings` не менялась.
+- Миграция `0010_semrush_v4` добавляет таблицы `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks`, `semrush_insights` с уникальными ключами и индексами, обратима downgrade; существующие таблицы не меняются. Настройки `api_key_v4`/`api_version` хранятся в `service_settings.extra` без миграции.

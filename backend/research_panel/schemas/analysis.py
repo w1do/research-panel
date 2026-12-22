@@ -17,6 +17,7 @@ TopicFit = Literal["core", "adjacent", "off"]
 Priority = Literal["high", "medium", "low"]
 GapType = Literal["missing", "weak", "strong"]
 PageType = Literal["landing", "service", "category", "article", "faq"]
+GapSource = Literal["snapshot", "semrush_gap"]
 
 
 class AnalysisKeyword(BaseModel):
@@ -97,6 +98,31 @@ class AnalysisKeyword(BaseModel):
         description="Короткое объяснение приоритета на русском.",
         examples=["Высокий приоритет: спрос 12 000, сайта нет в выдаче, лидер конкурентов на 3-м месте."],
     )
+    intents: list[str] = Field(
+        default_factory=list,
+        description="Интенты ключа из данных SemRush v4; пустой список — источник их не отдал.",
+        examples=[["commercial", "informational"]],
+    )
+    position_previous: int | None = Field(
+        default=None,
+        description="Прошлая позиция ключа; null — данных нет.",
+        examples=[12],
+    )
+    traffic: int | None = Field(
+        default=None,
+        description="Оценка органического трафика по ключу; null — данных нет.",
+        examples=[1250],
+    )
+    serp_features: list[str] = Field(
+        default_factory=list,
+        description="SERP-фичи ключа из SemRush v4; пустой список — источник их не отдал.",
+        examples=[["sitelinks", "people_also_ask"]],
+    )
+    trends: list[int] = Field(
+        default_factory=list,
+        description="Динамика спроса за 12 месяцев по шкале 0–100; пустой список — данных нет.",
+        examples=[[45, 52, 60, 68, 70, 75, 80, 85, 88, 92, 95, 100]],
+    )
 
 
 class AnalysisExcludedKeyword(BaseModel):
@@ -170,6 +196,31 @@ class AnalysisGap(BaseModel):
         description="Короткое объяснение разрыва на русском.",
         examples=["Сайта нет в выдаче, а 3 конкурентов держат ключ в топ-20 (лидер — 2)."],
     )
+    own_url: str | None = Field(
+        default=None,
+        description="URL своего сайта по ключу; null — данных нет.",
+        examples=["https://example.ru/okna"],
+    )
+    competitor_url: str | None = Field(
+        default=None,
+        description="URL конкурента по ключу; null — данных нет.",
+        examples=["https://site1.ru/okna"],
+    )
+    keyword_difficulty: int | None = Field(
+        default=None,
+        description="Сложность ключа 0–100 из данных разрыва; null — данных нет.",
+        examples=[62],
+    )
+    intents: list[str] = Field(
+        default_factory=list,
+        description="Интенты ключа из данных разрыва; пустой список — источник их не отдал.",
+        examples=[["commercial"]],
+    )
+    source: GapSource = Field(
+        default="snapshot",
+        description="Источник разрыва: `snapshot` — анализ снимка, `semrush_gap` — данные Keyword Gap.",
+        examples=["snapshot"],
+    )
 
 
 class AnalysisClusterKeyword(BaseModel):
@@ -186,6 +237,30 @@ class AnalysisClusterKeyword(BaseModel):
     is_long_tail: bool = Field(
         description="Признак длинного хвоста.",
         examples=[True],
+    )
+
+
+class AnalysisTargetPage(BaseModel):
+    """Существующая страница домена, сопоставленная кластеру."""
+
+    url: str = Field(
+        description="Адрес страницы.",
+        examples=["https://example.ru/okna"],
+    )
+    organic_traffic: int | None = Field(
+        default=None,
+        description="Оценка органического трафика страницы; null — данных нет.",
+        examples=[1500],
+    )
+    traffic_percent: float | None = Field(
+        default=None,
+        description="Доля трафика страницы в трафике домена, 0–100; null — данных нет.",
+        examples=[12.5],
+    )
+    intent_breakdown: dict[str, int] = Field(
+        default_factory=dict,
+        description="Распределение ключей страницы по интентам.",
+        examples=[{"commercial": 3}],
     )
 
 
@@ -231,6 +306,10 @@ class AnalysisCluster(BaseModel):
     long_tail_keywords: list[str] = Field(
         description="Ключи кластера, отнесённые к длинному хвосту.",
         examples=[["пластиковые окна под ключ"]],
+    )
+    target_pages: list[AnalysisTargetPage] = Field(
+        default_factory=list,
+        description="Целевые страницы домена для кластера; пустой список — данных нет.",
     )
 
 
@@ -333,6 +412,21 @@ class AnalysisSerpPatterns(BaseModel):
     related_searches: list[str] = Field(
         description="Похожие запросы из выдачи.",
         examples=[["окна цена"]],
+    )
+    serp_features: list[str] = Field(
+        default_factory=list,
+        description="Агрегированные SERP-фичи запросов снимка; пустой список — данных нет.",
+        examples=[["sitelinks", "people_also_ask"]],
+    )
+    paa_present: bool | None = Field(
+        default=None,
+        description="Есть ли PAA в SERP-фичах снимка; null — данных нет.",
+        examples=[True],
+    )
+    ai_overview_present: bool | None = Field(
+        default=None,
+        description="Есть ли AI Overview в SERP-фичах снимка; null — данных нет.",
+        examples=[False],
     )
 
 
@@ -520,6 +614,40 @@ class AnalysisDegradation(BaseModel):
     )
 
 
+class AnalysisQuickWin(BaseModel):
+    """Ключ с шансом быстрого роста позиций 8–20."""
+
+    keyword: str = Field(
+        description="Текст ключевой фразы.",
+        examples=["монтаж пластиковых окон"],
+    )
+    position: int | None = Field(
+        default=None,
+        description="Текущая позиция ключа; null — неизвестно.",
+        examples=[14],
+    )
+    position_previous: int | None = Field(
+        default=None,
+        description="Прошлая позиция ключа; null — ключ новый или данных нет.",
+        examples=[18],
+    )
+    url: str | None = Field(
+        default=None,
+        description="URL страницы, ранжирующейся по ключу; null — данных нет.",
+        examples=["https://example.ru/okna"],
+    )
+    volume: int | None = Field(
+        default=None,
+        description="Частотность ключа; null — данных нет.",
+        examples=[1200],
+    )
+    source: str = Field(
+        default="semrush",
+        description="Источник данных быстрой победы.",
+        examples=["semrush"],
+    )
+
+
 class RunAnalysis(BaseModel):
     """Детерминированный анализ ключей и конкурентов по снимку запуска."""
 
@@ -570,4 +698,8 @@ class RunAnalysis(BaseModel):
     )
     summary: AnalysisSummary = Field(
         description="Сводные числа и выводы.",
+    )
+    quick_wins: list[AnalysisQuickWin] = Field(
+        default_factory=list,
+        description="Быстрые победы 8–20 по сохранённым изменениям позиций; пустой список — данных нет.",
     )

@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "country": "ru",
+    "filter": "",
+    "is_question": true,
+    "keyword": "пластиковые окна",
+    "limit": 20,
+    "offset": 0,
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true
+  },
+  "data": [
+    {
+      "keyword": "как отрегулировать пластиковое окно",
+      "metrics": {
+        "search_volume": 2400,
+        "cpc": 71,
+        "keyword_difficulty": 13,
+        "competitive_density": 12,
+        "number_of_results": 0,
+        "intents": ["INFORMATIONAL"],
+        "trends": [50, 52, 55, 60, 65, 70, 72, 75, 78, 80, 82, 85],
+        "serp_features": ["PEOPLE_ALSO_ASK"]
+      }
+    }
+  ]
+}

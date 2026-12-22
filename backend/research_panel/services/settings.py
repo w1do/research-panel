@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -89,19 +90,24 @@ class SettingsService:
         payload: ServiceSettingUpdate,
         *,
         actor: Actor,
+        extra_changes: Mapping[str, tuple[str, Any]] | None = None,
     ) -> ServiceSettingRead:
         """Apply a partial update; secrets are encrypted and never returned."""
         fields = payload.model_fields_set
-        if not fields:
+        if not fields and not extra_changes:
             message = "Не передано ни одного поля для обновления"
             raise ValidationFailed(message)
         if "model" in fields and service is not ServiceName.LLM:
             message = "Поле model доступно только для LLM"
             raise ValidationFailed(message)
+        if ("api_key_v4" in fields or "api_version" in fields) and service is not ServiceName.SEMRUSH:
+            message = "Поля api_key_v4 и api_version доступны только для semrush"
+            raise ValidationFailed(message)
         actionable = (
             payload.api_key is not None
             or payload.clear_api_key
             or bool(fields - {"api_key", "clear_api_key"})
+            or bool(extra_changes)
         )
         if not actionable:
             config = await self._configs.get(service)
@@ -125,6 +131,23 @@ class SettingsService:
             changed.append("api_key")
             markers["api_key"] = "cleared"
 
+        if "api_key_v4" in fields:
+            if payload.api_key_v4 is None:
+                extra.pop("api_key_v4_encrypted", None)
+                markers["api_key_v4"] = "cleared"
+            else:
+                extra["api_key_v4_encrypted"] = self._cipher.encrypt(payload.api_key_v4.get_secret_value())
+                markers["api_key_v4"] = "set"
+            changed.append("api_key_v4")
+        if "api_version" in fields:
+            if payload.api_version is None:
+                extra.pop("api_version", None)
+                markers["api_version"] = "cleared"
+            else:
+                extra["api_version"] = payload.api_version
+                markers["api_version"] = "set"
+            changed.append("api_version")
+
         if "base_url" in fields:
             row.base_url = payload.base_url
             changed.append("base_url")
@@ -144,6 +167,20 @@ class SettingsService:
         if "enabled" in fields:
             row.enabled = bool(payload.enabled)
             changed.append("enabled")
+
+        for key, (kind, value) in (extra_changes or {}).items():
+            changed.append(key)
+            if value is None:
+                extra.pop(f"{key}_encrypted", None)
+                extra.pop(key, None)
+                markers[key] = "cleared"
+                continue
+            if kind == "secret":
+                extra[f"{key}_encrypted"] = self._cipher.encrypt(str(value))
+                extra.pop(key, None)
+            else:
+                extra[key] = value
+            markers[key] = "set"
 
         if changed:
             extra.pop("last_check", None)
@@ -174,6 +211,10 @@ class SettingsService:
         config = await self._configs.get(service)
         overrides_used = bool(overrides.model_fields_set)
         api_key = overrides.api_key.get_secret_value() if overrides.api_key is not None else config.api_key
+        api_key_v4 = (
+            overrides.api_key_v4.get_secret_value() if overrides.api_key_v4 is not None else config.api_key_v4
+        )
+        api_version = overrides.api_version or config.api_version
         base_url = overrides.base_url or config.base_url
         model = overrides.model or config.model
         proxy_url = (
@@ -188,10 +229,13 @@ class SettingsService:
             proxy_url=proxy_url,
             key_unreadable=config.key_unreadable,
             options=config.options,
+            api_key_v4=api_key_v4,
+            api_version=api_version,
+            secrets=config.secrets,
         )
         checked_at = datetime.now(tz=UTC)
         started = time.monotonic()
-        if not api_key:
+        if not effective.has_credentials:
             result = CheckResult(
                 status="warning",
                 message="Ключ не задан",
@@ -417,12 +461,13 @@ class SettingsService:
         row: ServiceSetting | None,
     ) -> ServiceSettingRead:
         has_key = row is not None and row.api_key_encrypted is not None
+        has_key_v4 = row is not None and bool((row.extra or {}).get("api_key_v4_encrypted"))
         warning: str | None = None
         if config.key_unreadable:
             warning = WARNING_UNREADABLE
         elif not config.enabled:
             warning = WARNING_DISABLED
-        elif not has_key:
+        elif not config.has_credentials:
             warning = WARNING_LLM_NO_KEY if config.service is ServiceName.LLM else WARNING_NO_KEY
         return ServiceSettingRead(
             service=config.service,
@@ -430,7 +475,10 @@ class SettingsService:
             enabled=config.enabled,
             configured=config.configured,
             has_key=has_key,
+            has_key_v4=has_key_v4,
             api_key_masked=mask_secret(config.api_key),
+            api_key_v4_masked=mask_secret(config.api_key_v4),
+            api_version=config.api_version,
             base_url=config.base_url,
             default_base_url=DEFAULT_BASE_URLS[config.service],
             model=config.model if config.service is ServiceName.LLM else None,

@@ -25,6 +25,14 @@ DEMAND_KEYS = {
     "competition",
     "results",
     "serp_intent",
+    "intents",
+    "position_previous",
+    "position_change",
+    "serp_features",
+    "trends",
+    "traffic",
+    "paa",
+    "ai_overview",
 }
 
 

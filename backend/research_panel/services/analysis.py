@@ -30,6 +30,14 @@ class DemandItem:
     competition: float | None = None
     results: int | None = None
     serp_intent: str | None = None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    position_change: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    traffic: int | None = None
+    paa: bool | None = None
+    ai_overview: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +87,14 @@ def demand_from_keywords(
             competition=item.competition,
             results=item.results,
             serp_intent=item.serp_intent,
+            intents=list(item.intents),
+            position_previous=item.position_previous,
+            position_change=item.position_change,
+            serp_features=list(item.serp_features),
+            trends=list(item.trends),
+            traffic=item.traffic,
+            paa=item.paa,
+            ai_overview=item.ai_overview,
         )
         for item in keywords
     ]
@@ -110,6 +126,20 @@ def build_demand_pool(groups: Iterable[Iterable[DemandItem]]) -> list[DemandItem
                 competition=current.competition if current.competition is not None else item.competition,
                 results=current.results if current.results is not None else item.results,
                 serp_intent=current.serp_intent or item.serp_intent,
+                intents=list(current.intents) or list(item.intents),
+                position_previous=(
+                    current.position_previous
+                    if current.position_previous is not None
+                    else item.position_previous
+                ),
+                position_change=(
+                    current.position_change if current.position_change is not None else item.position_change
+                ),
+                serp_features=list(current.serp_features) or list(item.serp_features),
+                trends=list(current.trends) or list(item.trends),
+                traffic=current.traffic if current.traffic is not None else item.traffic,
+                paa=current.paa if current.paa is not None else item.paa,
+                ai_overview=(current.ai_overview if current.ai_overview is not None else item.ai_overview),
             )
     return list(merged.values())
 
@@ -140,6 +170,23 @@ def merge_domain_keywords(
             traffic=current.traffic if current.traffic is not None else record.traffic,
             traffic_source=current.traffic_source or record.traffic_source,
             source=current.source if current.source == record.source else "mixed",
+            difficulty=current.difficulty if current.difficulty is not None else record.difficulty,
+            cpc=current.cpc if current.cpc is not None else record.cpc,
+            competition=current.competition if current.competition is not None else record.competition,
+            results=current.results if current.results is not None else record.results,
+            intents=list(current.intents) or list(record.intents),
+            position_previous=(
+                current.position_previous
+                if current.position_previous is not None
+                else record.position_previous
+            ),
+            position_change=(
+                current.position_change if current.position_change is not None else record.position_change
+            ),
+            serp_features=list(current.serp_features) or list(record.serp_features),
+            trends=list(current.trends) or list(record.trends),
+            paa=current.paa if current.paa is not None else record.paa,
+            ai_overview=record.ai_overview if current.ai_overview is None else current.ai_overview,
         )
     return merged
 

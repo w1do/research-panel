@@ -19,12 +19,12 @@ research-panel/
 │   │   ├── modules/           Манифесты модулей провайдеров и ModuleService
 │   │   ├── services/          Бизнес-логика: ресерч, рекомендации, брифы, автопоиск, анализ, настройки, расходы
 │   │   │   └── keyword_analysis/  Детерминированный анализ ключей
-│   │   ├── providers/         Адаптеры SerpAPI, Keys.so, SemRush, LLM; HTTP-транспорт, кэш, cooldown, реестр
+│   │   ├── providers/         Адаптеры SerpAPI, Keys.so, SemRush (v3-фасад и v4-клиент), LLM; HTTP-транспорт, кэш, cooldown, реестр
 │   │   ├── repositories/      Запросы к БД
 │   │   ├── models/            SQLAlchemy-модели и enum'ы
 │   │   ├── tasks/             Celery-приложение и фоновые задачи
 │   │   └── core/              Настройки, БД, шифрование, логирование, исключения
-│   ├── alembic/               Миграции (0001–0009) и alembic.ini в backend/
+│   ├── alembic/               Миграции (0001–0010) и alembic.ini в backend/
 │   ├── tests/                 pytest: API, сервисы, провайдеры, миграции, модули
 │   ├── Dockerfile             Образ для backend, worker, beat и migrations
 │   └── pyproject.toml         Зависимости, pytest/ruff/mypy

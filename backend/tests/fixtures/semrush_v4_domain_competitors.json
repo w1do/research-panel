@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "domain": "example.ru",
+    "effective_url": "https://example.ru",
+    "limit": 50,
+    "month": "2026-12",
+    "offset": 0,
+    "order_by": "common_keywords",
+    "direction": "DESC"
+  },
+  "data": [
+    {
+      "domain": "competitor.ru",
+      "common_keywords": 120,
+      "competition_density": 68.5,
+      "organic_positions": 4500,
+      "organic_traffic": 7800
+    },
+    {
+      "domain": "www.small.ru",
+      "common_keywords": 12,
+      "competition_density": 42.0,
+      "organic_positions": 300,
+      "organic_traffic": 450
+    }
+  ]
+}

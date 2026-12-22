@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "country": "ru",
+    "filter": "",
+    "is_question": false,
+    "keyword": "пластиковые окна",
+    "limit": 300,
+    "offset": 0,
+    "request_id": "4fb1773ec2a8d61a0407f464599f897c",
+    "status_code": 200,
+    "success": true
+  },
+  "data": [
+    {
+      "keyword": "пластиковые окна",
+      "metrics": {
+        "search_volume": 18100,
+        "cpc": 87,
+        "keyword_difficulty": 47,
+        "competitive_density": 97,
+        "number_of_results": 180,
+        "intents": ["COMMERCIAL"],
+        "trends": [82, 78, 85, 90, 88, 92, 95, 100, 96, 91, 87, 84],
+        "serp_features": ["SITELINKS", "PEOPLE_ALSO_ASK"]
+      }
+    },
+    {
+      "keyword": "окна пластиковые",
+      "metrics": {
+        "search_volume": 5400,
+        "cpc": 111,
+        "keyword_difficulty": 41,
+        "competitive_density": 98,
+        "number_of_results": 5370000,
+        "intents": ["COMMERCIAL", "TRANSACTIONAL"],
+        "trends": [65, 62, 67, 73, 70, 76, 82, 88, 81, 75, 68, 64],
+        "serp_features": ["RELATED_SEARCHES"]
+      }
+    }
+  ]
+}
