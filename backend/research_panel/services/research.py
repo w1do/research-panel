@@ -86,6 +86,7 @@ from research_panel.services.query import QueryService
 from research_panel.services.recommendation import RecommendationService
 from research_panel.services.regions import Region, region_payload, resolve_region
 from research_panel.services.run_views import to_run_summary
+from research_panel.services.semrush_insights import attach_competitor_context
 from research_panel.services.service_config import ServiceConfigService
 from research_panel.services.topic_lexicon import match_token, merge_synonyms
 
@@ -505,6 +506,11 @@ class ResearchService:
             )
             competitor_entries.append(entry)
 
+        competitor_entries = await attach_competitor_context(
+            self._session,
+            project.id,
+            competitor_entries,
+        )
         own_entry: dict[str, Any] | None = None
         if own_domain:
             own_entry = _domain_entry(
@@ -582,7 +588,19 @@ class ResearchService:
         statuses = pipeline.statuses(providers)
         status_payload = {name: statuses[name].payload() for name in SOURCE_NAMES}
         data["degradation"] = build_degradation(status_payload)
-        data["analysis"] = to_analysis_payload(build_analysis(data))
+        analysis_result = build_analysis(data)
+        patterns = analysis_result.serp_patterns
+        if (
+            patterns.serp_features
+            or patterns.paa_present is not None
+            or patterns.ai_overview_present is not None
+        ):
+            data["semrush"] = {
+                "serp_features": list(patterns.serp_features),
+                "paa_present": patterns.paa_present,
+                "ai_overview_present": patterns.ai_overview_present,
+            }
+        data["analysis"] = to_analysis_payload(analysis_result)
         run_status = _run_status(statuses)
         errors = [
             status.error

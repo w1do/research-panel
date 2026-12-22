@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .constants import (
@@ -35,6 +35,11 @@ class AnalysisKeyword:
     priority_score: float
     priority: Priority
     reason: str
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    traffic: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +137,9 @@ class SerpPatterns:
     repeated_domains: list[str]
     questions: list[str]
     related_searches: list[str]
+    serp_features: list[str] = field(default_factory=list)
+    paa_present: bool | None = None
+    ai_overview_present: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +219,11 @@ class _KeywordRow:
     sources: list[str]
     coverage: dict[str, int | None]
     own_position: int | None
+    intents: list[str] = field(default_factory=list)
+    position_previous: int | None = None
+    traffic: int | None = None
+    serp_features: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
 
 
 @dataclass(slots=True)

@@ -84,6 +84,10 @@ OPENAPI_TAGS: list[dict[str, Any]] = [
         "name": "meta",
         "description": "Справочники регионов и параметров поиска.",
     },
+    {
+        "name": "semrush",
+        "description": "SemRush v4 инсайты: метрики ключей, обзор домена, бэклинки и SERP.",
+    },
 ]
 
 

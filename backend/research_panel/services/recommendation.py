@@ -27,6 +27,7 @@ from research_panel.repositories.run import RunRepository
 from research_panel.repositories.snapshot import SnapshotRepository
 from research_panel.schemas.recommendation import RecommendationPayload
 from research_panel.services.keyword_analysis import build_analysis, to_analysis_payload
+from research_panel.services.semrush_insights import attach_competitor_context
 from research_panel.services.service_config import ServiceConfigService
 
 logger = get_logger(__name__)
@@ -74,7 +75,21 @@ class RecommendationService:
             owned_client = client
         query_text = await self._query_text(run, project)
         model = config.model or DEFAULT_MODEL
-        prompt = build_prompt(project, query_text, snapshot, language=project.language)
+        raw_data = dict(snapshot.data or {})
+        competitor_entries = raw_data.get("competitors")
+        if isinstance(competitor_entries, list):
+            raw_data["competitors"] = await attach_competitor_context(
+                self._session,
+                project.id,
+                [item for item in competitor_entries if isinstance(item, dict)],
+            )
+        prompt = build_prompt(
+            project,
+            query_text,
+            snapshot,
+            language=project.language,
+            snapshot_data=raw_data,
+        )
         valid_cluster_ids = _cluster_ids(snapshot.data or {})
         opportunity_keywords = _opportunity_keywords(snapshot.data or {})
         started = time.monotonic()
@@ -228,9 +243,16 @@ def _raw_text(raw: dict[str, Any]) -> str:
     return json.dumps(raw, ensure_ascii=False)[:4000]
 
 
-def build_prompt(project: Project, query_text: str, snapshot: Snapshot, *, language: str) -> str:
+def build_prompt(
+    project: Project,
+    query_text: str,
+    snapshot: Snapshot,
+    *,
+    language: str,
+    snapshot_data: dict[str, Any] | None = None,
+) -> str:
     """Build a bounded Russian prompt with the collected research data."""
-    data = snapshot.data or {}
+    data = dict(snapshot_data) if snapshot_data is not None else dict(snapshot.data or {})
     params = data.get("params") or {}
     region = params.get("region") or {}
     region_label = region.get("label") if isinstance(region, dict) else None
@@ -421,6 +443,13 @@ def _analysis_block(analysis: dict[str, Any]) -> list[str]:
         terms = [item.get("term") for item in patterns.get("frequent_title_terms") or []][:5]
         if terms:
             lines.append("Частые термины title: " + ", ".join(str(term) for term in terms))
+        features = [str(item) for item in patterns.get("serp_features") or []]
+        if features:
+            lines.append("SERP-фичи запросов: " + ", ".join(features))
+        paa = patterns.get("paa_present")
+        ai_overview = patterns.get("ai_overview_present")
+        if paa is not None or ai_overview is not None:
+            lines.append(f"PAA: {'есть' if paa else 'нет'}; AI Overview: {'есть' if ai_overview else 'нет'}.")
     coverage = analysis.get("coverage_matrix") or {}
     rows = coverage.get("rows") or []
     if rows:
@@ -493,8 +522,18 @@ def _competitor_block(competitors: list[dict[str, Any]]) -> list[str]:
     lines = ["", "Что делают конкуренты:"]
     for entry in competitors[:30]:
         meta = entry.get("meta") or {}
+        extras: list[str] = []
+        if entry.get("backlinks_score") is not None:
+            extras.append(f"авторитет {entry.get('backlinks_score')}/100")
+        if entry.get("backlinks_domains") is not None:
+            extras.append(f"доменов-доноров {entry.get('backlinks_domains')}")
+        if entry.get("domain_rank") is not None:
+            extras.append(f"рейтинг домена {entry.get('domain_rank')}")
+        if entry.get("organic_traffic") is not None:
+            extras.append(f"органический трафик домена {entry.get('organic_traffic')}")
+        extra = f"; {', '.join(extras)}" if extras else ""
         lines.append(
-            f"- {entry.get('domain')} (позиция {entry.get('position') or '—'}): "
+            f"- {entry.get('domain')} (позиция {entry.get('position') or '—'}{extra}): "
             f"title: {_short(meta.get('title'), 160)}; "
             f"description: {_short(meta.get('description'), 220)}; "
             f"h1: {_short(meta.get('h1'), 120)}"

@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "request_id": "summary-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "scope": "ROOT_DOMAIN",
+    "month": "2026-12",
+    "url": "example.ru"
+  },
+  "data": {
+    "month": "2026-12",
+    "rank": 12,
+    "organic_positions": 4500,
+    "organic_positions_1_3": 120,
+    "organic_positions_4_10": 450,
+    "organic_positions_11_20": 600,
+    "organic_positions_new": 80,
+    "organic_positions_lost": 30,
+    "organic_traffic": 120000,
+    "organic_traffic_branded": 15000
+  }
+}

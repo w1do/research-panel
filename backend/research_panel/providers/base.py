@@ -155,6 +155,56 @@ class PhraseCompetitor:
 
 
 @dataclass(frozen=True, slots=True)
+class KeywordMetricData:
+    keyword: str
+    month: str | None = None
+    search_volume: int | None = None
+    cpc: float | None = None
+    keyword_difficulty: int | None = None
+    competitive_density: float | None = None
+    intents: list[str] = field(default_factory=list)
+    trends: list[int] = field(default_factory=list)
+    serp_features: list[str] = field(default_factory=list)
+    paa: bool | None = None
+    ai_overview: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DomainMetricData:
+    month: str
+    rank: int | None = None
+    organic_positions: int | None = None
+    organic_traffic: int | None = None
+    positions_top3: int | None = None
+    positions_top4_10: int | None = None
+    positions_top11_20: int | None = None
+    new_keywords: int | None = None
+    lost_keywords: int | None = None
+    branded_traffic: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DomainBacklinksData:
+    score: float | None = None
+    backlinks_count: int | None = None
+    domains_count: int | None = None
+    follows: int | None = None
+    nofollows: int | None = None
+    new_backlinks: int | None = None
+    lost_backlinks: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SerpResultData:
+    position: int
+    domain: str
+    url: str | None = None
+    traffic: int | None = None
+    keyword_serp_features: list[str] = field(default_factory=list)
+    serp_feature: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardItem:
     """Domain position in the Keys.so keyword dashboard."""
 
@@ -311,6 +361,46 @@ class SemrushProviderProtocol(Protocol):
         limit: int = 100,
         device: str = "desktop",
     ) -> list[PhraseCompetitor]: ...
+
+    async def keyword_metrics(
+        self,
+        keywords: list[str],
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordMetricData]: ...
+
+    async def domain_summary(
+        self,
+        domain: str,
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> DomainMetricData | None: ...
+
+    async def domain_trend(
+        self,
+        domain: str,
+        *,
+        database: str,
+        date_from: str,
+        date_to: str,
+        device: str = "desktop",
+    ) -> list[DomainMetricData]: ...
+
+    async def domain_backlinks(self, domain: str) -> DomainBacklinksData: ...
+
+    async def serp_results(
+        self,
+        keyword: str,
+        *,
+        database: str,
+        limit: int,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[SerpResultData]: ...
 
     async def check_connection(self) -> CheckResult: ...
 

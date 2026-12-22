@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -72,6 +72,7 @@ from research_panel.services.competitor_discovery import (
     Candidate,
     QueryRelevanceProfile,
     SerpHit,
+    authority_reason,
     build_candidates,
     build_query_profile,
     limit_query_hits,
@@ -86,6 +87,7 @@ from research_panel.services.rules import (
     MAX_QUERIES_PER_PROJECT,
     MAX_QUERY_LENGTH,
 )
+from research_panel.services.semrush_insights import SemRushInsightsService
 from research_panel.services.service_config import ServiceConfigService
 
 logger = get_logger(__name__)
@@ -95,6 +97,7 @@ KEYSSO_LIMIT = 50
 SEMRUSH_LIMIT = 50
 SEMRUSH_QUERY_ORGANIC_LIMIT = 100
 SEMRUSH_QUERY_CANDIDATES_LIMIT = 50
+SEMRUSH_BACKLINKS_CANDIDATES_LIMIT = 10
 ALIVE_SOURCE_STATUSES = frozenset({"success", "empty"})
 SINGLE_SOURCE_THRESHOLD_BONUS = 0.1
 MAX_AUTOADD_THRESHOLD = 0.95
@@ -443,6 +446,12 @@ class CompetitorDiscoveryService:
                 query_hits=query_hits,
                 query_keyword_count=len(phrase_queries),
             )
+            backlinks_status, backlinks_stats = await self._collect_candidate_authority(
+                project,
+                providers,
+                candidates,
+            )
+            source_statuses["semrush_backlinks"] = backlinks_status
             stats = await self._persist_candidates(
                 discovery,
                 candidates,
@@ -452,6 +461,7 @@ class CompetitorDiscoveryService:
                 source_statuses=source_statuses,
                 mode=mode,
             )
+            stats["semrush_backlinks"] = backlinks_stats
             if include_keywords:
                 relevance_query = requested_query or _main_query_text(project) or phrase_queries[0]
                 keywords_stats, keywords_status = await self._run_keywords(
@@ -597,6 +607,83 @@ class CompetitorDiscoveryService:
             await self._trip_cooldown(providers, ServiceName.SEMRUSH.value, error)
             return [], {"status": "error", "items": 0, "error": _safe_error(error)}
         return domains, {"status": "success" if domains else "empty", "items": len(domains)}
+
+    async def _collect_candidate_authority(
+        self,
+        project: Project,
+        providers: ProviderSet,
+        candidates: list[Candidate],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if _semrush_provider(providers) is None:
+            return (
+                {"status": "disabled", "items": 0},
+                {"status": "disabled", "candidates": 0, "enriched": 0},
+            )
+        top = sorted(candidates, key=lambda item: (-item.score, item.domain))[
+            :SEMRUSH_BACKLINKS_CANDIDATES_LIMIT
+        ]
+        top = [item for item in top if item.domain]
+        if not top:
+            return (
+                {"status": "skipped", "items": 0},
+                {"status": "skipped", "candidates": 0, "enriched": 0},
+            )
+        skip = await self._cooldown_skip(providers, ServiceName.SEMRUSH.value)
+        if skip is not None:
+            return (
+                _cooldown_status(skip),
+                {"status": "error", "code": "cooldown", "candidates": len(top), "enriched": 0},
+            )
+        service = SemRushInsightsService(
+            self._session,
+            self._settings,
+            provider_factory=self._provider_factory,
+        )
+        errors: list[str] = []
+        enriched = 0
+        for candidate in top:
+            try:
+                result = await service.get_domain_backlinks(
+                    project.id,
+                    domain=candidate.domain,
+                    providers=providers,
+                )
+            except DomainError as error:
+                if error.code == MODULE_UNAVAILABLE:
+                    return (
+                        {"status": "disabled", "items": 0},
+                        {
+                            "status": "disabled",
+                            "candidates": len(top),
+                            "enriched": enriched,
+                        },
+                    )
+                errors.append(error.message[:300])
+                code = error.details.get("code") if isinstance(error.details, Mapping) else None
+                if code in {"cooldown", "auth", "quota", "spend_limit"}:
+                    break
+                continue
+            has_data = any(
+                value is not None for value in (result.score, result.domains_count, result.backlinks_count)
+            )
+            if not has_data:
+                continue
+            enriched += 1
+            if result.score is not None:
+                candidate.signals["backlinks_score"] = result.score
+                candidate.signals["authority"] = min(max(result.score / 100.0, 0.0), 1.0)
+                candidate.reason = authority_reason(candidate.reason, result.score)
+            if result.domains_count is not None:
+                candidate.signals["backlinks_domains"] = result.domains_count
+            if result.backlinks_count is not None:
+                candidate.signals["backlinks_count"] = result.backlinks_count
+        status = "error" if errors else ("success" if enriched else "empty")
+        source_status: dict[str, Any] = {"status": status, "items": enriched}
+        stats: dict[str, Any] = {"status": status, "candidates": len(top), "enriched": enriched}
+        if errors:
+            source_status["error"] = errors[0]
+            stats["error"] = errors[0]
+        return source_status, stats
 
     async def _collect_semrush_query(
         self,

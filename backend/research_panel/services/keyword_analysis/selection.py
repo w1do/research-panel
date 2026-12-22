@@ -29,6 +29,25 @@ from .text import (
 )
 
 
+def _int_list(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    result: list[int] = []
+    for item in value:
+        parsed = _as_int(item)
+        if parsed is not None:
+            result.append(parsed)
+    return result
+
+
+def _merge_terms(left: list[str], right: list[str]) -> list[str]:
+    result = list(left)
+    for item in right:
+        if item not in result:
+            result.append(item)
+    return result
+
+
 def _select_rows(rows: list[_KeywordRow]) -> list[_KeywordRow]:
     """Сохранить пул спроса и самые покрытые строки в пределах лимита анализа."""
     demand = [row for row in rows if DEMAND_SOURCES.intersection(row.sources)]
@@ -67,6 +86,11 @@ def _collect_rows(data: Mapping[str, Any]) -> list[_KeywordRow]:
             cpc=_as_float(item.get("cpc")),
             competition=_as_float(item.get("competition")),
             sources=[*_competitor_sources(item), *_string_list(item.get("source"))],
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            traffic=_as_int(item.get("traffic")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
         )
     for item in _mapping_list(data.get("missed")):
         keyword = _as_str(item.get("keyword"))
@@ -83,6 +107,11 @@ def _collect_rows(data: Mapping[str, Any]) -> list[_KeywordRow]:
             cpc=_as_float(item.get("cpc")),
             competition=_as_float(item.get("competition")),
             source=_demand_source(item.get("source")),
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            traffic=_as_int(item.get("traffic")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
         )
     for item in _mapping_list(data.get("demand")):
         keyword = _as_str(item.get("keyword"))
@@ -98,6 +127,11 @@ def _collect_rows(data: Mapping[str, Any]) -> list[_KeywordRow]:
             cpc=_as_float(item.get("cpc")),
             competition=_as_float(item.get("competition")),
             source=_as_str(item.get("source")),
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            traffic=_as_int(item.get("traffic")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
         )
     own = data.get("own")
     own_entry: Mapping[str, Any] = own if isinstance(own, Mapping) else {}
@@ -115,6 +149,11 @@ def _collect_rows(data: Mapping[str, Any]) -> list[_KeywordRow]:
             cpc=_as_float(item.get("cpc")),
             competition=_as_float(item.get("competition")),
             source=_as_str(item.get("source")),
+            intents=_string_list(item.get("intents")),
+            position_previous=_as_int(item.get("position_previous")),
+            traffic=_as_int(item.get("traffic")),
+            serp_features=_string_list(item.get("serp_features")),
+            trends=_int_list(item.get("trends")),
         )
     return list(rows.values())
 
@@ -131,6 +170,11 @@ def _merge_row(
     competition: float | None = None,
     source: str | None = None,
     sources: Sequence[str] = (),
+    intents: Sequence[str] = (),
+    position_previous: int | None = None,
+    traffic: int | None = None,
+    serp_features: Sequence[str] = (),
+    trends: Sequence[int] = (),
 ) -> None:
     normalized = keyword_norm(keyword)
     if not normalized:
@@ -147,6 +191,11 @@ def _merge_row(
             sources=incoming,
             coverage=dict(coverage),
             own_position=own_position,
+            intents=list(intents),
+            position_previous=position_previous,
+            traffic=traffic,
+            serp_features=list(serp_features),
+            trends=list(trends),
         )
         return
     merged_coverage = dict(current.coverage)
@@ -167,6 +216,13 @@ def _merge_row(
         sources=sorted(merged_sources),
         coverage=merged_coverage,
         own_position=current.own_position if current.own_position is not None else own_position,
+        intents=_merge_terms(current.intents, list(intents)),
+        position_previous=(
+            current.position_previous if current.position_previous is not None else position_previous
+        ),
+        traffic=current.traffic if current.traffic is not None else traffic,
+        serp_features=_merge_terms(current.serp_features, list(serp_features)),
+        trends=current.trends or list(trends),
     )
 
 

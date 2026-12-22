@@ -18,10 +18,14 @@ from research_panel.providers.base import (
     CompetitorDomain,
     CreditMeter,
     DemandKeyword,
+    DomainBacklinksData,
     DomainKeyword,
+    DomainMetricData,
+    KeywordMetricData,
     PhraseCompetitor,
     ProviderError,
     ProviderKind,
+    SerpResultData,
     code_for_provider_error,
     extract_domain,
 )
@@ -388,6 +392,73 @@ class SemRushProvider:
             )
         return competitors
 
+    async def keyword_metrics(
+        self,
+        keywords: list[str],
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordMetricData]:
+        return await self._require_v4_client().keyword_metrics(
+            keywords,
+            database=database,
+            month=month,
+            device=device,
+        )
+
+    async def domain_summary(
+        self,
+        domain: str,
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> DomainMetricData | None:
+        return await self._require_v4_client().domain_summary(
+            domain,
+            database=database,
+            month=month,
+            device=device,
+        )
+
+    async def domain_trend(
+        self,
+        domain: str,
+        *,
+        database: str,
+        date_from: str,
+        date_to: str,
+        device: str = "desktop",
+    ) -> list[DomainMetricData]:
+        return await self._require_v4_client().domain_trend(
+            domain,
+            database=database,
+            date_from=date_from,
+            date_to=date_to,
+            device=device,
+        )
+
+    async def domain_backlinks(self, domain: str) -> DomainBacklinksData:
+        return await self._require_v4_client().domain_backlinks(domain)
+
+    async def serp_results(
+        self,
+        keyword: str,
+        *,
+        database: str,
+        limit: int,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[SerpResultData]:
+        return await self._require_v4_client().serp_results(
+            keyword,
+            database=database,
+            limit=limit,
+            month=month,
+            device=device,
+        )
+
     async def check_connection(self) -> CheckResult:
         """Check the API key and report the remaining API units."""
         if self._mode == "v4":
@@ -483,6 +554,15 @@ class SemRushProvider:
                 provider=NAME,
             )
         return self._v4
+
+    def _require_v4_client(self) -> SemRushV4Client:
+        if not self._uses_v4:
+            raise ProviderError(
+                ProviderKind.AUTH,
+                "Ключ SemRush v4 не настроен",
+                provider=NAME,
+            )
+        return self._v4_client()
 
     def _require_v3(self) -> None:
         if self._mode != "v3":

@@ -19,6 +19,7 @@ from research_panel.services.query import QueryService
 from research_panel.services.recommendation import RecommendationService
 from research_panel.services.research import ResearchService
 from research_panel.services.run import RunService
+from research_panel.services.semrush_insights import SemRushInsightsService
 from research_panel.services.service_config import ServiceConfigService
 from research_panel.services.settings import SettingsService
 from research_panel.services.spend import SpendService
@@ -40,6 +41,7 @@ class Services:
     modules: ModuleService
     briefs: BriefService
     discoveries: CompetitorDiscoveryService
+    semrush: SemRushInsightsService
     spend: SpendService
 
 
@@ -77,6 +79,11 @@ def build_services(
             session,
             settings,
             dispatcher=dispatcher,
+            provider_factory=provider_factory,
+        ),
+        semrush=SemRushInsightsService(
+            session,
+            settings,
             provider_factory=provider_factory,
         ),
         spend=SpendService(session),

@@ -14,6 +14,7 @@ from research_panel.api import (
     projects,
     research,
     runs,
+    semrush,
     spend,
 )
 from research_panel.api import settings as settings_api
@@ -29,6 +30,7 @@ protected.include_router(settings_api.router)
 protected.include_router(modules.router)
 protected.include_router(spend.router)
 protected.include_router(meta.router)
+protected.include_router(semrush.router)
 
 api_router = APIRouter()
 api_router.include_router(health.router)

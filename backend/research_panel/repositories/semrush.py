@@ -132,6 +132,26 @@ class DomainMetricRepository(BaseRepository):
         result = await self._session.execute(query.order_by(DomainMetricMonthly.month))
         return result.scalars().all()
 
+    async def latest_by_domains(
+        self,
+        project_id: int,
+        domains: Sequence[str],
+    ) -> dict[str, DomainMetricMonthly]:
+        if not domains:
+            return {}
+        result = await self._session.execute(
+            select(DomainMetricMonthly)
+            .where(
+                DomainMetricMonthly.project_id == project_id,
+                DomainMetricMonthly.domain.in_(list(domains)),
+            )
+            .order_by(DomainMetricMonthly.domain, DomainMetricMonthly.month)
+        )
+        latest: dict[str, DomainMetricMonthly] = {}
+        for row in result.scalars().all():
+            latest[row.domain] = row
+        return latest
+
     async def delete_stale(self, before: datetime) -> int:
         result = await self._session.execute(
             delete(DomainMetricMonthly).where(DomainMetricMonthly.fetched_at < before)

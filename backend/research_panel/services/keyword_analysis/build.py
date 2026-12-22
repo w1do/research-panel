@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import asdict
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, replace
 from typing import Any
 
 from research_panel.services.analysis import keyword_norm
@@ -65,7 +65,12 @@ from .topic import (
 )
 
 
-def build_analysis(data: Mapping[str, Any]) -> AnalysisResult:
+def build_analysis(
+    data: Mapping[str, Any],
+    *,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    serp_insights: Sequence[Mapping[str, Any]] | None = None,
+) -> AnalysisResult:
     """Собрать анализ из данных снимка без обращения к базе и внешним сервисам."""
     query = _snapshot_query(data)
     own = data.get("own")
@@ -75,8 +80,11 @@ def build_analysis(data: Mapping[str, Any]) -> AnalysisResult:
     competitors = _competitor_domains(data, own_domain)
     brands = _brand_tokens(competitors)
     context = _topic_context(data, query=query, own_domain=own_domain)
-    rows = _select_rows(_collect_rows(data))
+    rows = _apply_keyword_metrics(_select_rows(_collect_rows(data)), keyword_metrics)
     analysed = [_analyse_keyword(row, context=context, competitor_total=len(competitors)) for row in rows]
+    patterns_data: Mapping[str, Any] = data
+    if serp_insights:
+        patterns_data = {**data, "serp_insights": list(serp_insights)}
     relevant = sorted(
         (item for item in analysed if item.topic_fit == "core"),
         key=lambda item: (-item.priority_score, -_volume(item.volume), keyword_norm(item.keyword)),
@@ -105,7 +113,7 @@ def build_analysis(data: Mapping[str, Any]) -> AnalysisResult:
         gaps=gaps,
         clusters=clusters,
         coverage_matrix=build_coverage_matrix(relevant, own_domain=own_domain),
-        serp_patterns=build_serp_patterns(data, query=query),
+        serp_patterns=build_serp_patterns(patterns_data, query=query),
         summary=_build_summary(
             keywords=relevant,
             gaps=gaps,
@@ -120,6 +128,69 @@ def build_analysis(data: Mapping[str, Any]) -> AnalysisResult:
         ),
         degradation=parse_degradation(data.get("degradation")),
     )
+
+
+def _apply_keyword_metrics(
+    rows: list[_KeywordRow],
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None,
+) -> list[_KeywordRow]:
+    if not keyword_metrics:
+        return rows
+    result: list[_KeywordRow] = []
+    for row in rows:
+        metric = keyword_metrics.get(keyword_norm(row.keyword))
+        if metric is None:
+            result.append(row)
+            continue
+        difficulty = row.difficulty
+        if difficulty is None:
+            difficulty = _as_int(metric.get("difficulty", metric.get("keyword_difficulty")))
+        volume = row.volume
+        if volume is None:
+            volume = _as_int(metric.get("search_volume", metric.get("volume")))
+        result.append(
+            replace(
+                row,
+                volume=volume,
+                difficulty=difficulty,
+                cpc=row.cpc if row.cpc is not None else _as_float_metric(metric.get("cpc")),
+                intents=_merge_metric_terms(row.intents, metric.get("intents")),
+                serp_features=_merge_metric_terms(row.serp_features, metric.get("serp_features")),
+                trends=row.trends or _metric_ints(metric.get("trends")),
+            )
+        )
+    return result
+
+
+def _as_float_metric(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _merge_metric_terms(current: list[str], value: Any) -> list[str]:
+    result = list(current)
+    if not isinstance(value, list | tuple):
+        return result
+    for item in value:
+        text = _as_str(item)
+        if text is not None and text.casefold() not in {term.casefold() for term in result}:
+            result.append(text.casefold())
+    return result
+
+
+def _metric_ints(value: Any) -> list[int]:
+    if not isinstance(value, list | tuple):
+        return []
+    result: list[int] = []
+    for item in value:
+        parsed = _as_int(item)
+        if parsed is not None:
+            result.append(parsed)
+    return result
 
 
 def to_analysis_payload(result: AnalysisResult) -> dict[str, Any]:
@@ -182,4 +253,9 @@ def _analyse_keyword(
             relevance=relevance,
             topic_fit=fit,
         ),
+        intents=list(row.intents),
+        position_previous=row.position_previous,
+        traffic=row.traffic,
+        serp_features=list(row.serp_features),
+        trends=list(row.trends),
     )

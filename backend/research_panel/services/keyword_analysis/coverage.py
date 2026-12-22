@@ -90,6 +90,7 @@ def build_serp_patterns(data: Mapping[str, Any], *, query: str | None) -> SerpPa
         page_types[classify_url_page(_as_str(item.get("url")))] += 1
     domains = [_as_str(item.get("domain")) or "" for item in organic]
     repeat: Counter[str] = Counter(domain for domain in domains if domain)
+    features, paa_present, ai_overview_present = _serp_feature_facts(data)
     return SerpPatterns(
         top_size=size,
         avg_title_length=_round(statistics.fmean(title_lengths)) if title_lengths else None,
@@ -109,7 +110,93 @@ def build_serp_patterns(data: Mapping[str, Any], *, query: str | None) -> SerpPa
         repeated_domains=sorted(domain for domain, count in repeat.items() if count > 1),
         questions=_string_list(payload.get("paa"))[:MAX_QUESTION_ITEMS],
         related_searches=_string_list(payload.get("related_searches"))[:MAX_RELATED_ITEMS],
+        serp_features=features,
+        paa_present=paa_present,
+        ai_overview_present=ai_overview_present,
     )
+
+
+_PAA_FEATURES = frozenset({"paa", "people_also_ask", "people-also-ask"})
+_AI_OVERVIEW_FEATURES = frozenset({"ai_overview", "ai-overview"})
+
+
+def _serp_feature_facts(data: Mapping[str, Any]) -> tuple[list[str], bool | None, bool | None]:
+    features: set[str] = set()
+    paa_flags: list[bool] = []
+    ai_flags: list[bool] = []
+    _collect_feature_source(data.get("semrush"), features, paa_flags, ai_flags)
+    for item in _mapping_list(data.get("demand")):
+        _collect_feature_source(item, features, paa_flags, ai_flags)
+    for item in _mapping_list(data.get("keywords_union")):
+        _collect_feature_source(item, features, paa_flags, ai_flags)
+    for item in _mapping_list(data.get("missed")):
+        _collect_feature_source(item, features, paa_flags, ai_flags)
+    for payload in _mapping_list(data.get("serp_insights")):
+        _collect_feature_source(payload, features, paa_flags, ai_flags)
+        for result in _mapping_list(payload.get("results")):
+            _collect_feature_source(result, features, paa_flags, ai_flags)
+    for item in _mapping_list(payload_items(data.get("serp"))):
+        _collect_feature_source(item, features, paa_flags, ai_flags)
+    for entry in _mapping_list(data.get("competitors")) + _mapping_list([data.get("own")]):
+        _collect_feature_source(entry, features, paa_flags, ai_flags)
+        for keyword in _mapping_list(entry.get("keywords")):
+            _collect_feature_source(keyword, features, paa_flags, ai_flags)
+    paa_present = _feature_flag(paa_flags, features, _PAA_FEATURES)
+    ai_present = _feature_flag(ai_flags, features, _AI_OVERVIEW_FEATURES)
+    return sorted(features), paa_present, ai_present
+
+
+def _feature_flag(flags: list[bool], features: set[str], markers: frozenset[str]) -> bool | None:
+    if any(flags) or features & markers:
+        return True
+    if flags or features:
+        return False
+    return None
+
+
+def payload_items(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return value.get("organic") or []
+    return value
+
+
+def _collect_feature_source(
+    entry: Any,
+    features: set[str],
+    paa_flags: list[bool],
+    ai_flags: list[bool],
+) -> None:
+    if not isinstance(entry, Mapping):
+        return
+    features.update(_feature_values(entry.get("serp_features")))
+    features.update(_feature_values(entry.get("keyword_serp_features")))
+    features.update(_feature_values(entry.get("serp_feature")))
+    _collect_flag(entry.get("paa", entry.get("paa_present")), paa_flags)
+    _collect_flag(entry.get("ai_overview", entry.get("ai_overview_present")), ai_flags)
+
+
+def _collect_flag(value: Any, target: list[bool]) -> None:
+    if isinstance(value, bool):
+        target.append(value)
+
+
+def _feature_values(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items: list[Any] = value.split(",")
+    elif isinstance(value, list | tuple):
+        items = list(value)
+    else:
+        return []
+    result: list[str] = []
+    for item in items:
+        text = _as_str(item)
+        if text is not None:
+            normalized = text.casefold()
+            if normalized and normalized not in result:
+                result.append(normalized)
+    return result
 
 
 def classify_url_page(url: str | None) -> UrlPageType:

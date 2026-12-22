@@ -17,10 +17,14 @@ from research_panel.providers.base import (
     CompetitorDomain,
     CreditMeter,
     DemandKeyword,
+    DomainBacklinksData,
     DomainKeyword,
+    DomainMetricData,
+    KeywordMetricData,
     PhraseCompetitor,
     ProviderError,
     ProviderKind,
+    SerpResultData,
     code_for_provider_error,
     extract_domain,
 )
@@ -39,6 +43,9 @@ DOMAIN_ORGANIC_PATH = "/apis/v4/domain-analytics/v1/organic-search/keywords/mont
 PHRASE_ORGANIC_PATH = "/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly"
 DOMAIN_COMPETITORS_PATH = "/apis/v4/domain-analytics/v1/organic-search/competitors/monthly"
 KEYWORD_METRICS_PATH = "/apis/v4/keywords/v1/metrics"
+DOMAIN_SUMMARIES_PATH = "/apis/v4/domain-analytics/v1/domain-summaries/monthly"
+DOMAIN_TREND_PATH = "/apis/v4/domain-analytics/v1/domain-summaries/trend/monthly"
+BACKLINKS_OVERVIEW_PATH = "/apis/v4/backlinks/v1/overview"
 BROAD_MATCH_PATH = "/apis/v4/keywords/v1/ideas/broad-match"
 RELATED_PATH = "/apis/v4/keywords/v1/ideas/related"
 CHECK_PATH = "/apis/v4/domain-analytics/v1/meta/countries"
@@ -48,6 +55,18 @@ DOMAIN_ORGANIC_FIELDS = (
 )
 DOMAIN_COMPETITORS_FIELDS = "domain,common_keywords,organic_positions,organic_traffic,competition_density"
 PHRASE_ORGANIC_FIELDS = "position,domain,url,traffic,keyword_serp_features,serp_feature"
+DOMAIN_SUMMARY_FIELDS = (
+    "rank,month,organic_positions,organic_positions_1_3,organic_positions_4_10,"
+    "organic_positions_11_20,organic_positions_new,organic_positions_lost,"
+    "organic_traffic,organic_traffic_branded"
+)
+DOMAIN_TREND_FIELDS = (
+    "rank,month,organic_positions,organic_positions_1_3,organic_positions_4_10,"
+    "organic_positions_11_20,organic_positions_new,organic_positions_lost,"
+    "organic_traffic,organic_traffic_branded"
+)
+BACKLINKS_FIELDS = "score,backlinks_count,domains_count,follows_count,nofollows_count,new_count,lost_count"
+SERP_RESULT_FIELDS = "position,domain,url,traffic,keyword_serp_features,serp_feature"
 _PAA_MARKERS = frozenset({"paa", "people_also_ask", "people-also-ask"})
 _AI_OVERVIEW_MARKERS = frozenset({"ai_overview", "ai-overview"})
 _QUOTA_RE = re.compile(r"(quota|api units?|not enough units|units? (?:balance|limit)|limit exceeded)")
@@ -353,6 +372,215 @@ class SemRushV4Client:
             )
         return competitors
 
+    async def keyword_metrics(
+        self,
+        keywords: list[str],
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordMetricData]:
+        if not keywords:
+            return []
+        params = {
+            "keyword": ",".join(keywords),
+            "country": country_from_database(database),
+            "month": _month_param(month),
+        }
+        payload = await self._request(
+            KEYWORD_METRICS_PATH,
+            params=params,
+            operation="v4_keyword_metrics",
+            fixed=True,
+            limit=None,
+        )
+        rows = _keyword_metric_rows(payload, keywords=keywords, month=month)
+        if not rows:
+            logger.info(
+                "semrush: keyword_metrics returned no metrics for %s keywords (nothing_found=True)",
+                len(keywords),
+            )
+        return rows
+
+    async def domain_summary(
+        self,
+        domain: str,
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> DomainMetricData | None:
+        params = {
+            "url": domain,
+            "scope": "ROOT_DOMAIN",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "fields": DOMAIN_SUMMARY_FIELDS,
+        }
+        payload = await self._request(
+            DOMAIN_SUMMARIES_PATH,
+            params=params,
+            operation="v4_domain_summaries",
+            fixed=True,
+            limit=None,
+        )
+        if "data" not in payload:
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул неожиданный формат ответа",
+                provider=NAME,
+            )
+        data = payload.get("data")
+        if isinstance(data, list):
+            data = data[0] if data else None
+        if data is None:
+            return None
+        if not isinstance(data, Mapping):
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул неожиданный формат ответа",
+                provider=NAME,
+            )
+        meta = payload.get("meta")
+        meta_month = _as_str(meta.get("month")) if isinstance(meta, Mapping) else None
+        point = _domain_metric(data, fallback_month=meta_month or _month_param(month))
+        if point is None:
+            return None
+        return point
+
+    async def domain_trend(
+        self,
+        domain: str,
+        *,
+        database: str,
+        date_from: str,
+        date_to: str,
+        device: str = "desktop",
+    ) -> list[DomainMetricData]:
+        params = {
+            "url": domain,
+            "scope": "ROOT_DOMAIN",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "date_from": date_from,
+            "date_to": date_to,
+            "fields": DOMAIN_TREND_FIELDS,
+        }
+        payload = await self._request(
+            DOMAIN_TREND_PATH,
+            params=params,
+            operation="v4_domain_trend",
+            fixed=False,
+            limit=_month_span(date_from, date_to),
+        )
+        rows: list[DomainMetricData] = []
+        for row in _data_rows(payload):
+            point = _domain_metric(row, fallback_month=_as_str(row.get("month")) or date_to)
+            if point is not None:
+                rows.append(point)
+        if not rows:
+            logger.info(
+                "semrush: domain_trend returned no rows for %r (nothing_found=True)",
+                domain,
+            )
+        return rows
+
+    async def domain_backlinks(self, domain: str) -> DomainBacklinksData:
+        params = {
+            "url": domain,
+            "scope": "ROOT_DOMAIN",
+            "fields": BACKLINKS_FIELDS,
+            "format": "json",
+        }
+        payload = await self._request(
+            BACKLINKS_OVERVIEW_PATH,
+            params=params,
+            operation="v4_backlinks_overview",
+            fixed=True,
+            limit=None,
+        )
+        if "data" not in payload:
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул неожиданный формат ответа",
+                provider=NAME,
+            )
+        data = payload.get("data")
+        if isinstance(data, list):
+            data = data[0] if data else {}
+        if data is None:
+            data = {}
+        if not isinstance(data, Mapping):
+            raise ProviderError(
+                ProviderKind.INVALID_RESPONSE,
+                "SemRush вернул неожиданный формат ответа",
+                provider=NAME,
+            )
+        return DomainBacklinksData(
+            score=_as_float(data.get("score")),
+            backlinks_count=_as_int(data.get("backlinks_count")),
+            domains_count=_as_int(data.get("domains_count")),
+            follows=_as_int(data.get("follows_count", data.get("follows"))),
+            nofollows=_as_int(data.get("nofollows_count", data.get("nofollows"))),
+            new_backlinks=_as_int(data.get("new_count", data.get("new_backlinks"))),
+            lost_backlinks=_as_int(data.get("lost_count", data.get("lost_backlinks"))),
+        )
+
+    async def serp_results(
+        self,
+        keyword: str,
+        *,
+        database: str,
+        limit: int,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[SerpResultData]:
+        row_limit = _row_limit(limit)
+        params = {
+            "keyword": keyword,
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "position_type": "ORGANIC",
+            "limit": row_limit,
+            "offset": 0,
+            "fields": SERP_RESULT_FIELDS,
+        }
+        payload = await self._request(
+            PHRASE_ORGANIC_PATH,
+            params=params,
+            operation="v4_serp_results",
+            fixed=False,
+            limit=row_limit,
+        )
+        results: list[SerpResultData] = []
+        for row in _data_rows(payload):
+            position = _as_int(row.get("position"))
+            url = _as_str(row.get("url"))
+            domain = _domain_name(row.get("domain"))
+            if not domain and url:
+                domain = extract_domain(url)
+            if position is None or position <= 0 or not domain:
+                continue
+            serp_feature = _normalize_markers(row.get("serp_feature"))
+            results.append(
+                SerpResultData(
+                    position=position,
+                    domain=domain,
+                    url=url,
+                    traffic=_as_int(row.get("traffic")),
+                    keyword_serp_features=_normalize_markers(row.get("keyword_serp_features")),
+                    serp_feature=serp_feature[0] if serp_feature else None,
+                )
+            )
+        if not results:
+            logger.info(
+                "semrush: serp_results returned no rows for %r (nothing_found=True)",
+                keyword,
+            )
+        return results
+
     async def check_connection(self) -> CheckResult:
         try:
             response = await self._transport.get(
@@ -610,6 +838,115 @@ def _ideas_payload(payload: dict[str, Any], method: str, phrase: str) -> list[De
             phrase,
         )
     return keywords
+
+
+def _keyword_metric_rows(
+    payload: dict[str, Any],
+    *,
+    keywords: list[str],
+    month: str | None,
+) -> list[KeywordMetricData]:
+    if "data" not in payload:
+        raise ProviderError(
+            ProviderKind.INVALID_RESPONSE,
+            "SemRush вернул неожиданный формат ответа",
+            provider=NAME,
+        )
+    data = payload.get("data")
+    meta = payload.get("meta")
+    meta_month = _as_str(meta.get("month")) if isinstance(meta, Mapping) else None
+    meta_keyword = _as_str(meta.get("keyword")) if isinstance(meta, Mapping) else None
+    default_month = meta_month or _month_param(month)
+    raw_rows: list[tuple[str | None, Mapping[str, Any]]] = []
+    if isinstance(data, Mapping):
+        raw_rows.append((meta_keyword or (keywords[0] if len(keywords) == 1 else None), data))
+    elif isinstance(data, list):
+        for item in data:
+            if not isinstance(item, Mapping):
+                raise ProviderError(
+                    ProviderKind.INVALID_RESPONSE,
+                    "SemRush вернул неожиданный формат ответа",
+                    provider=NAME,
+                )
+            keyword = _as_str(item.get("keyword"))
+            nested = item.get("metrics")
+            metrics: Mapping[str, Any] = nested if isinstance(nested, Mapping) else item
+            raw_rows.append((keyword, metrics))
+    elif data is None:
+        return []
+    else:
+        raise ProviderError(
+            ProviderKind.INVALID_RESPONSE,
+            "SemRush вернул неожиданный формат ответа",
+            provider=NAME,
+        )
+    result: list[KeywordMetricData] = []
+    for keyword, metrics in raw_rows:
+        if not keyword:
+            continue
+        if not _has_metrics(metrics):
+            continue
+        features = _normalize_markers(metrics.get("serp_features"))
+        features_raw = metrics.get("serp_features")
+        paa, ai_overview = _feature_flags(features, isinstance(features_raw, list))
+        result.append(
+            KeywordMetricData(
+                keyword=keyword,
+                month=_as_str(metrics.get("month")) or default_month,
+                search_volume=_as_int(metrics.get("search_volume")),
+                cpc=_money_usd(metrics.get("cpc"), cents=True),
+                keyword_difficulty=_as_int(metrics.get("keyword_difficulty")),
+                competitive_density=_ratio(metrics.get("competitive_density")),
+                intents=_normalize_markers(metrics.get("intents")),
+                trends=_as_int_list(metrics.get("trends")),
+                serp_features=features,
+                paa=paa,
+                ai_overview=ai_overview,
+            )
+        )
+    return result
+
+
+def _domain_metric(row: Mapping[str, Any], *, fallback_month: str) -> DomainMetricData | None:
+    metrics = row.get("metrics")
+    values: Mapping[str, Any] = metrics if isinstance(metrics, Mapping) else row
+    month = _as_str(row.get("month")) or _as_str(values.get("month")) or fallback_month
+    if not month:
+        return None
+    return DomainMetricData(
+        month=month,
+        rank=_as_int(row.get("rank", values.get("rank"))),
+        organic_positions=_as_int(values.get("organic_positions")),
+        organic_traffic=_as_int(values.get("organic_traffic")),
+        positions_top3=_as_int(values.get("organic_positions_1_3", values.get("positions_top3"))),
+        positions_top4_10=_as_int(values.get("organic_positions_4_10", values.get("positions_top4_10"))),
+        positions_top11_20=_as_int(values.get("organic_positions_11_20", values.get("positions_top11_20"))),
+        new_keywords=_as_int(values.get("organic_positions_new", values.get("new_keywords"))),
+        lost_keywords=_as_int(values.get("organic_positions_lost", values.get("lost_keywords"))),
+        branded_traffic=_as_int(values.get("organic_traffic_branded", values.get("branded_traffic"))),
+    )
+
+
+def _month_span(date_from: str, date_to: str) -> int:
+    start = _month_index(date_from)
+    end = _month_index(date_to)
+    if start is None or end is None or end < start:
+        return 1
+    return end - start + 1
+
+
+def _month_index(value: str) -> int | None:
+    parts = value.strip().split("-")
+    if len(parts) != 2:
+        return None
+    try:
+        year = int(parts[0])
+        month = int(parts[1])
+    except ValueError:
+        return None
+    if not 1 <= month <= 12:
+        return None
+    return year * 12 + month - 1
 
 
 def _data_rows(payload: dict[str, Any]) -> list[Mapping[str, Any]]:

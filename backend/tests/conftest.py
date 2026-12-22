@@ -217,6 +217,8 @@ async def add_service_setting(
     service: ServiceName,
     api_key: str | None,
     *,
+    api_key_v4: str | None = None,
+    api_version: str | None = None,
     base_url: str | None = None,
     model: str | None = None,
     enabled: bool = True,
@@ -224,13 +226,18 @@ async def add_service_setting(
 ) -> ServiceSetting:
     """Store an encrypted service key for research tests."""
     cipher = SecretCipher(settings.secret_key.get_secret_value())
+    values = dict(extra or {})
+    if api_key_v4:
+        values["api_key_v4_encrypted"] = cipher.encrypt(api_key_v4)
+    if api_version is not None:
+        values["api_version"] = api_version
     row = ServiceSetting(
         service=service,
         api_key_encrypted=cipher.encrypt(api_key) if api_key else None,
         base_url=base_url,
         model=model,
         enabled=enabled,
-        extra=extra or {},
+        extra=values,
     )
     session.add(row)
     await session.flush()

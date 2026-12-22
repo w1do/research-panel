@@ -15,13 +15,20 @@ from research_panel.core.config import Settings
 from research_panel.core.db import Database
 from research_panel.models.audit_log import AuditLog
 from research_panel.models.competitor_discovery import CompetitorCandidate, CompetitorDiscovery
-from research_panel.models.enums import Actor, CandidateStatus, DiscoveryStatus
+from research_panel.models.enums import Actor, CandidateStatus, DiscoveryStatus, ServiceName
 from research_panel.models.project import Project
-from research_panel.providers.base import CompetitorDomain, ProviderError, ProviderKind, SerpItem, SerpResult
+from research_panel.providers.base import (
+    CompetitorDomain,
+    DomainBacklinksData,
+    ProviderError,
+    ProviderKind,
+    SerpItem,
+    SerpResult,
+)
 from research_panel.providers.registry import ProviderSet
 from research_panel.services.competitor_discovery_service import CompetitorDiscoveryService
 from research_panel.tasks.research import run_competitor_discovery_task
-from tests.conftest import create_project
+from tests.conftest import add_service_setting, create_project
 from tests.fakes import FakeFactory, FakeKeys, FakeSemrush, FakeSerp, RecordingDispatcher
 
 
@@ -810,3 +817,130 @@ async def test_manual_single_source_setting_keeps_threshold_without_bonus(
 
     by_domain = {item["domain"]: item for item in body["candidates"]}
     assert by_domain["serp-only.ru"]["status"] == "auto_added"
+
+
+async def _configure_semrush_v4(database: Database, settings: Settings) -> None:
+    async with database.session() as session:
+        await add_service_setting(
+            session,
+            settings,
+            ServiceName.SEMRUSH,
+            None,
+            api_key_v4="v4-secret-key-1234",
+            api_version="v4",
+        )
+
+
+async def test_backlinks_authority_enriches_top_candidates(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    await _configure_semrush_v4(database, settings)
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    serp = FakeSerp(
+        result=SerpResult(organic=[SerpItem(1, "https://strong.ru/seo", "strong.ru", "SEO", "snippet")])
+    )
+    semrush = FakeSemrush(
+        backlinks_data=DomainBacklinksData(
+            score=50.0,
+            backlinks_count=100,
+            domains_count=200,
+        )
+    )
+    factory = FakeFactory(ProviderSet(serpapi=serp, keysso=FakeKeys(), semrush=semrush))
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=factory,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    by_domain = {item["domain"]: item for item in body["candidates"]}
+    strong = by_domain["strong.ru"]
+    assert strong["signals"]["backlinks_score"] == 50.0
+    assert strong["signals"]["backlinks_count"] == 100
+    assert strong["signals"]["backlinks_domains"] == 200
+    assert strong["signals"]["authority"] == pytest.approx(0.5)
+    assert "Авторитет домена по SemRush: 50/100." in strong["reason"]
+    assert strong["score"] == pytest.approx(0.6071, abs=0.0002)
+    assert body["source_statuses"]["semrush_backlinks"]["status"] == "success"
+    assert body["source_statuses"]["semrush_backlinks"]["items"] == 1
+    assert body["stats"]["semrush_backlinks"]["status"] == "success"
+    assert body["stats"]["semrush_backlinks"]["candidates"] == 1
+    assert body["stats"]["semrush_backlinks"]["enriched"] == 1
+    assert semrush.backlinks_calls == ["strong.ru"]
+
+
+async def test_backlinks_are_requested_for_no_more_than_ten_candidates(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    await _configure_semrush_v4(database, settings)
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    organic = [
+        SerpItem(index + 1, f"https://site{index}.ru/", f"site{index}.ru", "SEO", "snippet")
+        for index in range(12)
+    ]
+    semrush = FakeSemrush(
+        backlinks_data=DomainBacklinksData(score=30.0, domains_count=50, backlinks_count=60),
+    )
+    factory = FakeFactory(
+        ProviderSet(serpapi=FakeSerp(result=SerpResult(organic=organic)), keysso=FakeKeys(), semrush=semrush)
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=factory,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert len(body["candidates"]) == 12
+    assert len(semrush.backlinks_calls) == 10
+    assert body["source_statuses"]["semrush_backlinks"]["items"] == 10
+    assert body["stats"]["semrush_backlinks"]["candidates"] == 10
+
+
+async def test_backlinks_error_does_not_cancel_discovery(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    await _configure_semrush_v4(database, settings)
+    project = await create_project(auth_client, site_url="https://own.ru", queries=["seo"])
+    started = await auth_client.post(f"/api/projects/{project['id']}/competitors/discover")
+    semrush = FakeSemrush(
+        insights_error=ProviderError(ProviderKind.UNAVAILABLE, "backlinks down", provider="semrush"),
+    )
+    factory = FakeFactory(
+        ProviderSet(
+            serpapi=FakeSerp(
+                result=SerpResult(
+                    organic=[SerpItem(1, "https://strong.ru/seo", "strong.ru", "SEO", "snippet")]
+                )
+            ),
+            keysso=FakeKeys(),
+            semrush=semrush,
+        )
+    )
+    await asyncio.to_thread(
+        run_competitor_discovery_task,
+        started.json()["id"],
+        settings=settings,
+        provider_factory=factory,
+    )
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["status"] == "partial"
+    assert body["source_statuses"]["semrush_backlinks"]["status"] == "error"
+    assert "backlinks down" in body["source_statuses"]["semrush_backlinks"]["error"]
+    assert {item["domain"] for item in body["candidates"]} == {"strong.ru"}
+    assert "backlinks_score" not in body["candidates"][0]["signals"]

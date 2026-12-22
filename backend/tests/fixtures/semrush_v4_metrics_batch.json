@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "request_id": "batch-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "month": "2026-12"
+  },
+  "data": [
+    {
+      "keyword": "пластиковые окна",
+      "search_volume": 18100,
+      "cpc": 87,
+      "keyword_difficulty": 47,
+      "competitive_density": 97,
+      "number_of_results": 180,
+      "intents": ["COMMERCIAL", "INFORMATIONAL"],
+      "trends": [82, 78, 85, 90, 88, 92, 95, 100, 96, 91, 87, 84],
+      "serp_features": ["SITELINKS", "PEOPLE_ALSO_ASK", "AI_OVERVIEW"]
+    },
+    {
+      "keyword": "монтаж окон",
+      "search_volume": 3200,
+      "cpc": 54,
+      "keyword_difficulty": 33,
+      "competitive_density": 61,
+      "intents": ["COMMERCIAL"],
+      "trends": [40, 42, 45, 48, 50, 53, 55, 58, 60, 62, 65, 68],
+      "serp_features": ["PEOPLE_ALSO_ASK"]
+    }
+  ]
+}

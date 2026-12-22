@@ -14,6 +14,7 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     "common_keywords": 0.15,
     "position": 0.15,
 }
+WEIGHT_AUTHORITY = 0.10
 MIN_POSITIVES = 3
 MIN_NEGATIVES = 3
 BLEND_SAMPLES = 10
@@ -70,17 +71,28 @@ def signal_components(signals: Mapping[str, Any]) -> dict[str, float]:
     position = _number(signals.get("avg_position"))
     if position is not None:
         result["position"] = _clamp(1 - (position - 1) / 9)
+    authority = _number(signals.get("authority"))
+    if authority is not None:
+        result["authority"] = _clamp(authority)
     return result
 
 
 def weighted_score(signals: Mapping[str, Any], weights: Mapping[str, float]) -> float:
     """Score signals with renormalisation over available components."""
     components = signal_components(signals)
-    available = [(weights.get(name, DEFAULT_WEIGHTS[name]), value) for name, value in components.items()]
+    available = [(_component_weight(name, weights), value) for name, value in components.items()]
     total = sum(weight for weight, _ in available)
     if total <= 0:
         return 0.0
     return _clamp(sum(weight * value for weight, value in available) / total)
+
+
+def _component_weight(name: str, weights: Mapping[str, float]) -> float:
+    if name in weights:
+        return float(weights[name])
+    if name == "authority":
+        return WEIGHT_AUTHORITY
+    return DEFAULT_WEIGHTS[name]
 
 
 def calibrate(

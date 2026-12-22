@@ -11,12 +11,16 @@ from research_panel.providers.base import (
     CheckResult,
     CompetitorDomain,
     DemandKeyword,
+    DomainBacklinksData,
     DomainKeyword,
+    DomainMetricData,
     KeywordDashboard,
+    KeywordMetricData,
     PageMeta,
     PhraseCompetitor,
     ProviderError,
     SerpResult,
+    SerpResultData,
 )
 from research_panel.providers.registry import ProviderSet
 
@@ -133,6 +137,17 @@ class FakeSemrush:
     devices: list[str] = field(default_factory=list)
     domain_calls: list[str] = field(default_factory=list)
     phrase_calls: list[str] = field(default_factory=list)
+    metrics: dict[str, KeywordMetricData] = field(default_factory=dict)
+    metric_calls: list[list[str]] = field(default_factory=list)
+    summary_data: DomainMetricData | None = None
+    trend_rows: list[DomainMetricData] = field(default_factory=list)
+    backlinks_data: DomainBacklinksData = field(default_factory=DomainBacklinksData)
+    serp_rows: list[SerpResultData] = field(default_factory=list)
+    summary_calls: list[tuple[str, str | None]] = field(default_factory=list)
+    trend_calls: list[tuple[str, str, str]] = field(default_factory=list)
+    backlinks_calls: list[str] = field(default_factory=list)
+    serp_calls: list[tuple[str, int]] = field(default_factory=list)
+    insights_error: ProviderError | Exception | None = None
 
     async def domain_organic(
         self,
@@ -228,6 +243,79 @@ class FakeSemrush:
         if self.error is not None:
             raise self.error
         return self.phrase_results.get(phrase, [])
+
+    async def keyword_metrics(
+        self,
+        keywords: list[str],
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordMetricData]:
+        self.metric_calls.append(list(keywords))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return [self.metrics[item] for item in keywords if item in self.metrics]
+
+    async def domain_summary(
+        self,
+        domain: str,
+        *,
+        database: str,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> DomainMetricData | None:
+        self.summary_calls.append((domain, month))
+        if self.insights_error is not None:
+            raise self.insights_error
+        if self.summary_data is None:
+            return None
+        return DomainMetricData(
+            month=self.summary_data.month or month or "",
+            rank=self.summary_data.rank,
+            organic_positions=self.summary_data.organic_positions,
+            organic_traffic=self.summary_data.organic_traffic,
+            positions_top3=self.summary_data.positions_top3,
+            positions_top4_10=self.summary_data.positions_top4_10,
+            positions_top11_20=self.summary_data.positions_top11_20,
+            new_keywords=self.summary_data.new_keywords,
+            lost_keywords=self.summary_data.lost_keywords,
+            branded_traffic=self.summary_data.branded_traffic,
+        )
+
+    async def domain_trend(
+        self,
+        domain: str,
+        *,
+        database: str,
+        date_from: str,
+        date_to: str,
+        device: str = "desktop",
+    ) -> list[DomainMetricData]:
+        self.trend_calls.append((domain, date_from, date_to))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.trend_rows)
+
+    async def domain_backlinks(self, domain: str) -> DomainBacklinksData:
+        self.backlinks_calls.append(domain)
+        if self.insights_error is not None:
+            raise self.insights_error
+        return self.backlinks_data
+
+    async def serp_results(
+        self,
+        keyword: str,
+        *,
+        database: str,
+        limit: int,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[SerpResultData]:
+        self.serp_calls.append((keyword, limit))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.serp_rows[:limit])
 
     async def check_connection(self) -> CheckResult:
         return CheckResult(status="ok", message="ok")

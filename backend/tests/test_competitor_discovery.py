@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from research_panel.providers.base import CompetitorDomain
 from research_panel.services.competitor_discovery import (
     SerpHit,
@@ -147,3 +149,46 @@ def test_relevance_score_normalizes_yo_punctuation_and_case() -> None:
     assert relevance_score("ГБО-4 поколение", "установка гбо") > 0.0
     assert relevance_score("нейросеть", "разработка ИИ") > 0.0
     assert relevance_score("установка газового оборудования", "установка гбо") > 0.0
+
+
+def test_score_authority_redistributes_weights_and_keeps_base_score() -> None:
+    base = score_candidate(
+        serp_frequency=1.0,
+        avg_position=1.0,
+        theme=None,
+        common_keywords=None,
+    )
+    without = score_candidate(
+        serp_frequency=1.0,
+        avg_position=1.0,
+        theme=None,
+        common_keywords=None,
+        authority=None,
+    )
+    weak = score_candidate(
+        serp_frequency=1.0,
+        avg_position=1.0,
+        theme=None,
+        common_keywords=None,
+        authority=0.2,
+    )
+    strong = score_candidate(
+        serp_frequency=1.0,
+        avg_position=1.0,
+        theme=None,
+        common_keywords=None,
+        authority=1.0,
+    )
+
+    assert base == without == 1.0
+    assert weak == pytest.approx(0.8857, abs=0.001)
+    assert strong == pytest.approx(1.0, abs=0.001)
+    assert strong > weak > 0.0
+
+
+def test_authority_reason_appends_note_only_with_score() -> None:
+    from research_panel.services.competitor_discovery import authority_reason
+
+    base = "Источники: serp."
+    assert authority_reason(base, None) == base
+    assert authority_reason(base, 42.5) == f"{base} Авторитет домена по SemRush: 42.5/100."

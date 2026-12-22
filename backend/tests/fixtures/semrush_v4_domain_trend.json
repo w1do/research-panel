@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "request_id": "trend-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "scope": "ROOT_DOMAIN"
+  },
+  "data": [
+    {
+      "month": "2026-10",
+      "rank": 15,
+      "organic_positions": 4000,
+      "organic_positions_1_3": 100,
+      "organic_positions_4_10": 400,
+      "organic_positions_11_20": 550,
+      "organic_positions_new": 60,
+      "organic_positions_lost": 25,
+      "organic_traffic": 100000,
+      "organic_traffic_branded": 12000
+    },
+    {
+      "month": "2026-11",
+      "rank": 14,
+      "organic_positions": 4200,
+      "organic_positions_1_3": 110,
+      "organic_positions_4_10": 420,
+      "organic_positions_11_20": 580,
+      "organic_positions_new": 70,
+      "organic_positions_lost": 28,
+      "organic_traffic": 110000,
+      "organic_traffic_branded": 13500
+    }
+  ]
+}

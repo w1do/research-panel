@@ -601,3 +601,180 @@ def test_v4_fixtures_are_valid_json() -> None:
         "semrush_v4_empty.json",
     ):
         assert isinstance(json.loads(fixture_text(name)), dict)
+
+
+async def test_v4_keyword_metrics_batch_parses_and_bills_one_request() -> None:
+    captured: list[httpx.Request] = []
+    meter = RecordingMeter()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_metrics_batch.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        rows = await v4.keyword_metrics(
+            ["пластиковые окна", "монтаж окон"],
+            database="ru",
+            month="2026-12",
+        )
+
+    assert [row.keyword for row in rows] == ["пластиковые окна", "монтаж окон"]
+    first = rows[0]
+    assert first.month == "2026-12"
+    assert first.search_volume == 18100
+    assert first.cpc == 0.87
+    assert first.keyword_difficulty == 47
+    assert first.competitive_density == 0.97
+    assert first.intents == ["commercial", "informational"]
+    assert first.trends[0] == 82
+    assert first.serp_features == ["sitelinks", "people_also_ask", "ai_overview"]
+    assert first.paa is True
+    assert first.ai_overview is True
+    assert rows[1].paa is True
+    assert rows[1].ai_overview is False
+
+    request = captured[0]
+    assert request.url.path == "/apis/v4/keywords/v1/metrics"
+    assert request.headers["Authorization"] == f"Apikey {V4_KEY}"
+    assert request.url.params["keyword"] == "пластиковые окна,монтаж окон"
+    assert request.url.params["country"] == "ru"
+    assert request.url.params["month"] == "2026-12"
+    assert V4_KEY not in str(request.url)
+    assert meter.checks == [("semrush", "v4_keyword_metrics", 20.0)]
+    assert meter.charges == [("semrush", "v4_keyword_metrics", 20.0)]
+
+
+async def test_v4_keyword_metrics_empty_metrics_return_empty() -> None:
+    meter = RecordingMeter()
+    async with mock_client(
+        lambda request: text_response(fixture_text("semrush_v4_metrics_empty.json"))
+    ) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        rows = await v4.keyword_metrics(["пластиковые окна"], database="ru")
+
+    assert rows == []
+    assert meter.charges == [("semrush", "v4_keyword_metrics", 20.0)]
+
+
+async def test_v4_domain_summary_and_trend_parse_fixtures() -> None:
+    captured: list[httpx.Request] = []
+    meter = RecordingMeter()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/domain-summaries/trend/monthly"):
+            return text_response(fixture_text("semrush_v4_domain_trend.json"))
+        return text_response(fixture_text("semrush_v4_domain_summaries.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        summary = await v4.domain_summary("example.ru", database="ru", month="2026-12")
+        trend = await v4.domain_trend(
+            "example.ru",
+            database="ru",
+            date_from="2026-10",
+            date_to="2026-11",
+        )
+
+    assert summary is not None
+    assert summary.month == "2026-12"
+    assert summary.rank == 12
+    assert summary.organic_positions == 4500
+    assert summary.organic_traffic == 120000
+    assert summary.positions_top3 == 120
+    assert summary.positions_top4_10 == 450
+    assert summary.positions_top11_20 == 600
+    assert summary.new_keywords == 80
+    assert summary.lost_keywords == 30
+    assert summary.branded_traffic == 15000
+    assert [item.month for item in trend] == ["2026-10", "2026-11"]
+    assert trend[1].organic_traffic == 110000
+
+    summary_request = captured[0]
+    assert summary_request.url.path == "/apis/v4/domain-analytics/v1/domain-summaries/monthly"
+    assert summary_request.url.params["url"] == "example.ru"
+    assert summary_request.url.params["scope"] == "ROOT_DOMAIN"
+    assert summary_request.url.params["month"] == "2026-12"
+    assert "organic_positions_1_3" in summary_request.url.params["fields"]
+    trend_request = captured[1]
+    assert trend_request.url.path == "/apis/v4/domain-analytics/v1/domain-summaries/trend/monthly"
+    assert trend_request.url.params["date_from"] == "2026-10"
+    assert trend_request.url.params["date_to"] == "2026-11"
+    assert meter.checks == [
+        ("semrush", "v4_domain_summaries", 10.0),
+        ("semrush", "v4_domain_trend", 20.0),
+    ]
+    assert meter.charges == [
+        ("semrush", "v4_domain_summaries", 10.0),
+        ("semrush", "v4_domain_trend", 20.0),
+    ]
+
+
+async def test_v4_domain_backlinks_parses_fixture() -> None:
+    meter = RecordingMeter()
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_backlinks.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        data = await v4.domain_backlinks("example.ru")
+
+    assert data.score == 42.5
+    assert data.backlinks_count == 1200
+    assert data.domains_count == 150
+    assert data.follows == 900
+    assert data.nofollows == 300
+    assert data.new_backlinks == 45
+    assert data.lost_backlinks == 10
+    request = captured[0]
+    assert request.url.path == "/apis/v4/backlinks/v1/overview"
+    assert request.url.params["scope"] == "ROOT_DOMAIN"
+    assert "domains_count" in request.url.params["fields"]
+    assert meter.checks == [("semrush", "v4_backlinks_overview", 45.0)]
+    assert meter.charges == [("semrush", "v4_backlinks_overview", 45.0)]
+
+
+async def test_v4_serp_results_parses_fixture() -> None:
+    meter = RecordingMeter()
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_serp_results.json"))
+
+    async with mock_client(handler) as client:
+        v4 = SemRushV4Client(V4_KEY, base_url="https://semrush.test", client=client, meter=meter)
+        rows = await v4.serp_results("пластиковые окна", database="ru", limit=2, month="2026-12")
+
+    assert [row.position for row in rows] == [1, 2]
+    assert rows[0].domain == "competitor.ru"
+    assert rows[0].url == "https://competitor.ru/okna"
+    assert rows[0].traffic == 2500
+    assert rows[0].keyword_serp_features == ["people_also_ask"]
+    assert rows[0].serp_feature is None
+    assert rows[1].serp_feature == "ai_overview"
+    request = captured[0]
+    assert request.url.path.endswith(
+        "/apis/v4/domain-analytics/v1/keywords/organic-search/serp-results/monthly"
+    )
+    assert request.url.params["keyword"] == "пластиковые окна"
+    assert request.url.params["position_type"] == "ORGANIC"
+    assert request.url.params["limit"] == "2"
+    assert request.url.params["offset"] == "0"
+    assert meter.checks == [("semrush", "v4_serp_results", 20.0)]
+    assert meter.charges == [("semrush", "v4_serp_results", 20.0)]
+
+
+def test_v4_new_fixtures_are_valid_json() -> None:
+    for name in (
+        "semrush_v4_metrics_batch.json",
+        "semrush_v4_domain_summaries.json",
+        "semrush_v4_domain_trend.json",
+        "semrush_v4_backlinks.json",
+        "semrush_v4_serp_results.json",
+    ):
+        assert isinstance(json.loads(fixture_text(name)), dict)

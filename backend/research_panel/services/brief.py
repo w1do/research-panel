@@ -34,6 +34,7 @@ from research_panel.services.recommendation import (
     provider_error_code,
 )
 from research_panel.services.run import RunService
+from research_panel.services.semrush_insights import attach_competitor_context
 from research_panel.services.service_config import ServiceConfigService
 
 MAX_PROMPT_CHARS = 24000
@@ -102,7 +103,22 @@ class BriefService:
             message = "Укажите cluster_id или keyword: в анализе нет кластеров"
             raise ValidationFailed(message)
         page_type = payload.page_type or (cluster.page_type if cluster is not None else "article")
-        prompt = build_brief_prompt(project, analysis, cluster, target_keyword, page_type, snapshot.data)
+        raw_data = dict(snapshot.data or {})
+        competitor_entries = raw_data.get("competitors")
+        if isinstance(competitor_entries, list):
+            raw_data["competitors"] = await attach_competitor_context(
+                self._session,
+                project.id,
+                [item for item in competitor_entries if isinstance(item, dict)],
+            )
+        prompt = build_brief_prompt(
+            project,
+            analysis,
+            cluster,
+            target_keyword,
+            page_type,
+            raw_data,
+        )
         brief = ContentBrief(
             run_id=run.id,
             project_id=project.id,
@@ -522,10 +538,21 @@ def _keyword_line(keyword: str, info: Any | None) -> str:
         return f"  - {keyword}"
     volume = info.volume if info.volume is not None else "—"
     own = info.own_position if info.own_position is not None else "—"
+    extras: list[str] = []
+    intents = list(getattr(info, "intents", None) or [])
+    if intents:
+        extras.append("интенты " + ", ".join(intents))
+    trends = list(getattr(info, "trends", None) or [])
+    if trends:
+        extras.append("тренды " + "→".join(str(value) for value in trends))
+    features = list(getattr(info, "serp_features", None) or [])
+    if features:
+        extras.append("SERP " + ", ".join(features))
+    extra = f"; {'; '.join(extras)}" if extras else ""
     return (
         f"  - {keyword} (объём {volume}, Kd {_metric(info, 'difficulty') or '—'}, "
         f"CPC {_metric(info, 'cpc') or '—'}, интент {info.intent}, приоритет {info.priority}, "
-        f"своя позиция {own}, конкурентов {info.competitors_count})"
+        f"своя позиция {own}, конкурентов {info.competitors_count}{extra})"
     )
 
 
@@ -603,9 +630,19 @@ def _competitor_lines(
         if volumes:
             total_parts.append(f"суммарный объём: {sum(volumes)}")
         total = f", {', '.join(total_parts)}" if total_parts else ""
+        extras: list[str] = []
+        if entry.get("backlinks_score") is not None:
+            extras.append(f"авторитет {entry.get('backlinks_score')}/100")
+        if entry.get("backlinks_domains") is not None:
+            extras.append(f"доменов-доноров {entry.get('backlinks_domains')}")
+        if entry.get("domain_rank") is not None:
+            extras.append(f"рейтинг домена {entry.get('domain_rank')}")
+        if entry.get("organic_traffic") is not None:
+            extras.append(f"органический трафик {entry.get('organic_traffic')}")
+        extra = f", {', '.join(extras)}" if extras else ""
         coverage = "; ".join(found) if found else "ключи кластера не покрывает"
         competitor_position: Any = entry.get("position") or "—"
-        lines.append(f"- {domain}: позиция {competitor_position}{total}; {coverage}")
+        lines.append(f"- {domain}: позиция {competitor_position}{total}{extra}; {coverage}")
     if len(lines) == 1:
         lines.append("- конкурентов нет в данных.")
     return lines
@@ -646,6 +683,12 @@ def _patterns_lines(analysis: RunAnalysis, data: Mapping[str, Any]) -> list[str]
         lines.append(f"Термины title: {terms}")
     questions = list(patterns.questions)
     related = list(patterns.related_searches)
+    if patterns.serp_features:
+        lines.append("SERP-фичи: " + ", ".join(patterns.serp_features))
+    if patterns.paa_present is not None:
+        lines.append(f"PAA в выдаче: {'есть' if patterns.paa_present else 'нет'}")
+    if patterns.ai_overview_present is not None:
+        lines.append(f"AI Overview в выдаче: {'есть' if patterns.ai_overview_present else 'нет'}")
     lines.append("PAA: " + ("; ".join(questions[:8]) if questions else "нет данных."))
     lines.append("Похожие запросы: " + ("; ".join(related[:8]) if related else "нет данных."))
     return lines

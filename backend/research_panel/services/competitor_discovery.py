@@ -12,6 +12,7 @@ WEIGHT_SERP = 0.45
 WEIGHT_THEME = 0.25
 WEIGHT_COMMON = 0.15
 WEIGHT_POSITION = 0.15
+WEIGHT_BACKLINKS = 0.10
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,6 +443,7 @@ def score_candidate(
     avg_position: float | None,
     theme: float | None,
     common_keywords: int | None,
+    authority: float | None = None,
 ) -> float:
     """Score a candidate with proportional weights for available sources."""
     components: list[tuple[float, float]] = []
@@ -453,11 +455,20 @@ def score_candidate(
         components.append((WEIGHT_COMMON, _clamp(common_keywords / 20)))
     if avg_position is not None:
         components.append((WEIGHT_POSITION, _clamp(1 - (avg_position - 1) / 9)))
+    if authority is not None:
+        components.append((WEIGHT_BACKLINKS, _clamp(authority)))
     if not components:
         return 0.0
     total_weight = sum(weight for weight, _ in components)
     value = sum(weight * component for weight, component in components) / total_weight
     return round(_clamp(value), 4)
+
+
+def authority_reason(reason: str, score: float | None) -> str:
+    if score is None:
+        return reason
+    note = f"Авторитет домена по SemRush: {score:g}/100."
+    return f"{reason} {note}".strip()
 
 
 def _clamp(value: float) -> float:
@@ -472,6 +483,7 @@ def _reason(
     theme: float | None,
     common_keywords: int | None,
     sources: list[str],
+    authority: float | None = None,
 ) -> str:
     parts: list[str] = []
     if hits:
@@ -484,6 +496,8 @@ def _reason(
         parts.append(f"тематичность Keys.so {theme:g}%")
     if common_keywords is not None:
         parts.append(f"{common_keywords} общих ключей")
+    if authority is not None:
+        parts.append(f"авторитет {authority:g}/100")
     if not parts:
         return "Найден по данным провайдеров, но сигналы слабые."
     return f"Источники: {', '.join(sources)}. " + "; ".join(parts) + "."

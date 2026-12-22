@@ -271,3 +271,63 @@ async def test_snapshot_analysis_exposes_pipeline_and_opportunities(
     opportunities = {item["keyword"] for item in analysis["opportunities"]}
     assert "пластиковые окна для дачи" in opportunities
     assert analysis["summary"]["untapped_count"] == len(analysis["opportunities"])
+
+
+async def test_v4_demand_fields_reach_snapshot_and_analysis(
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await prepare_project(
+        database,
+        settings,
+        project_kwargs={
+            "queries": ["пластиковые окна"],
+            "main_query": "пластиковые окна",
+            "site_url": "https://own.ru",
+        },
+    )
+    providers, _ = provider_set()
+    providers.semrush.fullsearch = [
+        DemandKeyword(
+            "пластиковые окна под ключ",
+            3000,
+            "semrush",
+            difficulty=41,
+            intents=["commercial"],
+            position_previous=5,
+            serp_features=["people_also_ask", "ai_overview"],
+            trends=[10, 20, 30],
+            traffic=120,
+            paa=True,
+            ai_overview=True,
+        )
+    ]
+    run_id = await run_research(database, settings, project_id, providers)
+    data = await _snapshot(database, run_id)
+
+    demand_row = next(row for row in data["demand"] if row["keyword"] == "пластиковые окна под ключ")
+    assert demand_row["intents"] == ["commercial"]
+    assert demand_row["position_previous"] == 5
+    assert demand_row["serp_features"] == ["people_also_ask", "ai_overview"]
+    assert demand_row["trends"] == [10, 20, 30]
+    assert demand_row["traffic"] == 120
+    assert demand_row["paa"] is True
+    assert demand_row["ai_overview"] is True
+
+    keyword = next(
+        item for item in data["analysis"]["keywords"] if item["keyword"] == "пластиковые окна под ключ"
+    )
+    assert keyword["intents"] == ["commercial"]
+    assert keyword["position_previous"] == 5
+    assert keyword["serp_features"] == ["people_also_ask", "ai_overview"]
+    assert keyword["trends"] == [10, 20, 30]
+    assert keyword["traffic"] == 120
+
+    patterns = data["analysis"]["serp_patterns"]
+    assert "people_also_ask" in patterns["serp_features"]
+    assert "ai_overview" in patterns["serp_features"]
+    assert patterns["paa_present"] is True
+    assert patterns["ai_overview_present"] is True
+    assert data["semrush"]["serp_features"] == patterns["serp_features"]
+    assert data["semrush"]["paa_present"] is True
+    assert data["semrush"]["ai_overview_present"] is True

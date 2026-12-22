@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal, cast, get_args
 
 from pydantic import ValidationError
@@ -108,17 +108,31 @@ def insights_by_domain(recommendation: Recommendation | None) -> dict[str, Compe
     return result
 
 
-def to_run_analysis(data: Mapping[str, Any], *, query_fallback: str | None = None) -> RunAnalysis:
+def to_run_analysis(
+    data: Mapping[str, Any],
+    *,
+    query_fallback: str | None = None,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    serp_insights: Sequence[Mapping[str, Any]] | None = None,
+) -> RunAnalysis:
     """Build the analysis view, recomputing it for snapshots without a stored copy."""
     stored = data.get("analysis")
     analysis: RunAnalysis | None = None
-    if isinstance(stored, Mapping):
+    if isinstance(stored, Mapping) and not keyword_metrics and not serp_insights:
         try:
             analysis = RunAnalysis.model_validate(dict(stored))
         except ValidationError:
             logger.warning("stored snapshot analysis is invalid, recomputing")
     if analysis is None:
-        analysis = RunAnalysis.model_validate(to_analysis_payload(build_analysis(data)))
+        analysis = RunAnalysis.model_validate(
+            to_analysis_payload(
+                build_analysis(
+                    data,
+                    keyword_metrics=keyword_metrics,
+                    serp_insights=serp_insights,
+                )
+            )
+        )
     if analysis.query is None and query_fallback:
         return analysis.model_copy(update={"query": query_fallback})
     return analysis

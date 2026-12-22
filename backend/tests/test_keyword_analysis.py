@@ -398,6 +398,9 @@ def test_serp_patterns_handle_gaps_in_data() -> None:
     assert patterns.commercial_share == 0.0
     assert patterns.keyword_in_title_share == 0.0
     assert patterns.frequent_title_terms == []
+    assert patterns.serp_features == []
+    assert patterns.paa_present is None
+    assert patterns.ai_overview_present is None
 
 
 def test_build_analysis_merges_snapshot_sources() -> None:
@@ -1361,3 +1364,92 @@ def test_real_snapshot_excerpt_keeps_adjacent_and_merges_synonyms() -> None:
     assert any(len(cluster["keywords"]) >= 3 for cluster in clusters)
     assert payload["summary"]["adjacent_count"] == len(adjacent)
     assert any("смежными" in line for line in payload["summary"]["insights"])
+
+
+def test_analysis_keeps_v4_fields_and_aggregates_serp_features() -> None:
+    data: dict[str, Any] = {
+        "params": {"query": "пластиковые окна"},
+        "serp": {"organic": [], "paa": [], "related_searches": [], "queries": ["пластиковые окна"]},
+        "competitors": [
+            {
+                "domain": "site1.ru",
+                "keywords": [
+                    {
+                        "keyword": "монтаж окон",
+                        "volume": 900,
+                        "position": 4,
+                        "serp_features": ["sitelinks", "people_also_ask"],
+                        "paa": True,
+                        "ai_overview": False,
+                    }
+                ],
+            }
+        ],
+        "keywords_union": [
+            {
+                "keyword": "пластиковые окна",
+                "volume": 12000,
+                "covered_by": [{"domain": "site1.ru", "position": 2}],
+                "intents": ["commercial"],
+                "position_previous": 5,
+                "traffic": 1500,
+                "serp_features": ["ai_overview"],
+                "trends": [10, 20, 30],
+            }
+        ],
+        "missed": [],
+        "demand": [],
+    }
+
+    result = build_analysis(data)
+    keyword = next(item for item in result.keywords if item.keyword == "пластиковые окна")
+
+    assert keyword.intents == ["commercial"]
+    assert keyword.position_previous == 5
+    assert keyword.traffic == 1500
+    assert keyword.serp_features == ["ai_overview"]
+    assert keyword.trends == [10, 20, 30]
+    assert result.serp_patterns.serp_features == ["ai_overview", "people_also_ask", "sitelinks"]
+    assert result.serp_patterns.paa_present is True
+    assert result.serp_patterns.ai_overview_present is True
+
+
+def test_build_analysis_applies_saved_keyword_metrics() -> None:
+    data: dict[str, Any] = {
+        "params": {"query": "пластиковые окна"},
+        "serp": {"organic": [], "paa": [], "related_searches": [], "queries": []},
+        "competitors": [{"domain": "site1.ru"}],
+        "keywords_union": [],
+        "missed": [],
+        "demand": [
+            {
+                "keyword": "пластиковые окна",
+                "volume": None,
+                "source": "semrush_fullsearch",
+                "difficulty": None,
+            }
+        ],
+    }
+    metrics = {
+        "пластиковые окна": {
+            "keyword_difficulty": 10,
+            "search_volume": 12000,
+            "cpc": 0.7,
+            "intents": ["commercial"],
+            "trends": [1, 2, 3],
+            "serp_features": ["people_also_ask"],
+        }
+    }
+
+    baseline = build_analysis(data)
+    enriched = build_analysis(data, keyword_metrics=metrics)
+    base_keyword = next(item for item in baseline.keywords if item.keyword == "пластиковые окна")
+    keyword = next(item for item in enriched.keywords if item.keyword == "пластиковые окна")
+
+    assert keyword.difficulty == 10
+    assert keyword.volume == 12000
+    assert keyword.cpc == 0.7
+    assert keyword.intents == ["commercial"]
+    assert keyword.trends == [1, 2, 3]
+    assert keyword.serp_features == ["people_also_ask"]
+    assert keyword.priority_score > base_keyword.priority_score
