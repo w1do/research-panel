@@ -264,6 +264,20 @@ class AnalysisTargetPage(BaseModel):
     )
 
 
+class AnalysisCannibalization(BaseModel):
+    """Возможная каннибализация кластера существующим URL."""
+
+    url: str = Field(
+        description="Адрес страницы, ключи которой пересекаются с кластером.",
+        examples=["https://own.ru/okna"],
+    )
+    keywords: list[str] = Field(
+        default_factory=list,
+        description="Пересекающиеся ключи страницы и кластера.",
+        examples=[["пластиковые окна"]],
+    )
+
+
 class AnalysisCluster(BaseModel):
     """Кластер ключей под одну страницу."""
 
@@ -310,6 +324,11 @@ class AnalysisCluster(BaseModel):
     target_pages: list[AnalysisTargetPage] = Field(
         default_factory=list,
         description="Целевые страницы домена для кластера; пустой список — данных нет.",
+    )
+    cannibalization: list[AnalysisCannibalization] = Field(
+        default_factory=list,
+        description="Признаки возможной каннибализации с существующими URL кластера; "
+        "пустой список — данных нет.",
     )
 
 

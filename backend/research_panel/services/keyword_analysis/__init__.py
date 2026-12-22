@@ -154,8 +154,10 @@ from .markers import (
     TRANSACTIONAL_MARKERS,
 )
 from .models import (
+    AnalysisCannibalization,
     AnalysisKeyword,
     AnalysisOpportunity,
+    AnalysisQuickWin,
     AnalysisResult,
     AnalysisSummary,
     ClusterKeyword,
@@ -166,6 +168,7 @@ from .models import (
     KeywordGap,
     PipelineStage,
     SerpPatterns,
+    TargetPage,
     TitleTerm,
     _ClusterDraft,
     _KeywordRow,
@@ -196,6 +199,12 @@ from .selection import (
     _max_metric,
     _merge_row,
     _select_rows,
+)
+from .semrush import (
+    attach_cluster_pages,
+    build_quick_wins,
+    gap_keyword_rows,
+    merge_gap_insights,
 )
 from .snapshot import (
     _as_float,
@@ -248,8 +257,10 @@ __all__ = [
     "ADJACENT_RELEVANCE_FLOOR",
     "AMBIGUOUS_STEM_SHARE",
     "ANALYSIS_KEYWORD_LIMIT",
+    "AnalysisCannibalization",
     "AnalysisKeyword",
     "AnalysisOpportunity",
+    "AnalysisQuickWin",
     "AnalysisResult",
     "AnalysisSummary",
     "BRAND_MARKERS",
@@ -343,6 +354,7 @@ __all__ = [
     "SOFTWARE_MARKERS",
     "STRONG_ANCHOR_CONCEPTS",
     "SerpPatterns",
+    "TargetPage",
     "TRANSACTIONAL_MARKERS",
     "TitleTerm",
     "TopicFit",
@@ -443,8 +455,11 @@ __all__ = [
     "build_coverage_matrix",
     "build_gaps",
     "build_serp_patterns",
+    "attach_cluster_pages",
+    "build_quick_wins",
     "classify_page_type",
     "classify_url_page",
+    "gap_keyword_rows",
     "content_stems",
     "detect_intent",
     "intent_group",
@@ -452,6 +467,7 @@ __all__ = [
     "keyword_priority",
     "keyword_relevance",
     "marked_intent",
+    "merge_gap_insights",
     "stem_token",
     "to_analysis_payload",
 ]

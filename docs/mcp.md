@@ -121,19 +121,19 @@ run_in_progress: По запросу уже идёт прогон | details: {"r
 | `run_in_progress` | По запросу уже есть активный прогон; `run_id` в `details`. |
 | `discovery_in_progress` | Автопоиск конкурентов уже идёт; `discovery_id` в `details`. |
 | `sources_not_configured` | Не настроен источник данных (SerpAPI, Keys.so, SemRush). |
-| `module_not_available` | Режим `semrush` запрошен при выключенном или ненастроенном модуле `semrush`; HTTP 422, в `details` — `{"module": "semrush"}`. |
+| `module_not_available` | Режим `semrush` или инструмент SemRush-инсайтов запрошен при выключенном или ненастроенном модуле `semrush`; HTTP 422, в `details` — `{"module": "semrush"}`. |
 | `llm_not_configured` | Не задан ключ LLM. |
 | `snapshot_not_found` | У прогона нет снимка данных (для анализа и брифов). |
 | `validation_failed` | Ошибка входных данных (в том числе конфликтующие флаги). |
 | `limit_exceeded` | Превышен лимит (например, конкурентов больше 30, запросов больше 200). |
 | `confirmation_required` | `delete_project` или `prune_irrelevant_queries` с `dry_run=false` вызван без `confirm=true`. |
-| `provider_error` | Сбой внешнего сервиса (например, `list_llm_models`). |
+| `provider_error` | Сбой внешнего сервиса (например, `list_llm_models` или SemRush-инсайты; в `details` — `provider` и `code`, включая `cooldown`). |
 | `spend_limit_exceeded` | Исчерпан месячный лимит расходов провайдера или проекта (HTTP 429). Внешний вызов не выполняется. Подробности — `docs/operations.md`, раздел «Расходы провайдеров и лимиты». |
 | `not_configured` | `test_service_connection` без ключа (статус `warning`, сетевого вызова нет). |
 
 ## Инструменты
 
-Все инструменты регистрируются через `REGISTRARS` в `tools/__init__.py`: analysis, briefs, projects, queries, competitors, discovery, modules, monitoring, research, runs, recommendations, reports, regions, settings, spend.
+Все инструменты регистрируются через `REGISTRARS` в `tools/__init__.py`: analysis, briefs, projects, queries, competitors, discovery, modules, monitoring, research, runs, recommendations, reports, regions, semrush, settings, spend.
 
 Все изменяющие инструменты выполняются от имени `actor=mcp` и `triggered_by=mcp` и пишутся в `audit_log`.
 
@@ -170,7 +170,7 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 Поиск выполняет фоновая задача Celery (`research_panel.discover_competitors`, `tasks/research.py`). Конкуренты с `source=manual` поиском не удаляются и не перезаписываются; повторный запуск не создаёт дублей конкурентов и запросов.
 
 - `discover_competitors(project_id, wait=False, timeout_seconds=120, mode="combined", query=None, include_keywords=True)` — запуск поиска. `mode=combined` использует все включённые источники и запросный сигнал SemRush; `mode=semrush` работает только по SemRush `phrase_organic` по `query` (без `query` — главный запрос проекта) и `domain_organic_organic`, если задан `site_url`; при выключенном или ненастроенном SemRush возвращает `module_not_available`. `include_keywords=true` после автопоиска собирает ключи валидных конкурентов и добавляет их в запросы проекта до лимита 200 без дублей и без смены главного запроса; при 200 запросах стадия ключей пропускается без вызовов провайдеров. Сильные кандидаты добавляются автоматически (не более 30 валидных), остальные остаются предложениями. Если поиск уже идёт, подключается к нему по `discovery_id` из ошибки `discovery_in_progress`. `timeout_seconds` — 1..900.
-- `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта. Ответ содержит `mode`, `stats` (включая `stats.keywords`: `status`, `domains`, `requests`, `candidates`, `added`, `duplicates`, `skipped_limit`, `skipped_invalid`, `remaining`, `added_items`) и `source_statuses` с ключами `serpapi`, `keysso`, `semrush`, `semrush_query`, `keywords`.
+- `get_competitor_discovery(project_id, discovery_id=None)` — запуск с кандидатами, отсортированными по `score` (от лучшего). Без `discovery_id` — последний запуск проекта. Ответ содержит `mode`, `stats` (включая `stats.keywords`: `status`, `domains`, `requests`, `candidates`, `added`, `duplicates`, `skipped_limit`, `skipped_invalid`, `remaining`, `added_items`) и `source_statuses` с ключами `serpapi`, `keysso`, `semrush`, `semrush_query`, `semrush_backlinks`, `keywords`.
 - `accept_competitor_candidates(project_id, candidate_ids)` — добавляет кандидатов в реестр. Уже существующие домены — в `duplicates`; превышение 30 валидных — `limit_exceeded`. Пишется в `audit_log`.
 - `reject_competitor_candidates(project_id, candidate_ids)` — отклоняет кандидатов; отклонённые повторно не предлагаются. Возвращает число отклонённых.
 - `recalibrate_competitor_discovery(project_id)` — пересчитывает баллы и порог последнего запуска по принятым и отклонённым кандидатам проекта. Поиск не запускается, провайдеры не вызываются, конкуренты не добавляются. Возвращает `CompetitorDiscoveryDetail`. Механизм описан в [operations.md](operations.md#калибровка-по-истории-проекта).
@@ -199,14 +199,14 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 
 ### Анализ ключей (`tools/analysis.py`)
 
-- `get_run_analysis(run_id, sections=None, limit=50)` — полный анализ прогона. `sections` — подмножество `keywords`, `gaps`, `clusters`, `coverage_matrix`, `serp_patterns`, `summary`; без значения вернутся все. `limit` — 1..500, ограничивает каждый список и матрицу. Логика и пороги описаны в `docs/analysis.md`.
+- `get_run_analysis(run_id, sections=None, limit=50)` — полный анализ прогона. `sections` — подмножество `keywords`, `gaps`, `clusters`, `coverage_matrix`, `serp_patterns`, `summary`, `quick_wins`; без значения вернутся все. `limit` — 1..500, ограничивает каждый список и матрицу. В разрывах доступны `own_url`, `competitor_url`, `keyword_difficulty`, `intents`, `source`; у кластеров — `target_pages` и `cannibalization`; `quick_wins` — ключи 8–20 с ростом из сохранённых изменений позиций. Логика и пороги описаны в `docs/analysis.md`.
 - `get_run_opportunities(run_id, limit=30, min_volume=0, intent=None)` — свободный спрос: ключи без явной выдачи конкурентов и сайта. `limit` — 1..200; `intent` — `commercial`, `transactional`, `informational`, `navigational`. Подробнее — `docs/analysis.md`, раздел «Свободный спрос».
 - `list_keyword_gaps(run_id, priority=None, gap_type=None, intent=None, limit=...)` — разрывы ключей с фильтрами: `priority` (`high`, `medium`, `low`), `gap_type` (`missing` — сайта нет в выдаче, `weak` — ниже топ-10, `strong` — в топ-10, но ниже лидера), `intent`.
 - `list_keyword_clusters(run_id, min_priority=None, page_type=None, ...)` — кластеры с фильтрами: `min_priority` (0–100), `page_type` (`landing`, `service`, `category`, `article`, `faq`).
 
 ### Контент-брифы (`tools/briefs.py`)
 
-- `generate_content_brief(run_id, cluster_id=None, keyword=None, page_type=None, model=None)` — ставит генерацию брифа в очередь. Без `cluster_id` берётся первый кластер анализа. Возвращает бриф в статусе `pending`.
+- `generate_content_brief(run_id, cluster_id=None, keyword=None, page_type=None, model=None, target_url=None)` — ставит генерацию брифа в очередь. Без `cluster_id` берётся первый кластер анализа. `target_url` добавляет в промпт сохранённые ключи URL (без новой колонки в `content_briefs`). Возвращает бриф в статусе `pending`.
 - `list_content_briefs(run_id, limit=20)` — краткая сводка брифов прогона, от новых к старым; `limit` — 1..200.
 - `get_content_brief(brief_id, format="json")` — один бриф. `format="json"` — полный payload, `format="markdown"` — текст для копирайтера. Пока бриф в `pending`, `payload` пуст.
 
@@ -255,8 +255,8 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 
 - `list_service_settings()` — все сервисы (`serpapi`, `keysso`, `semrush`, `llm`): статус, `has_key`, `configured`, маска ключа, `base_url`, модель LLM, маска прокси, последняя проверка.
 - `get_service_settings(service)` — один сервис.
-- `update_service_settings(service, api_key=None, clear_api_key=False, base_url=None, reset_base_url=False, model=None, reset_model=False, proxy_url=None, clear_proxy_url=False, enabled=None)` — частичное обновление. Значение и флаг сброса одного поля вместе — `validation_failed`. `model` доступна только для `llm`.
-- `test_service_connection(service, api_key=None, base_url=None, model=None, proxy_url=None)` — проверка с сохранёнными или переданными (не сохраняемыми) параметрами. Без ключа — статус `warning` с кодом `not_configured` без сетевого вызова. Статусы: `ok`; `warning` (`not_configured`, `model_not_found`); `error` (`auth_failed`, `quota_exceeded`, `unavailable`, `geo_blocked`, `invalid_response`, `forbidden`).
+- `update_service_settings(service, api_key=None, clear_api_key=False, api_key_v4=None, clear_api_key_v4=False, api_version=None, base_url=None, reset_base_url=False, model=None, reset_model=False, proxy_url=None, clear_proxy_url=False, enabled=None)` — частичное обновление. Значение и флаг сброса одного поля вместе — `validation_failed`. `model` доступна только для `llm`; `api_key_v4`, `clear_api_key_v4`, `api_version` (`auto`, `v4`, `v3`) — только для `semrush`. Ключ v4 write-only, в ответе только маска.
+- `test_service_connection(service, api_key=None, api_key_v4=None, api_version=None, base_url=None, model=None, proxy_url=None)` — проверка с сохранёнными или переданными (не сохраняемыми) параметрами. Без ключа — статус `warning` с кодом `not_configured` без сетевого вызова. Статусы: `ok`; `warning` (`not_configured`, `model_not_found`); `error` (`auth_failed`, `quota_exceeded`, `unavailable`, `geo_blocked`, `invalid_response`, `forbidden`).
 - `list_llm_models()` — модели LLM-сервиса. Без ключа — `llm_not_configured`; при сбое апстрима — `provider_error`.
 - `get_app_settings()` — `retention_days`, часовой пояс, расписание мониторинга, маска прокси страниц, а также поля расходов: `provider_spend_limits`, `provider_spend_rates`, `provider_spend_warn_percent`.
 - `update_app_settings(retention_days=None, pages_proxy_url=None, clear_pages_proxy_url=False, competitor_exclude_domains=None, competitor_autoadd_threshold=None, competitor_serp_keywords=None, competitor_min_sources=None, competitor_portal_pagesinindex=None, competitor_portal_vis=None, provider_spend_limits=None, provider_spend_rates=None, provider_spend_warn_percent=None)` — `retention_days` 1..3650.
@@ -305,6 +305,41 @@ test_service_connection(service="llm")
 list_llm_models()
 update_service_settings(service="llm", model="<модель из списка>")
 ```
+
+### SemRush-инсайты (`tools/semrush.py`)
+
+Read-only инструменты SemRush v4. Все они требуют включённый и настроенный модуль `semrush` с ключом v4 (режим `v4` или `auto`); при выключенном модуле возвращают `module_not_available`, при сбое провайдера — `provider_error` с кодом из `ProviderKind` или `cooldown`, при неверных параметрах — `validation_failed`. Секреты v4 в ответах и ошибках не раскрываются. Свежие сохранённые данные отдаются без units (`source="stored"`), `refresh=true` обновляет; результаты хранятся в таблицах `semrush_insights`, `keyword_metrics`, `domain_metrics_monthly`, `domain_backlinks`. Аудит не пишется.
+
+| Инструмент | Параметры (по умолчанию) | Лимит/тарификация | Что возвращает |
+|---|---|---|---|
+| `get_keyword_metrics(project_id, query_ids=None, keywords=None, month=None, refresh=False, dry_run=False)` | запросы проекта или явные ключи, месяц `YYYY-MM` | до 200 ключей, батчи по 100, 20 units за батч | `items` (частотность, CPC, Kd, конкуренция, интенты, тренды, SERP-фичи), `missing`, `requests`, `dry_run`, `estimated_units`, `fetched_at`, `source`, `warnings`, `total` |
+| `get_domain_overview(project_id, domain=None, months=12, refresh=False)` | домен из `site_url`, глубина 1..24 | 10 units за сводку + 10 за строку истории | `latest`, `history`, `fetched_at`, `source`, `warnings` |
+| `get_domain_backlinks(project_id, domain=None, refresh=False)` | домен из `site_url` | 45 units за запрос | `score`, `backlinks_count`, `domains_count`, `follows`, `nofollows`, `new_backlinks`, `lost_backlinks`, `fetched_at`, `source` |
+| `get_serp_features(project_id, keyword=None, limit=10, month=None, refresh=False)` | ключ (по умолчанию главный запрос), `limit` 1..100 | 10 units за строку | `keyword`, `results`, `paa_present`, `ai_overview_present`, `fetched_at`, `source`, `warnings`, `total` |
+| `get_keyword_gap(project_id, competitor, gap_type="missing", limit=50, offset=0, month=None, refresh=False, dry_run=False)` | `competitor` обязателен, свой домен из `site_url`; `gap_type`: `missing`/`weak`/`strong`/`common`; `limit` 1..500 | 20 units за строку; `dry_run` — оценка `limit × 20` без запроса | `competitor`, `own_domain`, `gap_type`, `items` (`keyword`, `gap_type`, `competitor_position`, `own_position`, `competitor_url`, `own_url`, `volume`, `keyword_difficulty`, `intents`), `limit`, `offset`, `dry_run`, `estimated_units`, `fetched_at`, `source`, `warnings`, `total` |
+| `get_domain_pages(project_id, domain=None, limit=100, offset=0, month=None, refresh=False)` | домен из `site_url`; `limit` 1..500 | 10 units за строку | `domain`, `month`, `limit`, `offset`, `items` (`url`, `organic_positions`, `organic_traffic`, `traffic_percent`, `intent_breakdown`), `fetched_at`, `source`, `warnings`, `total` |
+| `get_url_keywords(project_id, url, limit=100, offset=0, month=None, refresh=False)` | `url` обязателен и нормализуется; `limit` 1..500; scope PAGE | 10 units за строку | `url`, `month`, `limit`, `offset`, `items` (`keyword`, `position`, `position_previous`, `volume`, `keyword_difficulty`, `intents`, `traffic`, `url`), `fetched_at`, `source`, `warnings`, `total` |
+| `get_position_changes(project_id, kind="keywords", change=None, domain=None, limit=100, offset=0, month=None, refresh=False)` | `kind`: `keywords`/`pages`; `change`: `new`/`lost`/`rise`/`fall`; домен из `site_url`; `limit` 1..500 | 20 units за строку | `kind`, `domain`, `change`, `month`, `limit`, `offset`, `items` (`keyword` или `url`, `position`, `position_previous`, `change`), `summary` (`new`, `lost`, `rise`, `fall`), `fetched_at`, `source`, `warnings`, `total` |
+
+Примеры:
+
+```text
+get_keyword_metrics(project_id=1)
+get_keyword_metrics(project_id=1, keywords=["пластиковые окна"], dry_run=true)
+get_domain_overview(project_id=1, domain="competitor.ru", months=6)
+get_domain_backlinks(project_id=1, domain="competitor.ru")
+get_serp_features(project_id=1, keyword="пластиковые окна", limit=10)
+get_keyword_gap(project_id=1, competitor="competitor.ru")
+get_keyword_gap(project_id=1, competitor="competitor.ru", gap_type="weak", limit=100, offset=50)
+get_domain_pages(project_id=1, domain="own.ru")
+get_url_keywords(project_id=1, url="https://own.ru/uslugi/okna")
+get_position_changes(project_id=1, kind="keywords", change="rise")
+get_position_changes(project_id=1, kind="pages")
+```
+
+Коды ошибок: `module_not_available` (SemRush выключен/не настроен, `details.module="semrush"`), `validation_failed` (неверные лимиты, месяц, домен/URL, отсутствует `site_url` для gap/changes/pages), `not_found` (проект), `provider_error` (`details.provider="semrush"`, `details.code` — `auth`, `quota`, `rate_limit`, `timeout`, `unavailable`, `geo_blocked`, `bad_request`, `invalid_response`, `cooldown`, `spend_limit`).
+
+Сохранённые данные учитываются в анализе прогона: gap обогащает разрывы, `pages` дают `target_pages` кластеров, `url_keywords` — признак каннибализации, `changes_keywords` — `quick_wins` 8–20; бриф с `target_url` добавляет ключи URL в промпт.
 
 ## Рекомендуемый сценарий
 

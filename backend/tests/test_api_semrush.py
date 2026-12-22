@@ -11,10 +11,14 @@ from research_panel.models.enums import ServiceName
 from research_panel.providers.base import (
     DomainBacklinksData,
     DomainMetricData,
+    DomainPageData,
+    KeywordGapData,
     KeywordMetricData,
+    PositionChangeData,
     ProviderError,
     ProviderKind,
     SerpResultData,
+    UrlKeywordData,
 )
 from research_panel.providers.registry import ProviderSet
 from tests.conftest import add_service_setting, create_project
@@ -47,9 +51,15 @@ def _patch_factory(monkeypatch: pytest.MonkeyPatch, fake: FakeSemrush) -> None:
     )
 
 
-async def _project(auth_client: AsyncClient, *, site_url: str = "https://own.ru") -> int:
+async def _project(
+    auth_client: AsyncClient,
+    *,
+    site_url: str | None = "https://own.ru",
+    name: str = "Мой проект",
+) -> int:
     body = await create_project(
         auth_client,
+        name=name,
         site_url=site_url,
         queries=["пластиковые окна", "монтаж окон"],
         main_query="пластиковые окна",
@@ -62,6 +72,17 @@ async def test_semrush_endpoints_require_token(client: AsyncClient) -> None:
     assert (await client.get("/api/projects/1/semrush/domains/competitor.ru/overview")).status_code == 401
     assert (await client.get("/api/projects/1/semrush/domains/competitor.ru/backlinks")).status_code == 401
     assert (await client.get("/api/projects/1/semrush/serp")).status_code == 401
+    assert (
+        await client.get("/api/projects/1/semrush/gap", params={"competitor": "competitor.ru"})
+    ).status_code == 401
+    assert (await client.get("/api/projects/1/semrush/domains/competitor.ru/pages")).status_code == 401
+    assert (
+        await client.get(
+            "/api/projects/1/semrush/url-keywords",
+            params={"url": "https://own.ru/okna"},
+        )
+    ).status_code == 401
+    assert (await client.get("/api/projects/1/semrush/changes")).status_code == 401
 
 
 async def test_semrush_endpoints_return_module_not_available(
@@ -78,6 +99,16 @@ async def test_semrush_endpoints_return_module_not_available(
         auth_client.get(f"/api/projects/{project_id}/semrush/domains/competitor.ru/overview"),
         auth_client.get(f"/api/projects/{project_id}/semrush/domains/competitor.ru/backlinks"),
         auth_client.get(f"/api/projects/{project_id}/semrush/serp"),
+        auth_client.get(
+            f"/api/projects/{project_id}/semrush/gap",
+            params={"competitor": "competitor.ru"},
+        ),
+        auth_client.get(f"/api/projects/{project_id}/semrush/domains/competitor.ru/pages"),
+        auth_client.get(
+            f"/api/projects/{project_id}/semrush/url-keywords",
+            params={"url": "https://own.ru/okna"},
+        ),
+        auth_client.get(f"/api/projects/{project_id}/semrush/changes"),
     ]
     for call in calls:
         response = await call
@@ -90,6 +121,10 @@ async def test_semrush_endpoints_return_module_not_available(
     assert fake.summary_calls == []
     assert fake.backlinks_calls == []
     assert fake.serp_calls == []
+    assert fake.gap_calls == []
+    assert fake.page_calls == []
+    assert fake.url_keyword_calls == []
+    assert fake.change_calls == []
 
 
 async def test_keyword_metrics_endpoint_dry_run_success_and_cache(
@@ -392,3 +427,261 @@ async def test_unknown_project_returns_404(
     response = await auth_client.get("/api/projects/999999/semrush/serp")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+async def test_gap_pages_url_keywords_and_changes_endpoints(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure_v4(database, settings)
+    fake = FakeSemrush(
+        gap_rows=[
+            KeywordGapData(
+                keyword="монтаж пластиковых окон",
+                gap_type="missing",
+                competitor_position=3,
+                own_position=None,
+                competitor_url="https://competitor.ru/okna",
+                volume=3200,
+                keyword_difficulty=47,
+                intents=["commercial"],
+            )
+        ],
+        page_rows=[
+            DomainPageData(
+                url="https://own.ru/okna",
+                organic_positions=120,
+                organic_traffic=2500,
+                traffic_percent=12.5,
+                intent_breakdown={"commercial": 4},
+            )
+        ],
+        url_keyword_rows=[
+            UrlKeywordData(
+                keyword="пластиковые окна",
+                position=3,
+                position_previous=5,
+                volume=12000,
+                keyword_difficulty=47,
+                intents=["commercial"],
+                traffic=450,
+                url="https://own.ru/okna",
+            )
+        ],
+        change_rows=[
+            PositionChangeData(
+                change="rise",
+                keyword="монтаж пластиковых окон",
+                url="https://own.ru/montazh",
+                position=12,
+                position_previous=18,
+            ),
+            PositionChangeData(
+                change="new",
+                keyword="окна пвх",
+                url="https://own.ru/okna",
+                position=9,
+            ),
+            PositionChangeData(change="lost", keyword="старые окна", position_previous=15),
+        ],
+    )
+    _patch_factory(monkeypatch, fake)
+
+    dry = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru", "dry_run": True},
+    )
+    assert dry.status_code == 200
+    assert dry.json()["dry_run"] is True
+    assert dry.json()["estimated_units"] == 1000.0
+    assert dry.json()["items"] == []
+    assert fake.gap_calls == []
+
+    gap = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru"},
+    )
+    assert gap.status_code == 200
+    body = gap.json()
+    assert body["competitor"] == "competitor.ru"
+    assert body["own_domain"] == "own.ru"
+    assert body["gap_type"] == "missing"
+    assert body["source"] == "semrush"
+    assert body["items"][0]["keyword"] == "монтаж пластиковых окон"
+    assert body["items"][0]["competitor_position"] == 3
+    assert body["items"][0]["own_url"] is None
+    assert body["fetched_at"] is not None
+    assert V4_KEY not in gap.text
+
+    cached_gap = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru"},
+    )
+    assert cached_gap.json()["source"] == "stored"
+    assert len(fake.gap_calls) == 1
+
+    pages = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/domains/own.ru/pages",
+        params={"limit": 50, "offset": 0},
+    )
+    assert pages.status_code == 200
+    page_body = pages.json()
+    assert page_body["domain"] == "own.ru"
+    assert page_body["source"] == "semrush"
+    assert page_body["limit"] == 50
+    assert page_body["offset"] == 0
+    assert page_body["items"][0]["url"] == "https://own.ru/okna"
+    assert page_body["items"][0]["intent_breakdown"] == {"commercial": 4}
+    assert V4_KEY not in pages.text
+    cached_pages = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/domains/own.ru/pages",
+        params={"limit": 50, "offset": 0},
+    )
+    assert cached_pages.json()["source"] == "stored"
+
+    keywords = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/url-keywords",
+        params={"url": "https://www.own.ru/okna/"},
+    )
+    assert keywords.status_code == 200
+    keyword_body = keywords.json()
+    assert keyword_body["url"] == "https://own.ru/okna"
+    assert keyword_body["source"] == "semrush"
+    assert keyword_body["items"][0]["keyword"] == "пластиковые окна"
+    assert keyword_body["items"][0]["position_previous"] == 5
+    assert V4_KEY not in keywords.text
+    cached_keywords = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/url-keywords",
+        params={"url": "https://own.ru/okna"},
+    )
+    assert cached_keywords.json()["source"] == "stored"
+
+    changes = await auth_client.get(f"/api/projects/{project_id}/semrush/changes")
+    assert changes.status_code == 200
+    change_body = changes.json()
+    assert change_body["kind"] == "keywords"
+    assert change_body["domain"] == "own.ru"
+    assert change_body["source"] == "semrush"
+    assert len(change_body["items"]) == 3
+    assert change_body["summary"] == {"new": 1, "lost": 1, "rise": 1, "fall": 0}
+    assert V4_KEY not in changes.text
+    rises = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/changes",
+        params={"change": "rise"},
+    )
+    assert rises.json()["source"] == "stored"
+    assert [item["keyword"] for item in rises.json()["items"]] == ["монтаж пластиковых окон"]
+    assert rises.json()["summary"] == {"new": 1, "lost": 1, "rise": 1, "fall": 0}
+    pages_changes = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/changes",
+        params={"kind": "pages"},
+    )
+    assert pages_changes.json()["kind"] == "pages"
+    assert pages_changes.json()["source"] == "semrush"
+    assert [call[0] for call in fake.change_calls] == ["keywords", "pages"]
+
+
+async def test_gap_pages_url_keywords_and_changes_validate_input(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = await _project(auth_client)
+    no_site_id = await _project(auth_client, name="Без сайта", site_url=None)
+    await _configure_v4(database, settings)
+    fake = FakeSemrush()
+    _patch_factory(monkeypatch, fake)
+
+    bad_gap_limit = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru", "limit": 501},
+    )
+    bad_gap_offset = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru", "offset": -1},
+    )
+    bad_gap_type = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru", "gap_type": "weird"},
+    )
+    bad_gap_month = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru", "month": "2026-13"},
+    )
+    missing_competitor = await auth_client.get(f"/api/projects/{project_id}/semrush/gap")
+    no_site = await auth_client.get(
+        f"/api/projects/{no_site_id}/semrush/gap",
+        params={"competitor": "competitor.ru"},
+    )
+    bad_pages_limit = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/domains/own.ru/pages",
+        params={"limit": 0},
+    )
+    bad_url = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/url-keywords",
+        params={"url": "not-a-url"},
+    )
+    bad_kind = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/changes",
+        params={"kind": "weird"},
+    )
+    bad_change = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/changes",
+        params={"change": "up"},
+    )
+    bad_changes_limit = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/changes",
+        params={"limit": 501},
+    )
+
+    for response in (
+        bad_gap_limit,
+        bad_gap_offset,
+        bad_gap_type,
+        bad_gap_month,
+        missing_competitor,
+        no_site,
+        bad_pages_limit,
+        bad_url,
+        bad_kind,
+        bad_change,
+        bad_changes_limit,
+    ):
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_failed"
+    assert fake.gap_calls == []
+    assert fake.page_calls == []
+    assert fake.url_keyword_calls == []
+    assert fake.change_calls == []
+
+
+async def test_gap_provider_error_returns_502_without_secret(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure_v4(database, settings)
+    fake = FakeSemrush(
+        insights_error=ProviderError(
+            ProviderKind.AUTH,
+            f"Неверный ключ SemRush {V4_KEY}",
+            provider="semrush",
+        )
+    )
+    _patch_factory(monkeypatch, fake)
+
+    response = await auth_client.get(
+        f"/api/projects/{project_id}/semrush/gap",
+        params={"competitor": "competitor.ru"},
+    )
+    assert response.status_code == 502
+    body = response.json()
+    assert body["error"]["code"] == "provider_error"
+    assert body["error"]["details"] == {"provider": "semrush", "code": "auth"}
+    assert V4_KEY not in response.text

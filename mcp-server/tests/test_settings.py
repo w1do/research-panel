@@ -418,3 +418,74 @@ async def test_competitor_descriptions_do_not_promise_blocking(server_url: str) 
     assert "duplicates" in add_description
     assert "invalid" in add_description
     assert "10–30" in add_description or "10-30" in add_description
+
+
+async def test_semrush_v4_fields_are_masked_saved_and_cleared(
+    server_url: str,
+    caplog: Any,
+) -> None:
+    caplog.set_level(logging.INFO, logger=CALL_LOGGER_NAME)
+    v4_key = "v4-live-secret-9876"
+    async with mcp_client(server_url) as session:
+        updated = await call_tool(
+            session,
+            "update_service_settings",
+            {
+                "service": "semrush",
+                "api_key_v4": v4_key,
+                "api_version": "v4",
+            },
+        )
+        fetched = await call_tool(session, "get_service_settings", {"service": "semrush"})
+        cleared = await call_tool(
+            session,
+            "update_service_settings",
+            {"service": "semrush", "clear_api_key_v4": True, "api_version": "auto"},
+        )
+        conflict = await session.call_tool(
+            "update_service_settings",
+            {"service": "semrush", "api_key_v4": v4_key, "clear_api_key_v4": True},
+        )
+
+    assert updated["has_key_v4"] is True
+    assert updated["api_key_v4_masked"]
+    assert updated["api_version"] == "v4"
+    assert updated["configured"] is True
+    assert v4_key not in json.dumps(updated)
+    assert fetched["has_key_v4"] is True
+    assert fetched["api_version"] == "v4"
+    assert v4_key not in json.dumps(fetched)
+    assert cleared["has_key_v4"] is False
+    assert cleared["api_key_v4_masked"] is None
+    assert cleared["api_version"] == "auto"
+    assert cleared["configured"] is False
+    assert conflict.isError
+    assert "validation_failed:" in text_of(conflict)
+    assert v4_key not in caplog.text
+    records = _call_records(caplog, "update_service_settings")
+    assert any("api_key_v4_set=true" in record.getMessage() for record in records)
+    assert any("api_version=v4" in record.getMessage() for record in records)
+
+
+async def test_test_service_connection_accepts_v4_overrides(
+    server_url: str,
+    monkeypatch: Any,
+) -> None:
+    _patch_check_provider(monkeypatch, CheckResult(status="ok", message="Ключ SemRush v4 принят"))
+    v4_key = "v4-override-secret"
+    async with mcp_client(server_url) as session:
+        check = await call_tool(
+            session,
+            "test_service_connection",
+            {
+                "service": "semrush",
+                "api_key_v4": v4_key,
+                "api_version": "v4",
+            },
+        )
+        row = await call_tool(session, "get_service_settings", {"service": "semrush"})
+
+    assert check["status"] == "ok"
+    assert check["message"] == "Ключ SemRush v4 принят"
+    assert row["has_key_v4"] is False
+    assert v4_key not in json.dumps([check, row])

@@ -1,0 +1,28 @@
+{
+  "meta": {
+    "request_id": "changes-pages-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "month": "2026-12",
+    "limit": 100,
+    "offset": 0,
+    "url": "example.ru",
+    "scope": "ROOT_DOMAIN"
+  },
+  "data": [
+    {
+      "url": "https://example.ru/okna",
+      "position": 4,
+      "position_previous": 9,
+      "change": "RISE"
+    },
+    {
+      "url": "https://example.ru/montazh",
+      "position": 15,
+      "position_previous": null,
+      "change": null
+    }
+  ]
+}

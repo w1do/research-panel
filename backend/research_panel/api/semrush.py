@@ -12,11 +12,18 @@ from research_panel.api.errors import (
     VALIDATION_RESPONSE,
 )
 from research_panel.schemas.semrush import (
+    ChangesKind,
     DomainBacklinksRead,
     DomainOverviewRead,
+    DomainPagesRead,
+    GapKind,
+    KeywordGapRead,
     KeywordMetricsRead,
     KeywordMetricsRequest,
+    PositionChangesRead,
+    PositionChangeType,
     SerpFeaturesRead,
+    UrlKeywordsRead,
 )
 from research_panel.services.factory import build_services
 
@@ -203,6 +210,238 @@ async def serp_features(
         project_id,
         keyword=keyword,
         limit=limit,
+        month=month,
+        refresh=refresh,
+    )
+
+
+@router.get(
+    "/{project_id}/semrush/gap",
+    response_model=KeywordGapRead,
+    summary="Keyword Gap с конкурентом",
+    response_description="Строки разрывов ключей между своим сайтом и конкурентом.",
+    description=(
+        "Возвращает Keyword Gap из SemRush v4. Свой домен берётся из `site_url` проекта, домен "
+        "конкурента обязателен. По умолчанию запрашивается только тип `missing`; допустимы "
+        "`missing`, `weak`, `strong`, `common`. Результат сохраняется в `semrush_insights` (kind "
+        "`gap`) и отдаётся из сохранённого без units, пока свеж и совпадает с запрошенными "
+        "параметрами; `refresh=true` обновляет данные. `dry_run=true` не вызывает провайдера и "
+        "возвращает оценку расхода `limit × 20` units. При выключенном модуле вернётся `422` с "
+        "кодом `module_not_available`, при ошибке провайдера — `502` с кодом `provider_error`. "
+        "Требует авторизации администратора."
+    ),
+    responses={
+        401: UNAUTHORIZED_RESPONSE,
+        404: NOT_FOUND_RESPONSE,
+        422: VALIDATION_RESPONSE,
+        502: UPSTREAM_RESPONSE,
+    },
+)
+async def keyword_gap(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+    competitor: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=255,
+            description="Домен конкурента без схемы; нормализуется.",
+            examples=["competitor.ru"],
+        ),
+    ],
+    gap_type: Annotated[
+        GapKind,
+        Query(description="Тип разрыва: missing, weak, strong или common."),
+    ] = "missing",
+    limit: Annotated[
+        int,
+        Query(ge=1, le=500, description="Сколько строк запросить, от 1 до 500."),
+    ] = 50,
+    offset: Annotated[
+        int,
+        Query(ge=0, description="Смещение по строкам для пагинации."),
+    ] = 0,
+    month: MonthQuery = None,
+    refresh: RefreshQuery = False,
+    dry_run: Annotated[
+        bool,
+        Query(description="true — оценить расход без обращения к SemRush."),
+    ] = False,
+) -> KeywordGapRead:
+    return await build_services(session, settings).semrush.get_keyword_gap(
+        project_id,
+        competitor=competitor,
+        gap_type=gap_type,
+        limit=limit,
+        offset=offset,
+        month=month,
+        refresh=refresh,
+        dry_run=dry_run,
+    )
+
+
+@router.get(
+    "/{project_id}/semrush/domains/{domain}/pages",
+    response_model=DomainPagesRead,
+    summary="Страницы домена",
+    response_description="Страницы домена с органическими позициями, трафиком и интентами.",
+    description=(
+        "Возвращает страницы домена из SemRush v4. Без `domain` берётся домен из `site_url` "
+        "проекта. Результат сохраняется в `semrush_insights` (kind `pages`) и используется для "
+        "сопоставления кластеров существующим страницам и подсказок перелинковки в брифе. "
+        "Свежие сохранённые строки отдаются без units; `refresh=true` обновляет данные. При "
+        "выключенном модуле вернётся `422` с кодом `module_not_available`, при ошибке "
+        "провайдера — `502` с кодом `provider_error`. Требует авторизации администратора."
+    ),
+    responses={
+        401: UNAUTHORIZED_RESPONSE,
+        404: NOT_FOUND_RESPONSE,
+        422: VALIDATION_RESPONSE,
+        502: UPSTREAM_RESPONSE,
+    },
+)
+async def domain_pages(
+    project_id: ProjectId,
+    domain: DomainPath,
+    session: SessionDep,
+    settings: SettingsDep,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=500, description="Сколько страниц запросить, от 1 до 500."),
+    ] = 100,
+    offset: Annotated[
+        int,
+        Query(ge=0, description="Смещение по строкам для пагинации."),
+    ] = 0,
+    month: MonthQuery = None,
+    refresh: RefreshQuery = False,
+) -> DomainPagesRead:
+    return await build_services(session, settings).semrush.get_domain_pages(
+        project_id,
+        domain=domain,
+        limit=limit,
+        offset=offset,
+        month=month,
+        refresh=refresh,
+    )
+
+
+@router.get(
+    "/{project_id}/semrush/url-keywords",
+    response_model=UrlKeywordsRead,
+    summary="Ключи URL",
+    response_description="Ключи страницы с позициями, частотностью, Kd, интентами и трафиком.",
+    description=(
+        "Возвращает ключи конкретного URL из SemRush v4 (scope PAGE). URL обязателен и "
+        "нормализуется; невалидный адрес даёт `422 validation_failed`. Результат сохраняется в "
+        "`semrush_insights` (kind `url_keywords`) и используется в брифе при переданном "
+        "`target_url` и для признака каннибализации кластера. Свежие сохранённые строки отдаются "
+        "без units; `refresh=true` обновляет данные. При выключенном модуле вернётся `422` с "
+        "кодом `module_not_available`, при ошибке провайдера — `502` с кодом `provider_error`. "
+        "Требует авторизации администратора."
+    ),
+    responses={
+        401: UNAUTHORIZED_RESPONSE,
+        404: NOT_FOUND_RESPONSE,
+        422: VALIDATION_RESPONSE,
+        502: UPSTREAM_RESPONSE,
+    },
+)
+async def url_keywords(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+    url: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=2000,
+            description="Абсолютный URL http(s); нормализуется.",
+            examples=["https://own.ru/uslugi/okna"],
+        ),
+    ],
+    limit: Annotated[
+        int,
+        Query(ge=1, le=500, description="Сколько строк запросить, от 1 до 500."),
+    ] = 100,
+    offset: Annotated[
+        int,
+        Query(ge=0, description="Смещение по строкам для пагинации."),
+    ] = 0,
+    month: MonthQuery = None,
+    refresh: RefreshQuery = False,
+) -> UrlKeywordsRead:
+    return await build_services(session, settings).semrush.get_url_keywords(
+        project_id,
+        url=url,
+        limit=limit,
+        offset=offset,
+        month=month,
+        refresh=refresh,
+    )
+
+
+@router.get(
+    "/{project_id}/semrush/changes",
+    response_model=PositionChangesRead,
+    summary="Изменения позиций",
+    response_description="Новые, потерянные, выросшие и упавшие позиции со сводкой по типам.",
+    description=(
+        "Возвращает изменения позиций ключей или страниц домена из SemRush v4. `kind` — "
+        "`keywords` или `pages`, `change` — `new`, `lost`, `rise` или `fall` (без значения — все "
+        "типы). Домен по умолчанию берётся из `site_url` проекта. Результат сохраняется в "
+        "`semrush_insights` (kind `changes_keywords` или `changes_pages`) и используется для "
+        "быстрых побед 8–20 в анализе. Свежие сохранённые строки отдаются без units; "
+        "`refresh=true` обновляет данные. При выключенном модуле вернётся `422` с кодом "
+        "`module_not_available`, при ошибке провайдера — `502` с кодом `provider_error`. Требует "
+        "авторизации администратора."
+    ),
+    responses={
+        401: UNAUTHORIZED_RESPONSE,
+        404: NOT_FOUND_RESPONSE,
+        422: VALIDATION_RESPONSE,
+        502: UPSTREAM_RESPONSE,
+    },
+)
+async def position_changes(
+    project_id: ProjectId,
+    session: SessionDep,
+    settings: SettingsDep,
+    kind: Annotated[
+        ChangesKind,
+        Query(description="Что сравнивать: keywords или pages."),
+    ] = "keywords",
+    change: Annotated[
+        PositionChangeType | None,
+        Query(description="Фильтр по типу изменения: new, lost, rise или fall."),
+    ] = None,
+    domain: Annotated[
+        str | None,
+        Query(
+            max_length=255,
+            description="Домен или URL; null — домен из site_url проекта.",
+            examples=["own.ru"],
+        ),
+    ] = None,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=500, description="Сколько строк запросить, от 1 до 500."),
+    ] = 100,
+    offset: Annotated[
+        int,
+        Query(ge=0, description="Смещение по строкам для пагинации."),
+    ] = 0,
+    month: MonthQuery = None,
+    refresh: RefreshQuery = False,
+) -> PositionChangesRead:
+    return await build_services(session, settings).semrush.get_position_changes(
+        project_id,
+        kind=kind,
+        change=change,
+        domain=domain,
+        limit=limit,
+        offset=offset,
         month=month,
         refresh=refresh,
     )

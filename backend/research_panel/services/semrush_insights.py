@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Literal, NoReturn, TypeVar
+from typing import Any, Literal, NoReturn, TypeVar, cast
+from urllib.parse import urlsplit
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,10 +28,14 @@ from research_panel.modules.manifest import Capability, get_manifest, normalize_
 from research_panel.providers.base import (
     DomainBacklinksData,
     DomainMetricData,
+    DomainPageData,
+    KeywordGapData,
     KeywordMetricData,
+    PositionChangeData,
     ProviderError,
     SemrushProviderProtocol,
     SerpResultData,
+    UrlKeywordData,
 )
 from research_panel.providers.breaker import (
     CooldownActive,
@@ -48,13 +53,25 @@ from research_panel.repositories.semrush import (
     SemrushInsightRepository,
 )
 from research_panel.schemas.semrush import (
+    ChangesKind,
     DomainBacklinksRead,
     DomainMetricRead,
     DomainOverviewRead,
+    DomainPageRead,
+    DomainPagesRead,
+    GapKind,
+    KeywordGapItemRead,
+    KeywordGapRead,
     KeywordMetricRead,
     KeywordMetricsRead,
+    PositionChangeRead,
+    PositionChangesRead,
+    PositionChangeSummaryRead,
+    PositionChangeType,
     SerpFeaturesRead,
     SerpResultRead,
+    UrlKeywordRead,
+    UrlKeywordsRead,
 )
 from research_panel.services.analysis import keyword_norm
 from research_panel.services.competitor_discovery import normalize_domain
@@ -66,7 +83,28 @@ SEMRUSH_V4_METRICS_BATCH = 100
 MAX_DOMAIN_MONTHS = 24
 MAX_SERP_LIMIT = 100
 DEFAULT_SERP_LIMIT = 10
+MAX_INSIGHTS_LIMIT = 500
+DEFAULT_GAP_LIMIT = 50
+DEFAULT_PAGES_LIMIT = 100
+DEFAULT_URL_KEYWORDS_LIMIT = 100
+DEFAULT_CHANGES_LIMIT = 100
 SERP_INSIGHT_KIND = "serp_results"
+GAP_INSIGHT_KIND = "gap"
+PAGES_INSIGHT_KIND = "pages"
+URL_KEYWORDS_INSIGHT_KIND = "url_keywords"
+CHANGES_KEYWORDS_INSIGHT_KIND = "changes_keywords"
+CHANGES_PAGES_INSIGHT_KIND = "changes_pages"
+INSIGHT_KINDS = (
+    GAP_INSIGHT_KIND,
+    PAGES_INSIGHT_KIND,
+    URL_KEYWORDS_INSIGHT_KIND,
+    CHANGES_KEYWORDS_INSIGHT_KIND,
+    CHANGES_PAGES_INSIGHT_KIND,
+    SERP_INSIGHT_KIND,
+)
+GAP_KINDS = frozenset({"missing", "weak", "strong", "common"})
+CHANGE_KINDS = frozenset({"new", "lost", "rise", "fall"})
+PAGE_URL_MAX_LENGTH = 2000
 MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 PAA_MARKERS = frozenset({"paa", "people_also_ask", "people-also-ask"})
 AI_OVERVIEW_MARKERS = frozenset({"ai_overview", "ai-overview"})
@@ -416,6 +454,374 @@ class SemRushInsightsService:
             if owned:
                 await providers.aclose()
 
+    async def get_keyword_gap(
+        self,
+        project_id: int,
+        *,
+        competitor: str | None,
+        gap_type: str = "missing",
+        limit: int = DEFAULT_GAP_LIMIT,
+        offset: int = 0,
+        month: str | None = None,
+        refresh: bool = False,
+        dry_run: bool = False,
+    ) -> KeywordGapRead:
+        project = await self._require_project(project_id)
+        await self._require_insights_config()
+        _validate_limit_offset(limit, offset)
+        normalized_type = str(gap_type or "").strip().casefold()
+        if normalized_type not in GAP_KINDS:
+            message = "gap_type должен быть одним из: missing, weak, strong, common"
+            raise ValidationFailed(message)
+        own_domain = _resolve_domain(project, None)
+        if competitor is None or not str(competitor).strip():
+            message = "Укажите домен конкурента"
+            raise ValidationFailed(message)
+        resolved_competitor = _resolve_domain(project, competitor)
+        effective_month = _month_value(month)
+        rate = await self._operation_rate("v4_keyword_gap", 20.0)
+        if dry_run:
+            return KeywordGapRead(
+                competitor=resolved_competitor,
+                own_domain=own_domain,
+                gap_type=cast(GapKind, normalized_type),
+                month=effective_month,
+                limit=limit,
+                offset=offset,
+                dry_run=True,
+                estimated_units=rate * limit,
+                source="stored",
+                total=limit,
+            )
+        ttl = self._settings.provider_cache_ttl_seconds
+        row = await self._insights.get(project.id, GAP_INSIGHT_KIND, resolved_competitor)
+        if (
+            row is not None
+            and not refresh
+            and _is_fresh(row.fetched_at, ttl)
+            and _payload_usable(
+                row.payload,
+                month=effective_month,
+                limit=limit,
+                offset=offset,
+                filters={"gap_type": normalized_type, "own_domain": own_domain},
+            )
+        ):
+            return _keyword_gap_read(row, limit=limit, offset=offset, source="stored")
+        providers, provider, owned = await self._insights_provider_set(project.id)
+        try:
+            region = resolve_region(project.region, project.city)
+            rows, error = await self._invoke(
+                providers,
+                provider.keyword_gap(
+                    resolved_competitor,
+                    own_domain,
+                    database=region.semrush_database,
+                    gap_type=normalized_type,
+                    limit=limit,
+                    offset=offset,
+                    month=effective_month,
+                    device=project.device.value,
+                ),
+            )
+            if error is not None:
+                await self._raise_upstream(error)
+            items = [
+                _gap_item_payload(item)
+                for item in (rows or [])
+                if item.gap_type.casefold() == normalized_type
+            ]
+            now = datetime.now(tz=UTC)
+            payload = {
+                "competitor": resolved_competitor,
+                "own_domain": own_domain,
+                "gap_type": normalized_type,
+                "month": effective_month,
+                "limit": limit,
+                "offset": offset,
+                "total": None,
+                "items": items,
+            }
+            saved = await self._save_insight(
+                project.id,
+                GAP_INSIGHT_KIND,
+                resolved_competitor,
+                payload,
+                now,
+            )
+            return _keyword_gap_read(saved, limit=limit, offset=offset, source="semrush")
+        finally:
+            if owned:
+                await providers.aclose()
+
+    async def get_domain_pages(
+        self,
+        project_id: int,
+        *,
+        domain: str | None = None,
+        limit: int = DEFAULT_PAGES_LIMIT,
+        offset: int = 0,
+        month: str | None = None,
+        refresh: bool = False,
+    ) -> DomainPagesRead:
+        project = await self._require_project(project_id)
+        await self._require_insights_config()
+        _validate_limit_offset(limit, offset)
+        resolved = _resolve_domain(project, domain)
+        effective_month = _month_value(month)
+        ttl = self._settings.provider_cache_ttl_seconds
+        row = await self._insights.get(project.id, PAGES_INSIGHT_KIND, resolved)
+        if (
+            row is not None
+            and not refresh
+            and _is_fresh(row.fetched_at, ttl)
+            and _payload_usable(
+                row.payload,
+                month=effective_month,
+                limit=limit,
+                offset=offset,
+                filters={"domain": resolved},
+            )
+        ):
+            return _domain_pages_read(
+                row,
+                resolved,
+                effective_month,
+                limit,
+                offset,
+                source="stored",
+            )
+        providers, provider, owned = await self._insights_provider_set(project.id)
+        try:
+            region = resolve_region(project.region, project.city)
+            rows, error = await self._invoke(
+                providers,
+                provider.domain_pages(
+                    resolved,
+                    database=region.semrush_database,
+                    limit=limit,
+                    offset=offset,
+                    month=effective_month,
+                    device=project.device.value,
+                ),
+            )
+            if error is not None:
+                await self._raise_upstream(error)
+            now = datetime.now(tz=UTC)
+            payload = {
+                "domain": resolved,
+                "month": effective_month,
+                "limit": limit,
+                "offset": offset,
+                "total": None,
+                "items": [_domain_page_payload(item) for item in rows or []],
+            }
+            saved = await self._save_insight(
+                project.id,
+                PAGES_INSIGHT_KIND,
+                resolved,
+                payload,
+                now,
+            )
+            return _domain_pages_read(
+                saved,
+                resolved,
+                effective_month,
+                limit,
+                offset,
+                source="semrush",
+            )
+        finally:
+            if owned:
+                await providers.aclose()
+
+    async def get_url_keywords(
+        self,
+        project_id: int,
+        *,
+        url: str,
+        limit: int = DEFAULT_URL_KEYWORDS_LIMIT,
+        offset: int = 0,
+        month: str | None = None,
+        refresh: bool = False,
+    ) -> UrlKeywordsRead:
+        project = await self._require_project(project_id)
+        await self._require_insights_config()
+        _validate_limit_offset(limit, offset)
+        normalized_url = normalize_page_url(url)
+        effective_month = _month_value(month)
+        ttl = self._settings.provider_cache_ttl_seconds
+        row = await self._insights.get(project.id, URL_KEYWORDS_INSIGHT_KIND, normalized_url)
+        if (
+            row is not None
+            and not refresh
+            and _is_fresh(row.fetched_at, ttl)
+            and _payload_usable(
+                row.payload,
+                month=effective_month,
+                limit=limit,
+                offset=offset,
+                filters={"url": normalized_url},
+            )
+        ):
+            return _url_keywords_read(
+                row,
+                normalized_url,
+                effective_month,
+                limit,
+                offset,
+                source="stored",
+            )
+        providers, provider, owned = await self._insights_provider_set(project.id)
+        try:
+            region = resolve_region(project.region, project.city)
+            rows, error = await self._invoke(
+                providers,
+                provider.url_keywords(
+                    normalized_url,
+                    database=region.semrush_database,
+                    limit=limit,
+                    offset=offset,
+                    month=effective_month,
+                    device=project.device.value,
+                ),
+            )
+            if error is not None:
+                await self._raise_upstream(error)
+            now = datetime.now(tz=UTC)
+            payload = {
+                "url": normalized_url,
+                "month": effective_month,
+                "limit": limit,
+                "offset": offset,
+                "total": None,
+                "items": [_url_keyword_payload(item) for item in rows or []],
+            }
+            saved = await self._save_insight(
+                project.id,
+                URL_KEYWORDS_INSIGHT_KIND,
+                normalized_url,
+                payload,
+                now,
+            )
+            return _url_keywords_read(
+                saved,
+                normalized_url,
+                effective_month,
+                limit,
+                offset,
+                source="semrush",
+            )
+        finally:
+            if owned:
+                await providers.aclose()
+
+    async def get_position_changes(
+        self,
+        project_id: int,
+        *,
+        kind: str = "keywords",
+        change: str | None = None,
+        domain: str | None = None,
+        limit: int = DEFAULT_CHANGES_LIMIT,
+        offset: int = 0,
+        month: str | None = None,
+        refresh: bool = False,
+    ) -> PositionChangesRead:
+        project = await self._require_project(project_id)
+        await self._require_insights_config()
+        _validate_limit_offset(limit, offset)
+        normalized_kind = str(kind or "").strip().casefold()
+        if normalized_kind not in {"keywords", "pages"}:
+            message = "kind должен быть keywords или pages"
+            raise ValidationFailed(message)
+        normalized_change: str | None = None
+        if change is not None:
+            normalized_change = str(change).strip().casefold()
+            if normalized_change not in CHANGE_KINDS:
+                message = "change должен быть одним из: new, lost, rise, fall"
+                raise ValidationFailed(message)
+        resolved = _resolve_domain(project, domain)
+        effective_month = _month_value(month)
+        insight_kind = (
+            CHANGES_PAGES_INSIGHT_KIND if normalized_kind == "pages" else CHANGES_KEYWORDS_INSIGHT_KIND
+        )
+        ttl = self._settings.provider_cache_ttl_seconds
+        row = await self._insights.get(project.id, insight_kind, resolved)
+        if (
+            row is not None
+            and not refresh
+            and _is_fresh(row.fetched_at, ttl)
+            and _payload_usable(
+                row.payload,
+                month=effective_month,
+                limit=limit,
+                offset=offset,
+                filters={"kind": normalized_kind, "domain": resolved},
+            )
+        ):
+            return _position_changes_read(
+                row,
+                normalized_kind,
+                resolved,
+                normalized_change,
+                effective_month,
+                limit,
+                offset,
+                source="stored",
+            )
+        providers, provider, owned = await self._insights_provider_set(project.id)
+        try:
+            region = resolve_region(project.region, project.city)
+            rows, error = await self._invoke(
+                providers,
+                provider.position_changes(
+                    normalized_kind,
+                    resolved,
+                    database=region.semrush_database,
+                    change=None,
+                    limit=limit,
+                    offset=offset,
+                    month=effective_month,
+                    device=project.device.value,
+                ),
+            )
+            if error is not None:
+                await self._raise_upstream(error)
+            items = [_position_change_payload(item) for item in rows or []]
+            summary = _change_summary(items)
+            now = datetime.now(tz=UTC)
+            payload = {
+                "kind": normalized_kind,
+                "domain": resolved,
+                "month": effective_month,
+                "limit": limit,
+                "offset": offset,
+                "total": None,
+                "summary": summary,
+                "items": items,
+            }
+            saved = await self._save_insight(
+                project.id,
+                insight_kind,
+                resolved,
+                payload,
+                now,
+            )
+            return _position_changes_read(
+                saved,
+                normalized_kind,
+                resolved,
+                normalized_change,
+                effective_month,
+                limit,
+                offset,
+                source="semrush",
+            )
+        finally:
+            if owned:
+                await providers.aclose()
+
     async def _resolve_metrics_keywords(
         self,
         project: Project,
@@ -494,6 +900,49 @@ class SemRushInsightsService:
             if manifest.id is ServiceName.SEMRUSH and isinstance(provider, SemrushProviderProtocol):
                 return provider
         return None
+
+    async def _insights_provider_set(
+        self,
+        project_id: int,
+    ) -> tuple[ProviderSet, SemrushProviderProtocol, bool]:
+        providers, owned = await self._open_providers(project_id)
+        try:
+            await self._raise_if_paused(providers)
+            provider = self._insights_provider(providers)
+            if provider is None:
+                raise ValidationFailed(
+                    "Модуль SemRush не включён или не настроен",
+                    code="module_not_available",
+                    details={"module": ServiceName.SEMRUSH.value},
+                )
+            return providers, provider, owned
+        except BaseException:
+            if owned:
+                await providers.aclose()
+            raise
+
+    async def _operation_rate(self, operation: str, default: float) -> float:
+        rates = await self._configs.provider_rates(ServiceName.SEMRUSH.value)
+        return float(rates.get(operation, default))
+
+    async def _save_insight(
+        self,
+        project_id: int,
+        kind: str,
+        subject: str,
+        payload: Mapping[str, Any],
+        fetched_at: datetime,
+    ) -> SemrushInsight:
+        row = SemrushInsight(
+            project_id=project_id,
+            kind=kind,
+            subject=subject,
+            payload=dict(payload),
+            fetched_at=fetched_at,
+        )
+        saved = await self._insights.upsert(row)
+        await self._session.commit()
+        return saved
 
     async def _raise_if_paused(self, providers: ProviderSet) -> None:
         cooldown = providers.cooldown
@@ -575,6 +1024,75 @@ def keyword_metrics_payload(rows: Sequence[KeywordMetric]) -> dict[str, dict[str
     }
 
 
+async def load_semrush_insights(
+    session: AsyncSession,
+    project_id: int,
+) -> dict[str, list[dict[str, Any]]]:
+    repository = SemrushInsightRepository(session)
+    result: dict[str, list[dict[str, Any]]] = {}
+    for kind in INSIGHT_KINDS:
+        rows = await repository.list_by_kind(project_id, kind)
+        payloads = [dict(row.payload) for row in rows if isinstance(row.payload, Mapping)]
+        if payloads:
+            result[kind] = payloads
+    return result
+
+
+async def load_url_keywords(
+    session: AsyncSession,
+    project_id: int,
+    url: str,
+) -> list[dict[str, Any]]:
+    try:
+        subject = normalize_page_url(url)
+    except ValidationFailed:
+        return []
+    row = await SemrushInsightRepository(session).get(
+        project_id,
+        URL_KEYWORDS_INSIGHT_KIND,
+        subject,
+    )
+    if row is None or not isinstance(row.payload, Mapping):
+        return []
+    items = row.payload.get("items")
+    if not isinstance(items, list):
+        return []
+    return [dict(item) for item in items if isinstance(item, Mapping)]
+
+
+def normalize_page_url(raw: str | None) -> str:
+    if raw is None:
+        message = "Укажите URL"
+        raise ValidationFailed(message)
+    text = str(raw).strip()
+    if not text:
+        message = "Укажите URL"
+        raise ValidationFailed(message)
+    if len(text) > PAGE_URL_MAX_LENGTH:
+        message = f"URL длиннее {PAGE_URL_MAX_LENGTH} символов"
+        raise ValidationFailed(message)
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError as error:
+        message = "Некорректный URL"
+        raise ValidationFailed(message) from error
+    scheme = parts.scheme.lower()
+    if scheme not in {"http", "https"} or not parts.hostname:
+        message = "Нужен абсолютный URL http(s)"
+        raise ValidationFailed(message)
+    host = parts.hostname.lower().rstrip(".")
+    if host.startswith("www."):
+        host = host.removeprefix("www.")
+    if "." not in host:
+        message = "Некорректный домен"
+        raise ValidationFailed(message)
+    path = parts.path or "/"
+    path = "/" + "/".join(segment for segment in path.split("/") if segment)
+    netloc = host if port is None else f"{host}:{port}"
+    return f"{scheme}://{netloc}{path}"
+
+
 async def attach_competitor_context(
     session: AsyncSession,
     project_id: int,
@@ -606,6 +1124,8 @@ async def attach_competitor_context(
                 entry["domain_rank"] = metric.rank
             if metric.organic_traffic is not None:
                 entry["organic_traffic"] = metric.organic_traffic
+            if metric.organic_positions is not None:
+                entry["organic_positions"] = metric.organic_positions
     return copies
 
 
@@ -927,3 +1447,297 @@ def _string_list(value: Any) -> list[str]:
         if text is not None:
             result.append(text)
     return result
+
+
+def _validate_limit_offset(limit: int, offset: int) -> None:
+    if limit < 1 or limit > MAX_INSIGHTS_LIMIT:
+        message = f"limit должен быть от 1 до {MAX_INSIGHTS_LIMIT}"
+        raise ValidationFailed(message)
+    if offset < 0:
+        message = "offset не может быть отрицательным"
+        raise ValidationFailed(message)
+
+
+def _payload_usable(
+    payload: Any,
+    *,
+    month: str,
+    limit: int,
+    offset: int,
+    filters: Mapping[str, Any],
+) -> bool:
+    if not isinstance(payload, Mapping):
+        return False
+    if payload.get("month") != month:
+        return False
+    if _optional_int(payload.get("offset")) not in {None, offset}:
+        return False
+    cached_limit = _optional_int(payload.get("limit"))
+    if cached_limit is None or cached_limit < limit:
+        return False
+    for key, value in filters.items():
+        if payload.get(key) != value:
+            return False
+    return isinstance(payload.get("items"), list)
+
+
+def _gap_item_payload(item: KeywordGapData) -> dict[str, Any]:
+    return {
+        "keyword": item.keyword,
+        "gap_type": item.gap_type,
+        "competitor_position": item.competitor_position,
+        "own_position": item.own_position,
+        "competitor_url": item.competitor_url,
+        "own_url": item.own_url,
+        "volume": item.volume,
+        "keyword_difficulty": item.keyword_difficulty,
+        "intents": list(item.intents),
+    }
+
+
+def _domain_page_payload(item: DomainPageData) -> dict[str, Any]:
+    return {
+        "url": item.url,
+        "organic_positions": item.organic_positions,
+        "organic_traffic": item.organic_traffic,
+        "traffic_percent": item.traffic_percent,
+        "intent_breakdown": dict(item.intent_breakdown),
+    }
+
+
+def _url_keyword_payload(item: UrlKeywordData) -> dict[str, Any]:
+    return {
+        "keyword": item.keyword,
+        "position": item.position,
+        "position_previous": item.position_previous,
+        "volume": item.volume,
+        "keyword_difficulty": item.keyword_difficulty,
+        "intents": list(item.intents),
+        "traffic": item.traffic,
+        "url": item.url,
+    }
+
+
+def _position_change_payload(item: PositionChangeData) -> dict[str, Any]:
+    return {
+        "keyword": item.keyword,
+        "url": item.url,
+        "position": item.position,
+        "position_previous": item.position_previous,
+        "change": item.change,
+    }
+
+
+def _change_summary(items: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    summary = {"new": 0, "lost": 0, "rise": 0, "fall": 0}
+    for item in items:
+        change = _optional_str(item.get("change"))
+        if change is not None and change in summary:
+            summary[change] += 1
+    return summary
+
+
+def _intent_counts(value: Any) -> dict[str, int]:
+    if not isinstance(value, Mapping):
+        return {}
+    result: dict[str, int] = {}
+    for key, raw in value.items():
+        name = _optional_str(key)
+        count = _optional_int(raw)
+        if name is not None and count is not None:
+            result[name.casefold()] = count
+    return result
+
+
+def _keyword_gap_read(
+    row: SemrushInsight,
+    *,
+    limit: int,
+    offset: int,
+    source: Literal["semrush", "stored"],
+) -> KeywordGapRead:
+    payload = row.payload if isinstance(row.payload, Mapping) else {}
+    raw_items = payload.get("items")
+    items: list[KeywordGapItemRead] = []
+    if isinstance(raw_items, list):
+        for raw in raw_items[:limit]:
+            if not isinstance(raw, Mapping):
+                continue
+            keyword = _optional_str(raw.get("keyword"))
+            gap_type = _optional_str(raw.get("gap_type"))
+            if keyword is None or gap_type not in GAP_KINDS:
+                continue
+            items.append(
+                KeywordGapItemRead(
+                    keyword=keyword,
+                    gap_type=cast(GapKind, gap_type),
+                    competitor_position=_optional_int(raw.get("competitor_position")),
+                    own_position=_optional_int(raw.get("own_position")),
+                    competitor_url=_optional_str(raw.get("competitor_url")),
+                    own_url=_optional_str(raw.get("own_url")),
+                    volume=_optional_int(raw.get("volume")),
+                    keyword_difficulty=_optional_int(raw.get("keyword_difficulty")),
+                    intents=_string_list(raw.get("intents")),
+                )
+            )
+    gap_value = _optional_str(payload.get("gap_type")) or "missing"
+    return KeywordGapRead(
+        competitor=_optional_str(payload.get("competitor")) or row.subject,
+        own_domain=_optional_str(payload.get("own_domain")) or "",
+        gap_type=cast(GapKind, gap_value if gap_value in GAP_KINDS else "missing"),
+        month=_optional_str(payload.get("month")) or "",
+        limit=limit,
+        offset=offset,
+        dry_run=False,
+        estimated_units=None,
+        items=items,
+        fetched_at=row.fetched_at,
+        source=source,
+        warnings=[],
+        total=_optional_int(payload.get("total")),
+    )
+
+
+def _domain_pages_read(
+    row: SemrushInsight,
+    domain: str,
+    month: str,
+    limit: int,
+    offset: int,
+    *,
+    source: Literal["semrush", "stored"],
+) -> DomainPagesRead:
+    payload = row.payload if isinstance(row.payload, Mapping) else {}
+    raw_items = payload.get("items")
+    items: list[DomainPageRead] = []
+    if isinstance(raw_items, list):
+        for raw in raw_items[:limit]:
+            if not isinstance(raw, Mapping):
+                continue
+            url = _optional_str(raw.get("url"))
+            if url is None:
+                continue
+            items.append(
+                DomainPageRead(
+                    url=url,
+                    organic_positions=_optional_int(raw.get("organic_positions")),
+                    organic_traffic=_optional_int(raw.get("organic_traffic")),
+                    traffic_percent=_optional_float(raw.get("traffic_percent")),
+                    intent_breakdown=_intent_counts(raw.get("intent_breakdown")),
+                )
+            )
+    return DomainPagesRead(
+        domain=_optional_str(payload.get("domain")) or domain,
+        month=_optional_str(payload.get("month")) or month,
+        limit=limit,
+        offset=offset,
+        items=items,
+        fetched_at=row.fetched_at,
+        source=source,
+        warnings=[],
+        total=_optional_int(payload.get("total")),
+    )
+
+
+def _url_keywords_read(
+    row: SemrushInsight,
+    url: str,
+    month: str,
+    limit: int,
+    offset: int,
+    *,
+    source: Literal["semrush", "stored"],
+) -> UrlKeywordsRead:
+    payload = row.payload if isinstance(row.payload, Mapping) else {}
+    raw_items = payload.get("items")
+    items: list[UrlKeywordRead] = []
+    if isinstance(raw_items, list):
+        for raw in raw_items[:limit]:
+            if not isinstance(raw, Mapping):
+                continue
+            keyword = _optional_str(raw.get("keyword"))
+            if keyword is None:
+                continue
+            items.append(
+                UrlKeywordRead(
+                    keyword=keyword,
+                    position=_optional_int(raw.get("position")),
+                    position_previous=_optional_int(raw.get("position_previous")),
+                    volume=_optional_int(raw.get("volume")),
+                    keyword_difficulty=_optional_int(raw.get("keyword_difficulty")),
+                    intents=_string_list(raw.get("intents")),
+                    traffic=_optional_int(raw.get("traffic")),
+                    url=_optional_str(raw.get("url")),
+                )
+            )
+    return UrlKeywordsRead(
+        url=_optional_str(payload.get("url")) or url,
+        month=_optional_str(payload.get("month")) or month,
+        limit=limit,
+        offset=offset,
+        items=items,
+        fetched_at=row.fetched_at,
+        source=source,
+        warnings=[],
+        total=_optional_int(payload.get("total")),
+    )
+
+
+def _position_changes_read(
+    row: SemrushInsight,
+    kind: str,
+    domain: str,
+    change: str | None,
+    month: str,
+    limit: int,
+    offset: int,
+    *,
+    source: Literal["semrush", "stored"],
+) -> PositionChangesRead:
+    payload = row.payload if isinstance(row.payload, Mapping) else {}
+    raw_items = payload.get("items")
+    all_items: list[dict[str, Any]] = []
+    if isinstance(raw_items, list):
+        for raw in raw_items:
+            if isinstance(raw, Mapping):
+                all_items.append(dict(raw))
+    summary = _change_summary(all_items)
+    filtered = [item for item in all_items if change is None or _optional_str(item.get("change")) == change]
+    items: list[PositionChangeRead] = []
+    for raw in filtered[:limit]:
+        change_value = _optional_str(raw.get("change"))
+        if change_value not in CHANGE_KINDS:
+            continue
+        items.append(
+            PositionChangeRead(
+                keyword=_optional_str(raw.get("keyword")),
+                url=_optional_str(raw.get("url")),
+                position=_optional_int(raw.get("position")),
+                position_previous=_optional_int(raw.get("position_previous")),
+                change=cast(PositionChangeType, change_value),
+            )
+        )
+    kind_value = _optional_str(payload.get("kind")) or kind
+    return PositionChangesRead(
+        kind=cast(ChangesKind, kind_value if kind_value in {"keywords", "pages"} else "keywords"),
+        domain=_optional_str(payload.get("domain")) or domain,
+        change=cast(PositionChangeType | None, change),
+        month=_optional_str(payload.get("month")) or month,
+        limit=limit,
+        offset=offset,
+        items=items,
+        summary=PositionChangeSummaryRead(**summary),
+        fetched_at=row.fetched_at,
+        source=source,
+        warnings=[],
+        total=_optional_int(payload.get("total")),
+    )
+
+
+def _optional_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None

@@ -205,6 +205,49 @@ class SerpResultData:
 
 
 @dataclass(frozen=True, slots=True)
+class KeywordGapData:
+    keyword: str
+    gap_type: str
+    competitor_position: int | None = None
+    own_position: int | None = None
+    competitor_url: str | None = None
+    own_url: str | None = None
+    volume: int | None = None
+    keyword_difficulty: int | None = None
+    intents: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class DomainPageData:
+    url: str
+    organic_positions: int | None = None
+    organic_traffic: int | None = None
+    traffic_percent: float | None = None
+    intent_breakdown: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class UrlKeywordData:
+    keyword: str
+    position: int | None = None
+    position_previous: int | None = None
+    volume: int | None = None
+    keyword_difficulty: int | None = None
+    intents: list[str] = field(default_factory=list)
+    traffic: int | None = None
+    url: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PositionChangeData:
+    change: str
+    keyword: str | None = None
+    url: str | None = None
+    position: int | None = None
+    position_previous: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardItem:
     """Domain position in the Keys.so keyword dashboard."""
 
@@ -401,6 +444,54 @@ class SemrushProviderProtocol(Protocol):
         month: str | None = None,
         device: str = "desktop",
     ) -> list[SerpResultData]: ...
+
+    async def keyword_gap(
+        self,
+        competitor: str,
+        own_domain: str,
+        *,
+        database: str,
+        gap_type: str = "missing",
+        limit: int = 50,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordGapData]: ...
+
+    async def domain_pages(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[DomainPageData]: ...
+
+    async def url_keywords(
+        self,
+        url: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[UrlKeywordData]: ...
+
+    async def position_changes(
+        self,
+        kind: str,
+        domain: str,
+        *,
+        database: str,
+        change: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[PositionChangeData]: ...
 
     async def check_connection(self) -> CheckResult: ...
 

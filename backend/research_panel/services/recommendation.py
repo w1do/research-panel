@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import ValidationError
@@ -24,10 +25,15 @@ from research_panel.repositories.project import ProjectRepository
 from research_panel.repositories.query import QueryRepository
 from research_panel.repositories.recommendation import RecommendationRepository
 from research_panel.repositories.run import RunRepository
+from research_panel.repositories.semrush import KeywordMetricRepository
 from research_panel.repositories.snapshot import SnapshotRepository
 from research_panel.schemas.recommendation import RecommendationPayload
 from research_panel.services.keyword_analysis import build_analysis, to_analysis_payload
-from research_panel.services.semrush_insights import attach_competitor_context
+from research_panel.services.semrush_insights import (
+    attach_competitor_context,
+    keyword_metrics_payload,
+    load_semrush_insights,
+)
 from research_panel.services.service_config import ServiceConfigService
 
 logger = get_logger(__name__)
@@ -83,15 +89,29 @@ class RecommendationService:
                 project.id,
                 [item for item in competitor_entries if isinstance(item, dict)],
             )
+        metrics = keyword_metrics_payload(
+            await KeywordMetricRepository(self._session).list_by_project(project.id)
+        )
+        insights = await load_semrush_insights(self._session, project.id)
         prompt = build_prompt(
             project,
             query_text,
             snapshot,
             language=project.language,
             snapshot_data=raw_data,
+            keyword_metrics=metrics or None,
+            semrush=insights or None,
         )
-        valid_cluster_ids = _cluster_ids(snapshot.data or {})
-        opportunity_keywords = _opportunity_keywords(snapshot.data or {})
+        valid_cluster_ids = _cluster_ids(
+            snapshot.data or {},
+            keyword_metrics=metrics or None,
+            semrush=insights or None,
+        )
+        opportunity_keywords = _opportunity_keywords(
+            snapshot.data or {},
+            keyword_metrics=metrics or None,
+            semrush=insights or None,
+        )
         started = time.monotonic()
         try:
             recommendation = await self._generate(
@@ -250,6 +270,8 @@ def build_prompt(
     *,
     language: str,
     snapshot_data: dict[str, Any] | None = None,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    semrush: Mapping[str, Any] | None = None,
 ) -> str:
     """Build a bounded Russian prompt with the collected research data."""
     data = dict(snapshot_data) if snapshot_data is not None else dict(snapshot.data or {})
@@ -274,7 +296,7 @@ def build_prompt(
         f"- Поисковик: {params.get('engine')}, устройство: {params.get('device')}",
         f"- Наш сайт: {project.site_url or 'не задан'}",
     ]
-    analysis = _analysis_payload(data)
+    analysis = _analysis_payload(data, keyword_metrics=keyword_metrics, semrush=semrush)
     lines.extend(_analysis_block(analysis))
     lines.extend(_serp_block(serp, _own_domain(data)))
     lines.extend(_competitor_block(competitors))
@@ -330,20 +352,35 @@ def build_prompt(
     return "\n".join(lines)
 
 
-def _analysis_payload(data: dict[str, Any]) -> dict[str, Any]:
+def _analysis_payload(
+    data: dict[str, Any],
+    *,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    semrush: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     raw = data.get("analysis")
-    if isinstance(raw, dict) and raw.get("keywords"):
+    if isinstance(raw, dict) and raw.get("keywords") and not keyword_metrics and not semrush:
         return raw
-    return to_analysis_payload(build_analysis(data))
+    return to_analysis_payload(build_analysis(data, keyword_metrics=keyword_metrics, semrush=semrush))
 
 
-def _cluster_ids(data: dict[str, Any]) -> set[str]:
-    analysis = _analysis_payload(data)
+def _cluster_ids(
+    data: dict[str, Any],
+    *,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    semrush: Mapping[str, Any] | None = None,
+) -> set[str]:
+    analysis = _analysis_payload(data, keyword_metrics=keyword_metrics, semrush=semrush)
     return {str(item.get("id")) for item in analysis.get("clusters") or [] if item.get("id")}
 
 
-def _opportunity_keywords(data: dict[str, Any]) -> set[str]:
-    analysis = _analysis_payload(data)
+def _opportunity_keywords(
+    data: dict[str, Any],
+    *,
+    keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
+    semrush: Mapping[str, Any] | None = None,
+) -> set[str]:
+    analysis = _analysis_payload(data, keyword_metrics=keyword_metrics, semrush=semrush)
     return {
         str(item.get("keyword")).casefold()
         for item in analysis.get("opportunities") or []
@@ -456,6 +493,18 @@ def _analysis_block(analysis: dict[str, Any]) -> list[str]:
         lines.append("Покрытие конкурентов (ключ → позиции):")
         for row in rows[:5]:
             lines.append(f"  - {row.get('keyword')}: {row.get('positions')}")
+    quick_wins = analysis.get("quick_wins") or []
+    if quick_wins:
+        lines.append("Быстрые победы 8–20:")
+        for item in quick_wins[:20]:
+            previous = item.get("position_previous")
+            volume = item.get("volume")
+            lines.append(
+                f"  - {item.get('keyword')} (позиция {item.get('position') or '—'}, "
+                f"было {previous if previous is not None else '—'}, "
+                f"объём {volume if volume is not None else '—'}, "
+                f"URL {item.get('url') or '—'})"
+            )
     return lines
 
 
@@ -531,6 +580,8 @@ def _competitor_block(competitors: list[dict[str, Any]]) -> list[str]:
             extras.append(f"рейтинг домена {entry.get('domain_rank')}")
         if entry.get("organic_traffic") is not None:
             extras.append(f"органический трафик домена {entry.get('organic_traffic')}")
+        if entry.get("organic_positions") is not None:
+            extras.append(f"органических позиций {entry.get('organic_positions')}")
         extra = f"; {', '.join(extras)}" if extras else ""
         lines.append(
             f"- {entry.get('domain')} (позиция {entry.get('position') or '—'}{extra}): "

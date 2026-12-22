@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "request_id": "pages-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "month": "2026-12",
+    "limit": 100,
+    "offset": 0,
+    "url": "example.ru",
+    "scope": "ROOT_DOMAIN"
+  },
+  "data": [
+    {
+      "url": "https://example.ru/okna",
+      "organic_positions": 120,
+      "organic_traffic": 2500,
+      "traffic_percent": 12.5,
+      "intent_breakdown": {
+        "COMMERCIAL": 4,
+        "INFORMATIONAL": 1
+      }
+    },
+    {
+      "url": "https://example.ru/montazh",
+      "organic_positions": 45,
+      "organic_traffic": 900,
+      "traffic_percent": 4.5,
+      "intent_breakdown": {
+        "COMMERCIAL": 2
+      }
+    }
+  ]
+}

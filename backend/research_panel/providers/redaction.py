@@ -9,6 +9,7 @@ from typing import Any
 SENSITIVE_KEYS = frozenset(
     {
         "api_key",
+        "api_key_v4",
         "apikey",
         "api-key",
         "key",

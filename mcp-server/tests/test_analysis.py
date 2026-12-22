@@ -199,7 +199,66 @@ async def test_get_run_analysis_returns_all_sections(
     assert analysis["serp_patterns"]["top_size"] == 10
     assert analysis["coverage_matrix"]["domains"] == ["alpha1.ru", "beta.ru"]
     assert len(analysis["coverage_matrix"]["rows"]) == len(analysis["keywords"])
+    assert analysis["quick_wins"] == []
     assert analysis["truncated"] == {}
+
+
+async def test_get_run_analysis_includes_quick_wins_from_saved_changes(
+    server_url: str,
+    database: Database,
+) -> None:
+    from datetime import UTC, datetime
+
+    from research_panel.models.semrush import SemrushInsight
+
+    project_id, run_id = await _seed_analysis_run(database)
+    async with database.session() as db:
+        await db.merge(
+            SemrushInsight(
+                project_id=project_id,
+                kind="changes_keywords",
+                subject="own.ru",
+                payload={
+                    "kind": "keywords",
+                    "domain": "own.ru",
+                    "month": "2026-12",
+                    "limit": 100,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "keyword": "пластиковые окна",
+                            "url": "https://own.ru/okna",
+                            "position": 12,
+                            "position_previous": 18,
+                            "change": "rise",
+                        },
+                        {
+                            "keyword": "монтаж пластиковых окон",
+                            "url": "https://own.ru/montazh",
+                            "position": 9,
+                            "position_previous": None,
+                            "change": "new",
+                        },
+                    ],
+                },
+                fetched_at=datetime.now(tz=UTC),
+            )
+        )
+        await db.commit()
+    async with mcp_client(server_url) as session:
+        result = await call_tool(
+            session,
+            "get_run_analysis",
+            {"run_id": run_id, "sections": ["quick_wins"]},
+        )
+
+    assert "keywords" not in result
+    assert [item["keyword"] for item in result["quick_wins"]] == [
+        "пластиковые окна",
+        "монтаж пластиковых окон",
+    ]
+    assert result["quick_wins"][0]["position"] == 12
+    assert result["quick_wins"][0]["url"] == "https://own.ru/okna"
 
 
 async def test_get_run_analysis_selects_sections_and_limits_rows(

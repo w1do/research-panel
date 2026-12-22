@@ -193,6 +193,34 @@ async def test_generate_content_brief_unknown_cluster(
     assert "Кластер cluster-404 не найден" in text
 
 
+async def test_generate_content_brief_accepts_target_url(
+    server_url: str,
+    database: Database,
+    backend_settings: Settings,
+) -> None:
+    run_id = await _seed_analysis_run(database, backend_settings)
+    async with mcp_client(server_url) as session:
+        brief = await call_tool(
+            session,
+            "generate_content_brief",
+            {
+                "run_id": run_id,
+                "target_url": "https://own.ru/uslugi/okna",
+            },
+        )
+        invalid = await session.call_tool(
+            "generate_content_brief",
+            {
+                "run_id": run_id,
+                "target_url": "/okna",
+            },
+        )
+
+    assert brief["status"] == "pending"
+    assert invalid.isError
+    assert "validation_failed:" in text_of(invalid)
+
+
 async def test_generate_content_brief_requires_snapshot(
     server_url: str,
     database: Database,

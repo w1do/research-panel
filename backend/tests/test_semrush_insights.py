@@ -13,10 +13,14 @@ from research_panel.models.enums import ServiceName
 from research_panel.providers.base import (
     DomainBacklinksData,
     DomainMetricData,
+    DomainPageData,
+    KeywordGapData,
     KeywordMetricData,
+    PositionChangeData,
     ProviderError,
     ProviderKind,
     SerpResultData,
+    UrlKeywordData,
 )
 from research_panel.providers.breaker import ProviderCooldown
 from research_panel.providers.cache import MemoryCache
@@ -246,6 +250,10 @@ async def test_module_disabled_raises_without_provider_calls(
             lambda: service.get_domain_overview(project_id, domain="competitor.ru"),
             lambda: service.get_domain_backlinks(project_id, domain="competitor.ru"),
             lambda: service.get_serp_features(project_id),
+            lambda: service.get_keyword_gap(project_id, competitor="competitor.ru"),
+            lambda: service.get_domain_pages(project_id),
+            lambda: service.get_url_keywords(project_id, url="https://own.ru/okna"),
+            lambda: service.get_position_changes(project_id),
         ):
             with pytest.raises(ValidationFailed) as error:
                 await call()
@@ -256,6 +264,10 @@ async def test_module_disabled_raises_without_provider_calls(
     assert fake.summary_calls == []
     assert fake.backlinks_calls == []
     assert fake.serp_calls == []
+    assert fake.gap_calls == []
+    assert fake.page_calls == []
+    assert fake.url_keyword_calls == []
+    assert fake.change_calls == []
 
 
 async def test_v3_version_is_unavailable_for_insights(
@@ -794,8 +806,12 @@ async def test_recommendation_prompt_uses_saved_competitor_context(
     settings: Settings,
 ) -> None:
     from research_panel.models.enums import RecommendationStatus
-    from research_panel.models.semrush import DomainBacklink, DomainMetricMonthly
-    from research_panel.repositories.semrush import DomainBacklinkRepository, DomainMetricRepository
+    from research_panel.models.semrush import DomainBacklink, DomainMetricMonthly, SemrushInsight
+    from research_panel.repositories.semrush import (
+        DomainBacklinkRepository,
+        DomainMetricRepository,
+        SemrushInsightRepository,
+    )
     from research_panel.services.recommendation import RecommendationService
     from tests.fakes import FakeLlm
     from tests.scenario import llm_payload, prepare_project, provider_set, run_research
@@ -826,6 +842,31 @@ async def test_recommendation_prompt_uses_saved_competitor_context(
                 month=_month_offset(0),
                 rank=12,
                 organic_traffic=120000,
+                organic_positions=4500,
+                fetched_at=now,
+            )
+        )
+        await SemrushInsightRepository(session).upsert(
+            SemrushInsight(
+                project_id=project_id,
+                kind="changes_keywords",
+                subject="own.ru",
+                payload={
+                    "kind": "keywords",
+                    "domain": "own.ru",
+                    "month": _month_offset(0),
+                    "limit": 100,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "keyword": "пластиковые окна",
+                            "url": "https://own.ru/okna",
+                            "position": 12,
+                            "position_previous": 18,
+                            "change": "rise",
+                        }
+                    ],
+                },
                 fetched_at=now,
             )
         )
@@ -841,6 +882,9 @@ async def test_recommendation_prompt_uses_saved_competitor_context(
     assert "доменов-доноров 150" in prompt
     assert "рейтинг домена 12" in prompt
     assert "органический трафик домена 120000" in prompt
+    assert "органических позиций 4500" in prompt
+    assert "Быстрые победы 8–20:" in prompt
+    assert "пластиковые окна" in prompt
 
 
 async def test_research_snapshot_gets_saved_competitor_context(
@@ -942,3 +986,446 @@ async def test_analysis_merges_stored_serp_insight(
     assert "sitelinks" in analysis.serp_patterns.serp_features
     assert analysis.serp_patterns.paa_present is True
     assert analysis.serp_patterns.ai_overview_present is False
+
+
+async def test_keyword_gap_defaults_filters_caches_and_dry_run(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure(database, settings)
+    fake = FakeSemrush(
+        gap_rows=[
+            KeywordGapData(
+                keyword="монтаж пластиковых окон",
+                gap_type="missing",
+                competitor_position=3,
+                own_position=None,
+                competitor_url="https://competitor.ru/okna",
+                volume=3200,
+                keyword_difficulty=47,
+                intents=["commercial", "informational"],
+            ),
+            KeywordGapData(
+                keyword="пластиковые окна цена",
+                gap_type="strong",
+                competitor_position=2,
+                own_position=8,
+                volume=5400,
+            ),
+        ]
+    )
+    async with database.session() as session:
+        service = _service(session, settings, fake)
+        dry = await service.get_keyword_gap(
+            project_id,
+            competitor="competitor.ru",
+            dry_run=True,
+        )
+        first = await service.get_keyword_gap(project_id, competitor="competitor.ru")
+        stored = await SemrushInsightRepository(session).list_by_kind(project_id, "gap")
+        stored_subject = stored[0].subject
+        stored_payload = dict(stored[0].payload)
+        second = await service.get_keyword_gap(project_id, competitor="competitor.ru")
+        refreshed = await service.get_keyword_gap(
+            project_id,
+            competitor="competitor.ru",
+            refresh=True,
+        )
+        strong = await service.get_keyword_gap(
+            project_id,
+            competitor="competitor.ru",
+            gap_type="strong",
+        )
+
+    assert dry.dry_run is True
+    assert dry.estimated_units == 1000.0
+    assert dry.total == 50
+    assert dry.items == []
+    assert fake.gap_calls[0] == ("competitor.ru", "own.ru", "missing", 50, 0)
+    assert first.competitor == "competitor.ru"
+    assert first.own_domain == "own.ru"
+    assert first.gap_type == "missing"
+    assert first.source == "semrush"
+    assert first.fetched_at is not None
+    assert [item.keyword for item in first.items] == ["монтаж пластиковых окон"]
+    assert first.items[0].gap_type == "missing"
+    assert first.items[0].competitor_position == 3
+    assert first.items[0].intents == ["commercial", "informational"]
+    assert first.items[0].competitor_url == "https://competitor.ru/okna"
+    assert first.items[0].keyword_difficulty == 47
+    assert stored_subject == "competitor.ru"
+    assert stored_payload["own_domain"] == "own.ru"
+    assert stored_payload["gap_type"] == "missing"
+    assert second.source == "stored"
+    assert [item.keyword for item in second.items] == ["монтаж пластиковых окон"]
+    assert refreshed.source == "semrush"
+    assert strong.source == "semrush"
+    assert strong.gap_type == "strong"
+    assert [item.gap_type for item in strong.items] == ["strong"]
+    assert [call[2] for call in fake.gap_calls] == ["missing", "missing", "strong"]
+
+
+async def test_keyword_gap_requires_site_url_and_validates(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    await _configure(database, settings)
+    no_site_id = await _project(auth_client, name="Без сайта", site_url=None)
+    project_id = await _project(auth_client, name="С сайтом")
+    fake = FakeSemrush(gap_rows=[])
+    async with database.session() as session:
+        service = _service(session, settings, fake)
+        with pytest.raises(ValidationFailed) as no_site:
+            await service.get_keyword_gap(no_site_id, competitor="competitor.ru")
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor="competitor.ru", gap_type="bad")
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor="competitor.ru", limit=0)
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor="competitor.ru", limit=501)
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor="competitor.ru", offset=-1)
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor=" ")
+        with pytest.raises(ValidationFailed):
+            await service.get_keyword_gap(project_id, competitor="competitor.ru", month="2026-13")
+
+    assert no_site.value.code == "validation_failed"
+    assert fake.gap_calls == []
+
+
+async def test_domain_pages_defaults_caches_and_validates(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure(database, settings)
+    fake = FakeSemrush(
+        page_rows=[
+            DomainPageData(
+                url="https://own.ru/okna",
+                organic_positions=120,
+                organic_traffic=2500,
+                traffic_percent=12.5,
+                intent_breakdown={"commercial": 4, "informational": 1},
+            )
+        ]
+    )
+    async with database.session() as session:
+        service = _service(session, settings, fake)
+        first = await service.get_domain_pages(project_id)
+        stored = await SemrushInsightRepository(session).list_by_kind(project_id, "pages")
+        second = await service.get_domain_pages(project_id)
+        refreshed = await service.get_domain_pages(project_id, refresh=True)
+        page = await service.get_domain_pages(project_id, limit=10, offset=0)
+        with pytest.raises(ValidationFailed):
+            await service.get_domain_pages(project_id, limit=0)
+        with pytest.raises(ValidationFailed):
+            await service.get_domain_pages(project_id, limit=501)
+        with pytest.raises(ValidationFailed):
+            await service.get_domain_pages(project_id, offset=-1)
+
+    assert first.domain == "own.ru"
+    assert first.source == "semrush"
+    assert first.items[0].url == "https://own.ru/okna"
+    assert first.items[0].organic_positions == 120
+    assert first.items[0].organic_traffic == 2500
+    assert first.items[0].traffic_percent == 12.5
+    assert first.items[0].intent_breakdown == {"commercial": 4, "informational": 1}
+    assert stored[0].subject == "own.ru"
+    assert stored[0].payload["domain"] == "own.ru"
+    assert second.source == "stored"
+    assert page.source == "stored"
+    assert refreshed.source == "semrush"
+    assert fake.page_calls == [("own.ru", 100, 0), ("own.ru", 100, 0)]
+
+
+async def test_url_keywords_normalizes_validates_and_caches(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure(database, settings)
+    fake = FakeSemrush(
+        url_keyword_rows=[
+            UrlKeywordData(
+                keyword="пластиковые окна",
+                position=3,
+                position_previous=5,
+                volume=12000,
+                keyword_difficulty=47,
+                intents=["commercial"],
+                traffic=450,
+                url="https://own.ru/okna",
+            )
+        ]
+    )
+    async with database.session() as session:
+        service = _service(session, settings, fake)
+        first = await service.get_url_keywords(
+            project_id,
+            url=" https://www.own.ru/okna/ ",
+        )
+        stored = await SemrushInsightRepository(session).list_by_kind(project_id, "url_keywords")
+        second = await service.get_url_keywords(
+            project_id,
+            url="https://own.ru/okna",
+        )
+        refreshed = await service.get_url_keywords(
+            project_id,
+            url="https://own.ru/okna",
+            refresh=True,
+        )
+        with pytest.raises(ValidationFailed) as invalid:
+            await service.get_url_keywords(project_id, url="not-a-url")
+        with pytest.raises(ValidationFailed):
+            await service.get_url_keywords(project_id, url="")
+
+    assert first.url == "https://own.ru/okna"
+    assert first.source == "semrush"
+    assert first.items[0].keyword == "пластиковые окна"
+    assert first.items[0].position_previous == 5
+    assert first.items[0].traffic == 450
+    assert stored[0].subject == "https://own.ru/okna"
+    assert stored[0].payload["url"] == "https://own.ru/okna"
+    assert second.source == "stored"
+    assert refreshed.source == "semrush"
+    assert fake.url_keyword_calls == [
+        ("https://own.ru/okna", 100, 0),
+        ("https://own.ru/okna", 100, 0),
+    ]
+    assert invalid.value.code == "validation_failed"
+
+
+async def test_position_changes_filters_summary_and_cache(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+) -> None:
+    project_id = await _project(auth_client)
+    await _configure(database, settings)
+    fake = FakeSemrush(
+        change_rows=[
+            PositionChangeData(
+                change="rise",
+                keyword="монтаж пластиковых окон",
+                url="https://own.ru/montazh",
+                position=12,
+                position_previous=18,
+            ),
+            PositionChangeData(
+                change="new",
+                keyword="окна пвх",
+                url="https://own.ru/okna",
+                position=9,
+            ),
+            PositionChangeData(
+                change="lost",
+                keyword="старые окна",
+                position_previous=15,
+            ),
+            PositionChangeData(
+                change="fall",
+                keyword="окна цена",
+                position=25,
+                position_previous=19,
+            ),
+        ]
+    )
+    async with database.session() as session:
+        service = _service(session, settings, fake)
+        all_changes = await service.get_position_changes(project_id)
+        stored = await SemrushInsightRepository(session).list_by_kind(project_id, "changes_keywords")
+        rises = await service.get_position_changes(project_id, change="rise")
+        pages = await service.get_position_changes(project_id, kind="pages")
+        with pytest.raises(ValidationFailed):
+            await service.get_position_changes(project_id, kind="weird")
+        with pytest.raises(ValidationFailed):
+            await service.get_position_changes(project_id, change="up")
+        with pytest.raises(ValidationFailed):
+            await service.get_position_changes(project_id, limit=501)
+
+    assert all_changes.kind == "keywords"
+    assert all_changes.domain == "own.ru"
+    assert all_changes.source == "semrush"
+    assert len(all_changes.items) == 4
+    assert all_changes.summary.model_dump() == {"new": 1, "lost": 1, "rise": 1, "fall": 1}
+    assert stored[0].subject == "own.ru"
+    assert stored[0].payload["kind"] == "keywords"
+    assert rises.source == "stored"
+    assert [item.keyword for item in rises.items] == ["монтаж пластиковых окон"]
+    assert rises.summary.model_dump() == {"new": 1, "lost": 1, "rise": 1, "fall": 1}
+    assert pages.kind == "pages"
+    assert pages.source == "semrush"
+    assert fake.change_calls == [
+        ("keywords", "own.ru", None, 100, 0),
+        ("pages", "own.ru", None, 100, 0),
+    ]
+
+
+async def test_analysis_and_brief_use_saved_semrush_insights(
+    database: Database,
+    settings: Settings,
+) -> None:
+    from research_panel.models.enums import Actor
+    from research_panel.models.semrush import SemrushInsight
+    from research_panel.repositories.content_brief import ContentBriefRepository
+    from research_panel.schemas.brief import ContentBriefCreate
+    from research_panel.services.brief import BriefService
+    from research_panel.services.run import RunService
+    from research_panel.services.semrush_insights import normalize_page_url
+    from tests.scenario import prepare_project, provider_set, run_research
+
+    project_id = await prepare_project(
+        database,
+        settings,
+        project_kwargs={"site_url": "https://own.ru"},
+    )
+    providers, _ = provider_set()
+    run_id = await run_research(database, settings, project_id, providers)
+    async with database.session() as session:
+        baseline = await RunService(session, settings).get_analysis(run_id)
+    cluster = baseline.clusters[0]
+    keyword = cluster.main_keyword
+    gap_keyword = baseline.gaps[0].keyword if baseline.gaps else keyword
+    url = normalize_page_url(f"https://own.ru/{keyword.replace(' ', '-')}")
+    month = _month_offset(0)
+    now = datetime.now(tz=UTC)
+    async with database.session() as session:
+        repository = SemrushInsightRepository(session)
+        await repository.upsert(
+            SemrushInsight(
+                project_id=project_id,
+                kind="pages",
+                subject="own.ru",
+                payload={
+                    "domain": "own.ru",
+                    "month": month,
+                    "limit": 100,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "url": url,
+                            "organic_positions": 120,
+                            "organic_traffic": 2500,
+                            "traffic_percent": 12.5,
+                            "intent_breakdown": {"commercial": 4},
+                        }
+                    ],
+                },
+                fetched_at=now,
+            )
+        )
+        await repository.upsert(
+            SemrushInsight(
+                project_id=project_id,
+                kind="url_keywords",
+                subject=url,
+                payload={
+                    "url": url,
+                    "month": month,
+                    "limit": 100,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "keyword": keyword,
+                            "position": 5,
+                            "position_previous": 7,
+                            "volume": 12000,
+                            "keyword_difficulty": 47,
+                            "intents": ["commercial"],
+                            "traffic": 450,
+                            "url": url,
+                        }
+                    ],
+                },
+                fetched_at=now,
+            )
+        )
+        await repository.upsert(
+            SemrushInsight(
+                project_id=project_id,
+                kind="gap",
+                subject="site1.ru",
+                payload={
+                    "competitor": "site1.ru",
+                    "own_domain": "own.ru",
+                    "gap_type": "missing",
+                    "month": month,
+                    "limit": 50,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "keyword": gap_keyword,
+                            "gap_type": "missing",
+                            "competitor_position": 7,
+                            "own_position": None,
+                            "competitor_url": "https://site1.ru/pvh",
+                            "own_url": None,
+                            "volume": 12000,
+                            "keyword_difficulty": 52,
+                            "intents": ["commercial"],
+                        }
+                    ],
+                },
+                fetched_at=now,
+            )
+        )
+        await repository.upsert(
+            SemrushInsight(
+                project_id=project_id,
+                kind="changes_keywords",
+                subject="own.ru",
+                payload={
+                    "kind": "keywords",
+                    "domain": "own.ru",
+                    "month": month,
+                    "limit": 100,
+                    "offset": 0,
+                    "items": [
+                        {
+                            "keyword": keyword,
+                            "url": url,
+                            "position": 12,
+                            "position_previous": 18,
+                            "change": "rise",
+                        }
+                    ],
+                    "summary": {"new": 0, "lost": 0, "rise": 1, "fall": 0},
+                },
+                fetched_at=now,
+            )
+        )
+        await session.commit()
+
+    async with database.session() as session:
+        enriched = await RunService(session, settings).get_analysis(run_id)
+    enriched_cluster = next(item for item in enriched.clusters if item.id == cluster.id)
+    assert [page.url for page in enriched_cluster.target_pages] == [url]
+    assert enriched_cluster.target_pages[0].organic_traffic == 2500
+    assert any(entry.url == url and keyword in entry.keywords for entry in enriched_cluster.cannibalization)
+    gap = next(item for item in enriched.gaps if item.keyword == gap_keyword)
+    assert gap.source == "semrush_gap"
+    assert gap.competitor_url == "https://site1.ru/pvh"
+    assert gap.keyword_difficulty == 52
+    assert gap.intents == ["commercial"]
+    assert [item.keyword for item in enriched.quick_wins] == [keyword]
+    assert enriched.quick_wins[0].position == 12
+
+    async with database.session() as session:
+        brief = await BriefService(session, settings).start(
+            run_id,
+            ContentBriefCreate(cluster_id=cluster.id, target_url=url),
+            actor=Actor.UI,
+        )
+        stored = await ContentBriefRepository(session).get(brief.id)
+    assert stored is not None
+    assert "Существующие страницы кластера:" in stored.prompt
+    assert url in stored.prompt
+    assert f"Текущие ключи URL {url}:" in stored.prompt
+    assert "Возможная каннибализация:" in stored.prompt

@@ -34,7 +34,7 @@ from research_panel.services.recommendation import (
     provider_error_code,
 )
 from research_panel.services.run import RunService
-from research_panel.services.semrush_insights import attach_competitor_context
+from research_panel.services.semrush_insights import attach_competitor_context, load_url_keywords
 from research_panel.services.service_config import ServiceConfigService
 
 MAX_PROMPT_CHARS = 24000
@@ -111,6 +111,11 @@ class BriefService:
                 project.id,
                 [item for item in competitor_entries if isinstance(item, dict)],
             )
+        url_keywords = (
+            await load_url_keywords(self._session, project.id, payload.target_url)
+            if payload.target_url
+            else []
+        )
         prompt = build_brief_prompt(
             project,
             analysis,
@@ -118,6 +123,8 @@ class BriefService:
             target_keyword,
             page_type,
             raw_data,
+            target_url=payload.target_url,
+            url_keywords=url_keywords,
         )
         brief = ContentBrief(
             run_id=run.id,
@@ -379,6 +386,9 @@ def build_brief_prompt(
     target_keyword: str,
     page_type: str,
     data: Mapping[str, Any],
+    *,
+    target_url: str | None = None,
+    url_keywords: list[dict[str, Any]] | None = None,
 ) -> str:
     """Build a bounded Russian prompt for one content brief."""
     own_domain = _own_domain(data) or analysis.own_domain
@@ -421,6 +431,9 @@ def build_brief_prompt(
     competitor_block = _competitor_lines(analysis, data, cluster_keywords, own_domain)
     gaps_block = _gaps_lines(analysis, cluster_keywords)
     context_block = _patterns_lines(analysis, data)
+    pages_block = _target_pages_lines(cluster)
+    cannibalization_block = _cannibalization_lines(cluster)
+    url_block = _url_keywords_lines(target_url, url_keywords or [])
     excluded = _excluded_keywords(analysis)
     excluded_block = ["", "Не таргетировать: " + "; ".join(excluded)] if excluded else []
     schema_block = [
@@ -454,6 +467,9 @@ def build_brief_prompt(
         (1, serp_block),
         (1, competitor_block),
         (1, opportunity_block),
+        (1, pages_block),
+        (1, url_block),
+        (1, cannibalization_block),
         (2, gaps_block),
         (2, context_block),
         (2, excluded_block),
@@ -639,6 +655,8 @@ def _competitor_lines(
             extras.append(f"рейтинг домена {entry.get('domain_rank')}")
         if entry.get("organic_traffic") is not None:
             extras.append(f"органический трафик {entry.get('organic_traffic')}")
+        if entry.get("organic_positions") is not None:
+            extras.append(f"органических позиций {entry.get('organic_positions')}")
         extra = f", {', '.join(extras)}" if extras else ""
         coverage = "; ".join(found) if found else "ключи кластера не покрывает"
         competitor_position: Any = entry.get("position") or "—"
@@ -751,3 +769,59 @@ def _excluded_keywords(analysis: RunAnalysis) -> list[str]:
         else:
             result.append(str(item))
     return result
+
+
+def _target_pages_lines(cluster: AnalysisCluster | None) -> list[str]:
+    if cluster is None or not cluster.target_pages:
+        return []
+    lines = ["", "Существующие страницы кластера:"]
+    for page in cluster.target_pages[:3]:
+        extras: list[str] = []
+        if page.organic_traffic is not None:
+            extras.append(f"трафик {page.organic_traffic}")
+        if page.traffic_percent is not None:
+            extras.append(f"доля трафика {page.traffic_percent}%")
+        if page.intent_breakdown:
+            intents = ", ".join(f"{name} {count}" for name, count in sorted(page.intent_breakdown.items()))
+            extras.append(f"интенты {intents}")
+        suffix = f" ({'; '.join(extras)})" if extras else ""
+        lines.append(f"- {page.url}{suffix}")
+    return lines
+
+
+def _url_keywords_lines(
+    target_url: str | None,
+    items: list[dict[str, Any]],
+) -> list[str]:
+    if not target_url or not items:
+        return []
+    lines = ["", f"Текущие ключи URL {target_url}:"]
+    for item in items[:30]:
+        keyword = item.get("keyword")
+        if not keyword:
+            continue
+        position = item.get("position")
+        volume = item.get("volume")
+        kd = item.get("keyword_difficulty")
+        traffic = item.get("traffic")
+        intents = item.get("intents") or []
+        parts = [
+            f"позиция {position if position is not None else '—'}",
+            f"объём {volume if volume is not None else '—'}",
+            f"Kd {kd if kd is not None else '—'}",
+        ]
+        if intents:
+            parts.append("интенты " + ", ".join(str(value) for value in intents))
+        if traffic is not None:
+            parts.append(f"трафик {traffic}")
+        lines.append(f"- {keyword} ({'; '.join(parts)})")
+    return lines if len(lines) > 2 else []
+
+
+def _cannibalization_lines(cluster: AnalysisCluster | None) -> list[str]:
+    if cluster is None or not cluster.cannibalization:
+        return []
+    lines = ["", "Возможная каннибализация:"]
+    for entry in cluster.cannibalization[:3]:
+        lines.append(f"- {entry.url}: пересекаются ключи {', '.join(entry.keywords)}")
+    return lines

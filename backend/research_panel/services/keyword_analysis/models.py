@@ -67,6 +67,11 @@ class KeywordGap:
     competitors_in_top: int
     covered_by: list[str]
     reason: str
+    own_url: str | None = None
+    competitor_url: str | None = None
+    keyword_difficulty: int | None = None
+    intents: list[str] = field(default_factory=list)
+    source: str = "snapshot"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +97,26 @@ class KeywordCluster:
     page_type: PageType
     competitors_covering: list[str]
     long_tail_keywords: list[str]
+    target_pages: list[TargetPage] = field(default_factory=list)
+    cannibalization: list[AnalysisCannibalization] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class TargetPage:
+    """Существующая страница домена, сопоставленная кластеру."""
+
+    url: str
+    organic_traffic: int | None = None
+    traffic_percent: float | None = None
+    intent_breakdown: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisCannibalization:
+    """Возможная каннибализация кластера существующим URL."""
+
+    url: str
+    keywords: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +213,18 @@ class AnalysisSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class AnalysisQuickWin:
+    """Ключ с шансом быстрого роста позиций 8–20."""
+
+    keyword: str
+    position: int | None = None
+    position_previous: int | None = None
+    url: str | None = None
+    volume: int | None = None
+    source: str = "semrush"
+
+
+@dataclass(frozen=True, slots=True)
 class AnalysisResult:
     """Полный детерминированный анализ снимка."""
 
@@ -205,6 +242,7 @@ class AnalysisResult:
     serp_patterns: SerpPatterns
     summary: AnalysisSummary
     degradation: dict[str, Any]
+    quick_wins: list[AnalysisQuickWin] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)

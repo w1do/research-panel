@@ -1,0 +1,37 @@
+{
+  "meta": {
+    "request_id": "changes-keywords-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "month": "2026-12",
+    "limit": 100,
+    "offset": 0,
+    "url": "example.ru",
+    "scope": "ROOT_DOMAIN"
+  },
+  "data": [
+    {
+      "keyword": "монтаж пластиковых окон",
+      "url": "https://example.ru/montazh",
+      "position": 12,
+      "position_previous": 18,
+      "change": "RISE"
+    },
+    {
+      "keyword": "окна пвх",
+      "url": "https://example.ru/okna",
+      "position": 9,
+      "position_previous": null,
+      "change": "NEW"
+    },
+    {
+      "keyword": "старые окна",
+      "url": null,
+      "position": null,
+      "position_previous": 15,
+      "change": "LOST"
+    }
+  ]
+}

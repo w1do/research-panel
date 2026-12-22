@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "request_id": "url-keywords-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "month": "2026-12",
+    "limit": 100,
+    "offset": 0,
+    "url": "https://example.ru/okna",
+    "scope": "PAGE"
+  },
+  "data": [
+    {
+      "keyword": "пластиковые окна",
+      "position": 3,
+      "position_previous": 5,
+      "volume": 12000,
+      "keyword_difficulty": 47,
+      "intents": ["COMMERCIAL"],
+      "traffic": 450,
+      "url": "https://example.ru/okna"
+    },
+    {
+      "keyword": "окна пвх",
+      "position": 7,
+      "position_previous": 6,
+      "volume": 3000,
+      "keyword_difficulty": 33,
+      "intents": ["INFORMATIONAL"],
+      "traffic": 90,
+      "url": "https://example.ru/okna"
+    }
+  ]
+}

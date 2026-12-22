@@ -114,11 +114,12 @@ def to_run_analysis(
     query_fallback: str | None = None,
     keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
     serp_insights: Sequence[Mapping[str, Any]] | None = None,
+    semrush: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> RunAnalysis:
     """Build the analysis view, recomputing it for snapshots without a stored copy."""
     stored = data.get("analysis")
     analysis: RunAnalysis | None = None
-    if isinstance(stored, Mapping) and not keyword_metrics and not serp_insights:
+    if isinstance(stored, Mapping) and not keyword_metrics and not serp_insights and not semrush:
         try:
             analysis = RunAnalysis.model_validate(dict(stored))
         except ValidationError:
@@ -130,6 +131,7 @@ def to_run_analysis(
                     data,
                     keyword_metrics=keyword_metrics,
                     serp_insights=serp_insights,
+                    semrush=semrush,
                 )
             )
         )

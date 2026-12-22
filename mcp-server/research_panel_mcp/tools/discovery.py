@@ -68,7 +68,8 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         При wait=true ждёт success, partial или error и возвращает запуск со
         stats (включая stats.keywords) и кандидатами. Вызывай, когда реестр
         конкурентов пуст или устарел; после — прими кандидатов через
-        accept_competitor_candidates.
+        accept_competitor_candidates. Источник авторитета semrush_backlinks
+        виден в source_statuses.
         """
         with domain_errors():
             options = CompetitorDiscoveryStart(
@@ -104,7 +105,7 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         Кандидаты идут от лучшего score к худшему с источниками и причиной.
         В ответе есть mode, stats (auto_added, suggestions, keywords с
         добавленными ключами, дублями, пропуском по лимиту и остатком 200),
-        source_statuses (serpapi, keysso, semrush, semrush_query, keywords)
+        source_statuses (serpapi, keysso, semrush, semrush_query, semrush_backlinks, keywords)
         и ошибка запуска. Вызывай после discover_competitors.
         """
         with domain_errors():

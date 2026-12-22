@@ -591,6 +591,7 @@ def test_analysis_payload_is_json_serialisable() -> None:
         "serp_patterns",
         "summary",
         "degradation",
+        "quick_wins",
     }
 
 
@@ -1453,3 +1454,272 @@ def test_build_analysis_applies_saved_keyword_metrics() -> None:
     assert keyword.trends == [1, 2, 3]
     assert keyword.serp_features == ["people_also_ask"]
     assert keyword.priority_score > base_keyword.priority_score
+
+
+def _semrush_snapshot() -> dict[str, Any]:
+    return {
+        "params": {"query": "пластиковые окна"},
+        "serp": {
+            "organic": [
+                {
+                    "position": 1,
+                    "url": "https://site1.ru/okna",
+                    "domain": "site1.ru",
+                    "title": "Пластиковые окна под ключ",
+                    "description": "Монтаж пластиковых окон",
+                }
+            ],
+            "paa": [],
+            "related_searches": [],
+        },
+        "competitors": [{"domain": "site1.ru"}],
+        "own": {
+            "domain": "own.ru",
+            "keywords": [
+                {"keyword": "пластиковые окна", "position": 12, "volume": 12000},
+            ],
+        },
+        "keywords_union": [
+            {
+                "keyword": "пластиковые окна",
+                "volume": 12000,
+                "covered_by": [{"domain": "site1.ru", "position": 2}],
+            },
+            {
+                "keyword": "монтаж пластиковых окон",
+                "volume": 2100,
+                "covered_by": [{"domain": "site1.ru", "position": 3}],
+            },
+        ],
+        "missed": [],
+        "demand": [],
+    }
+
+
+def _semrush_insights() -> dict[str, list[dict[str, Any]]]:
+    return {
+        "gap": [
+            {
+                "competitor": "site1.ru",
+                "own_domain": "own.ru",
+                "gap_type": "missing",
+                "month": "2026-12",
+                "limit": 50,
+                "offset": 0,
+                "items": [
+                    {
+                        "keyword": "монтаж пластиковых окон",
+                        "gap_type": "missing",
+                        "competitor_position": 3,
+                        "own_position": None,
+                        "competitor_url": "https://site1.ru/okna",
+                        "own_url": None,
+                        "volume": 2100,
+                        "keyword_difficulty": 47,
+                        "intents": ["commercial"],
+                    },
+                    {
+                        "keyword": "установка пластиковых окон",
+                        "gap_type": "missing",
+                        "competitor_position": 4,
+                        "own_position": None,
+                        "competitor_url": "https://site1.ru/montazh",
+                        "own_url": None,
+                        "volume": 1800,
+                        "keyword_difficulty": 25,
+                        "intents": ["commercial", "informational"],
+                    },
+                    {
+                        "keyword": "пластиковые окна",
+                        "gap_type": "common",
+                        "competitor_position": 2,
+                        "own_position": 12,
+                        "volume": 12000,
+                        "competitor_url": "https://site1.ru/okna",
+                        "own_url": "https://own.ru/okna",
+                    },
+                    {
+                        "keyword": "чужая тема",
+                        "gap_type": "missing",
+                        "competitor_position": 3,
+                        "own_position": None,
+                        "volume": 900,
+                    },
+                ],
+            }
+        ],
+        "pages": [
+            {
+                "domain": "own.ru",
+                "month": "2026-12",
+                "limit": 100,
+                "offset": 0,
+                "items": [
+                    {
+                        "url": "https://own.ru/uslugi/пластиковые-окна",
+                        "organic_positions": 120,
+                        "organic_traffic": 2500,
+                        "traffic_percent": 12.5,
+                        "intent_breakdown": {"commercial": 4},
+                    },
+                    {
+                        "url": "https://own.ru/монтаж-пластиковых-окон",
+                        "organic_positions": 45,
+                        "organic_traffic": 4000,
+                        "traffic_percent": 20.0,
+                        "intent_breakdown": {"commercial": 2},
+                    },
+                    {
+                        "url": "https://own.ru/установка-пластиковых-окон",
+                        "organic_positions": 30,
+                        "organic_traffic": 900,
+                        "traffic_percent": 4.5,
+                        "intent_breakdown": {"commercial": 1},
+                    },
+                    {
+                        "url": "https://own.ru/пластиковые-окна-цена",
+                        "organic_positions": 20,
+                        "organic_traffic": 500,
+                        "traffic_percent": 2.5,
+                        "intent_breakdown": {"commercial": 1},
+                    },
+                    {
+                        "url": "https://own.ru/пластиковые-окна-под-ключ",
+                        "organic_positions": 15,
+                        "organic_traffic": 300,
+                        "traffic_percent": 1.5,
+                        "intent_breakdown": {"commercial": 1},
+                    },
+                    {
+                        "url": "https://own.ru/пластиковые-окна-недорого",
+                        "organic_positions": 12,
+                        "organic_traffic": 200,
+                        "traffic_percent": 1.0,
+                        "intent_breakdown": {"commercial": 1},
+                    },
+                    {
+                        "url": "https://own.ru/blog/kak-vybrat",
+                        "organic_positions": 10,
+                        "organic_traffic": 100,
+                        "traffic_percent": 0.5,
+                        "intent_breakdown": {"informational": 1},
+                    },
+                ],
+            }
+        ],
+        "url_keywords": [
+            {
+                "url": "https://own.ru/uslugi/пластиковые-окна",
+                "month": "2026-12",
+                "limit": 100,
+                "offset": 0,
+                "items": [
+                    {"keyword": "пластиковые окна", "position": 5},
+                    {"keyword": "монтаж пластиковых окон", "position": 8},
+                ],
+            }
+        ],
+        "changes_keywords": [
+            {
+                "kind": "keywords",
+                "domain": "own.ru",
+                "month": "2026-12",
+                "limit": 100,
+                "offset": 0,
+                "items": [
+                    {
+                        "keyword": "монтаж пластиковых окон",
+                        "url": "https://own.ru/montazh",
+                        "position": 12,
+                        "position_previous": 18,
+                        "change": "rise",
+                    },
+                    {
+                        "keyword": "пластиковые окна",
+                        "url": "https://own.ru/okna",
+                        "position": 9,
+                        "position_previous": None,
+                        "change": "new",
+                    },
+                    {
+                        "keyword": "окна пвх",
+                        "position": 25,
+                        "position_previous": 20,
+                        "change": "rise",
+                    },
+                ],
+            }
+        ],
+    }
+
+
+def test_semrush_gap_merges_and_enriches_analysis() -> None:
+    data = _semrush_snapshot()
+    baseline = build_analysis(data)
+    enriched = build_analysis(data, semrush=_semrush_insights())
+    base_gaps = {gap.keyword: gap for gap in baseline.gaps}
+    gaps = {gap.keyword: gap for gap in enriched.gaps}
+    keywords = {item.keyword for item in enriched.keywords}
+
+    assert "установка пластиковых окон" not in {item.keyword for item in baseline.keywords}
+    assert "установка пластиковых окон" in keywords
+    assert "установка пластиковых окон" in gaps
+    assert "чужая тема" not in gaps
+    assert gaps["пластиковые окна"].source == "snapshot"
+    assert gaps["пластиковые окна"].competitor_url is None
+    assert gaps["пластиковые окна"].own_url is None
+    assert base_gaps["монтаж пластиковых окон"].source == "snapshot"
+    assert "монтаж пластиковых окон" in gaps
+    enriched_gap = gaps["монтаж пластиковых окон"]
+    assert enriched_gap.source == "semrush_gap"
+    assert enriched_gap.competitor_url == "https://site1.ru/okna"
+    assert enriched_gap.keyword_difficulty == 47
+    assert enriched_gap.intents == ["commercial"]
+    added = gaps["установка пластиковых окон"]
+    assert added.source == "semrush_gap"
+    assert added.best_competitor_position == 4
+    assert added.keyword_difficulty == 25
+    assert added.intents == ["commercial", "informational"]
+    assert added.own_url is None
+
+
+def test_semrush_pages_map_clusters_and_flag_cannibalization() -> None:
+    data = _semrush_snapshot()
+    baseline = build_analysis(data)
+    enriched = build_analysis(data, semrush=_semrush_insights())
+
+    assert all(not cluster.target_pages for cluster in baseline.clusters)
+    assert all(not cluster.cannibalization for cluster in baseline.clusters)
+    cluster = next(item for item in enriched.clusters if item.main_keyword == "пластиковые окна")
+    assert [page.url for page in cluster.target_pages] == [
+        "https://own.ru/uslugi/пластиковые-окна",
+        "https://own.ru/пластиковые-окна-цена",
+        "https://own.ru/пластиковые-окна-под-ключ",
+    ]
+    assert cluster.target_pages[0].organic_traffic == 2500
+    assert cluster.target_pages[0].intent_breakdown == {"commercial": 4}
+    assert any(
+        entry.url == "https://own.ru/uslugi/пластиковые-окна" and "пластиковые окна" in entry.keywords
+        for entry in cluster.cannibalization
+    )
+
+
+def test_semrush_quick_wins_selects_8_20_and_sorts_by_volume() -> None:
+    data = _semrush_snapshot()
+    baseline = build_analysis(data)
+    enriched = build_analysis(
+        data,
+        keyword_metrics={"окна пвх": {"search_volume": 5000}},
+        semrush=_semrush_insights(),
+    )
+
+    assert baseline.quick_wins == []
+    assert [item.keyword for item in enriched.quick_wins] == [
+        "пластиковые окна",
+        "монтаж пластиковых окон",
+    ]
+    assert enriched.quick_wins[0].position == 9
+    assert enriched.quick_wins[0].volume == 12000
+    assert enriched.quick_wins[1].position_previous == 18
+    assert all(item.source == "semrush" for item in enriched.quick_wins)
+    assert all(8 <= (item.position or 0) <= 20 for item in enriched.quick_wins)

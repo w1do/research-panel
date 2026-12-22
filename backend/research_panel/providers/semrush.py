@@ -21,11 +21,15 @@ from research_panel.providers.base import (
     DomainBacklinksData,
     DomainKeyword,
     DomainMetricData,
+    DomainPageData,
+    KeywordGapData,
     KeywordMetricData,
     PhraseCompetitor,
+    PositionChangeData,
     ProviderError,
     ProviderKind,
     SerpResultData,
+    UrlKeywordData,
     code_for_provider_error,
     extract_domain,
 )
@@ -455,6 +459,90 @@ class SemRushProvider:
             keyword,
             database=database,
             limit=limit,
+            month=month,
+            device=device,
+        )
+
+    async def keyword_gap(
+        self,
+        competitor: str,
+        own_domain: str,
+        *,
+        database: str,
+        gap_type: str = "missing",
+        limit: int = 50,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordGapData]:
+        return await self._require_v4_client().keyword_gap(
+            competitor,
+            own_domain,
+            database=database,
+            gap_type=gap_type,
+            limit=limit,
+            offset=offset,
+            month=month,
+            device=device,
+        )
+
+    async def domain_pages(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[DomainPageData]:
+        return await self._require_v4_client().domain_pages(
+            domain,
+            database=database,
+            limit=limit,
+            offset=offset,
+            month=month,
+            device=device,
+        )
+
+    async def url_keywords(
+        self,
+        url: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[UrlKeywordData]:
+        return await self._require_v4_client().url_keywords(
+            url,
+            database=database,
+            limit=limit,
+            offset=offset,
+            month=month,
+            device=device,
+        )
+
+    async def position_changes(
+        self,
+        kind: str,
+        domain: str,
+        *,
+        database: str,
+        change: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[PositionChangeData]:
+        return await self._require_v4_client().position_changes(
+            kind,
+            domain,
+            database=database,
+            change=change,
+            limit=limit,
+            offset=offset,
             month=month,
             device=device,
         )

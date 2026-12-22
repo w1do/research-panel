@@ -67,6 +67,14 @@ EXPECTED_TOOLS = {
     "reject_competitor_candidates",
     "recalibrate_competitor_discovery",
     "get_spend_summary",
+    "get_keyword_metrics",
+    "get_domain_overview",
+    "get_domain_backlinks",
+    "get_serp_features",
+    "get_keyword_gap",
+    "get_domain_pages",
+    "get_url_keywords",
+    "get_position_changes",
 }
 
 COMPETITOR_URLS = [f"https://site{index}.ru" for index in range(10)]

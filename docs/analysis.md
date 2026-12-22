@@ -23,9 +23,11 @@
 | `opportunities.py` | Свободный спрос без известной частотности (`_build_opportunities`) |
 | `excluded.py` | Причины исключения и выборка исключённых (`_sample_excluded`) |
 | `summary.py` | Сводка и инсайты (`_build_summary`) |
+| `semrush.py` | Слияние сохранённых SemRush-инсайтов: gap, страницы кластеров, каннибализация, быстрые победы |
 | `build.py` | Оркестрация: `build_analysis` собирает всё вместе из снимка |
 
 `build_analysis` не обращается к базе и внешним сервисам: вход — словарь снимка прогона.
+`RunService.get_analysis` читает сохранённые `semrush_insights` и строки `keyword_metrics` репозиторием и передаёт их в `build_analysis` параметрами `keyword_metrics` и `semrush`. Без сохранённых инсайтов результат прежний.
 
 ## Что система делает
 
@@ -114,6 +116,15 @@
 
 Если конкурент не найден, оценка разрыва — `GAP_SCORE_NO_COMPETITOR = 0.6`.
 
+### Слияние Keyword Gap
+
+- Сохранённый `gap`-инсайт SemRush v4 (типы `missing`, `weak`, `strong`; `common` не является разрывом и в `gaps` не попадает) обогащает существующие разрывы полями `own_url`, `competitor_url`, `keyword_difficulty`, `intents` и `source="semrush_gap"`.
+- Отсутствующие в снимке ключи из gap добавляются в анализ только если проходят существующие фильтры релевантности (`topic_fit = core`) и имеют позицию/частотность; приоритет и причина считаются той же формулой. Разрывы снимка без инсайтов остаются с `source="snapshot"`.
+
+### Быстрые победы 8–20
+
+`RunAnalysis.quick_wins` строится из сохранённых изменений ключей (`changes_keywords`): позиция 8–20 и `change` `rise` или `new`, до 20 строк, сортировка по частотности (из анализа или `keyword_metrics`). Без сохранённых изменений список пуст; секция `quick_wins` отдаётся `GET /api/runs/{run_id}/analysis` и MCP `get_run_analysis`.
+
 ## Кластеры
 
 - Ключи объединяются по общему «голове» (`_cluster_head`); головной ключ даёт название кластера.
@@ -123,6 +134,11 @@
 - Для оценки релевантности ключ считается «консенсусным», если его покрывают не меньше `CONSENSUS_MIN_COMPETITORS = 2` конкурентов (`consensus` в `keyword_relevance`); эти ключи и их стемы также входят в опорные стемы темы.
 - Всего кластеров не больше `MAX_CLUSTERS = 100`.
 - Каждый кластер получает `page_type` — тип страницы (`landing`, `service`, `category`, `article`, `faq`), по которому выбирается формат брифа.
+
+### Существующие страницы и каннибализация
+
+- Сохранённые страницы домена (`semrush_insights` kind `pages`) сопоставляются кластеру по токенам пути URL: все значимые токены главного ключа кластера встречаются в пути или совпадают не меньше двух токенов ключей кластера. Берутся до трёх страниц по убыванию `organic_traffic` — они попадают в `AnalysisCluster.target_pages` и в промпт брифа блоком «Существующие страницы кластера».
+- Сохранённые ключи URL (`url_keywords`) пересекаются с ключами кластера: при совпадении в `AnalysisCluster.cannibalization` появляется запись `url` и `keywords` с пересекающимися ключами, а в промпте брифа — блок «Возможная каннибализация».
 
 ## Как читать вкладку «Анализ»
 
@@ -149,7 +165,7 @@
 Эндпоинт и MCP:
 
 - MCP: `get_run_opportunities(run_id, limit=30, min_volume=0, intent=None)` (`mcp-server/research_panel_mcp/tools/analysis.py`). `limit` — 1..200 (сколько запросов вернуть); `min_volume` ≥ 0 отбрасывает ключи с частотностью ниже порога; `intent` — `commercial`, `transactional`, `informational`, `navigational`. Сортировка — по `priority_score`; `total` — сколько запросов прошло фильтры до обрезки по `limit`.
-- `get_run_analysis(run_id, sections=...)` возвращает `opportunities` и `pipeline` в составе результата; параметр `sections` выбирает разделы из `keywords`, `gaps`, `clusters`, `opportunities`, `pipeline`, `coverage_matrix`, `serp_patterns`, `summary` (`ANALYSIS_SECTIONS`, `mcp-server/research_panel_mcp/tools/analysis.py`); неизвестное имя даёт ошибку, по умолчанию возвращаются все разделы.
+- `get_run_analysis(run_id, sections=...)` возвращает `opportunities`, `pipeline` и `quick_wins` в составе результата; параметр `sections` выбирает разделы из `keywords`, `gaps`, `clusters`, `opportunities`, `pipeline`, `coverage_matrix`, `serp_patterns`, `summary`, `quick_wins` (`ANALYSIS_SECTIONS`, `mcp-server/research_panel_mcp/tools/analysis.py`); неизвестное имя даёт ошибку, по умолчанию возвращаются все разделы.
 
 ## От конкурентов к контенту
 
@@ -177,4 +193,3 @@ LLM не считает ключи и не меняет их частотнос�
 Автопоиск (`POST /api/projects/{id}/competitors/discover`, MCP `discover_competitors`) собирает домены-кандидаты: в режиме `combined` — SerpAPI, Keys.so, SemRush (`domain_organic_organic`) и запросный сигнал SemRush `phrase_organic`, в режиме `semrush` — только SemRush по ВЧ-запросу (без `query` — главный запрос проекта) и `site_url`. Кандидаты скорируются и сильные автоматически добавляются в реестр (до 30 валидных), остальные остаются `pending`.
 
 При `include_keywords=true` после конкурентов стадия `keywords` (capability `keywords`: SemRush `domain_organic`, фолбэк — Keys.so `organic_keywords`) собирает ключи валидных конкурентов, нормализует и дедуплицирует их без учёта регистра и добавляет в запросы проекта до лимита 200, не меняя главный запрос. Добавленные ключи участвуют в следующих прогонах как ключевые запросы проекта и попадают в анализ наравне с остальными. Лимиты, статусы и ошибки — [providers.md](providers.md#автопоиск-конкурентов-semrush-по-запросу-и-авто-ключи), [operations.md](operations.md#автопоиск-конкурентов-скоринг-и-автодобавление) и [modules.md](modules.md).
-

@@ -473,6 +473,7 @@ async def test_discover_competitors_semrush_mode_with_keywords(
                         "keysso": {"status": "disabled", "items": 0},
                         "semrush": {"status": "disabled", "items": 0},
                         "semrush_query": {"status": "success", "items": 50},
+                        "semrush_backlinks": {"status": "success", "items": 10},
                         "keywords": {"status": "success", "items": 2},
                     }
                     await db.commit()
@@ -504,6 +505,7 @@ async def test_discover_competitors_semrush_mode_with_keywords(
     assert discovery["stats"]["keywords"]["added_items"] == ["ключ 1", "ключ 2"]
     assert discovery["stats"]["keywords"]["remaining"] == 197
     assert discovery["source_statuses"]["semrush_query"]["status"] == "success"
+    assert discovery["source_statuses"]["semrush_backlinks"]["status"] == "success"
     assert discovery["source_statuses"]["keywords"]["status"] == "success"
     assert discovery["candidates"][0]["domain"] == "alpha.ru"
     assert latest["mode"] == "semrush"

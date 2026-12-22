@@ -141,3 +141,34 @@ async def test_module_errors_and_validation(server_url: str) -> None:
 def test_module_arguments_do_not_mark_secrets_whitelisted() -> None:
     assert "module_id" in SAFE_VALUE_ARGUMENTS
     assert "enabled" in SAFE_VALUE_ARGUMENTS
+
+
+async def test_semrush_module_exposes_v4_settings_and_masks_key(server_url: str) -> None:
+    v4_key = "v4-module-secret-123"
+    async with mcp_client(server_url) as session:
+        listing = await call_tool(session, "list_modules", {})
+        updated = await call_tool(
+            session,
+            "update_module",
+            {
+                "module_id": "semrush",
+                "settings": {"api_key_v4": v4_key, "api_version": "v4"},
+            },
+        )
+        fetched = await call_tool(session, "get_module", {"id": "semrush"})
+
+    semrush = next(item for item in listing["items"] if item["id"] == "semrush")
+    keys = {setting["key"]: setting for setting in semrush["settings"]}
+    assert keys["api_key_v4"]["type"] == "secret"
+    assert keys["api_key_v4"]["value"] is None
+    assert keys["api_version"]["type"] == "select"
+    assert keys["api_version"]["default"] == "auto"
+    assert keys["api_version"]["options"] == ["auto", "v4", "v3"]
+
+    updated_keys = {setting["key"]: setting for setting in updated["settings"]}
+    assert updated["configured"] is True
+    assert updated_keys["api_key_v4"]["value"] is None
+    assert updated_keys["api_key_v4"]["masked"]
+    assert updated_keys["api_version"]["value"] == "v4"
+    assert v4_key not in json.dumps(updated)
+    assert fetched["settings"] == updated["settings"]

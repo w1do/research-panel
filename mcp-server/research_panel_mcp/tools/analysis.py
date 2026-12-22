@@ -20,6 +20,7 @@ ANALYSIS_SECTIONS: tuple[str, ...] = (
     "coverage_matrix",
     "serp_patterns",
     "summary",
+    "quick_wins",
 )
 META_FIELDS: tuple[str, ...] = ("query", "own_domain", "own_position", "competitors")
 
@@ -34,7 +35,7 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             list[str] | None,
             Field(
                 description="Секции анализа: keywords, gaps, clusters, coverage_matrix, "
-                "serp_patterns, summary. Без значения возвращаются все.",
+                "serp_patterns, summary, quick_wins. Без значения возвращаются все.",
             ),
         ] = None,
         limit: Annotated[
@@ -86,6 +87,10 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             payload["serp_patterns"] = dumped["serp_patterns"]
         if "summary" in selected:
             payload["summary"] = dumped["summary"]
+        if "quick_wins" in selected:
+            quick_wins = dumped.get("quick_wins") or []
+            payload["quick_wins"], omitted = _take(quick_wins, limit)
+            _note(truncated, "quick_wins", omitted)
         payload["truncated"] = truncated
         return payload
 

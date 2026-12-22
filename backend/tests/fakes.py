@@ -14,13 +14,17 @@ from research_panel.providers.base import (
     DomainBacklinksData,
     DomainKeyword,
     DomainMetricData,
+    DomainPageData,
     KeywordDashboard,
+    KeywordGapData,
     KeywordMetricData,
     PageMeta,
     PhraseCompetitor,
+    PositionChangeData,
     ProviderError,
     SerpResult,
     SerpResultData,
+    UrlKeywordData,
 )
 from research_panel.providers.registry import ProviderSet
 
@@ -143,10 +147,18 @@ class FakeSemrush:
     trend_rows: list[DomainMetricData] = field(default_factory=list)
     backlinks_data: DomainBacklinksData = field(default_factory=DomainBacklinksData)
     serp_rows: list[SerpResultData] = field(default_factory=list)
+    gap_rows: list[KeywordGapData] = field(default_factory=list)
+    page_rows: list[DomainPageData] = field(default_factory=list)
+    url_keyword_rows: list[UrlKeywordData] = field(default_factory=list)
+    change_rows: list[PositionChangeData] = field(default_factory=list)
     summary_calls: list[tuple[str, str | None]] = field(default_factory=list)
     trend_calls: list[tuple[str, str, str]] = field(default_factory=list)
     backlinks_calls: list[str] = field(default_factory=list)
     serp_calls: list[tuple[str, int]] = field(default_factory=list)
+    gap_calls: list[tuple[str, str, str, int, int]] = field(default_factory=list)
+    page_calls: list[tuple[str, int, int]] = field(default_factory=list)
+    url_keyword_calls: list[tuple[str, int, int]] = field(default_factory=list)
+    change_calls: list[tuple[str, str, str | None, int, int]] = field(default_factory=list)
     insights_error: ProviderError | Exception | None = None
 
     async def domain_organic(
@@ -316,6 +328,70 @@ class FakeSemrush:
         if self.insights_error is not None:
             raise self.insights_error
         return list(self.serp_rows[:limit])
+
+    async def keyword_gap(
+        self,
+        competitor: str,
+        own_domain: str,
+        *,
+        database: str,
+        gap_type: str = "missing",
+        limit: int = 50,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordGapData]:
+        self.gap_calls.append((competitor, own_domain, gap_type, limit, offset))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.gap_rows[offset : offset + limit])
+
+    async def domain_pages(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[DomainPageData]:
+        self.page_calls.append((domain, limit, offset))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.page_rows[offset : offset + limit])
+
+    async def url_keywords(
+        self,
+        url: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[UrlKeywordData]:
+        self.url_keyword_calls.append((url, limit, offset))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.url_keyword_rows[offset : offset + limit])
+
+    async def position_changes(
+        self,
+        kind: str,
+        domain: str,
+        *,
+        database: str,
+        change: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[PositionChangeData]:
+        self.change_calls.append((kind, domain, change, limit, offset))
+        if self.insights_error is not None:
+            raise self.insights_error
+        return list(self.change_rows[offset : offset + limit])
 
     async def check_connection(self) -> CheckResult:
         return CheckResult(status="ok", message="ok")

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "request_id": "gap-request-0001",
+    "status_code": 200,
+    "success": true,
+    "country": "ru",
+    "device_type": "DESKTOP",
+    "month": "2026-12",
+    "limit": 50,
+    "offset": 0
+  },
+  "data": [
+    {
+      "keyword": "монтаж пластиковых окон",
+      "gap_type": "MISSING",
+      "competitor_position": 3,
+      "own_position": null,
+      "competitor_url": "https://competitor.ru/okna",
+      "own_url": null,
+      "volume": 3200,
+      "keyword_difficulty": 47,
+      "intents": ["COMMERCIAL", "INFORMATIONAL"]
+    },
+    {
+      "keyword": "пластиковые окна цена",
+      "gap_type": "STRONG",
+      "competitor_position": 2,
+      "own_position": 8,
+      "competitor_url": "https://competitor.ru/cena",
+      "own_url": "https://own.ru/okna",
+      "volume": 5400,
+      "keyword_difficulty": 62,
+      "intents": ["COMMERCIAL"]
+    }
+  ]
+}

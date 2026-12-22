@@ -20,11 +20,15 @@ from research_panel.providers.base import (
     DomainBacklinksData,
     DomainKeyword,
     DomainMetricData,
+    DomainPageData,
+    KeywordGapData,
     KeywordMetricData,
     PhraseCompetitor,
+    PositionChangeData,
     ProviderError,
     ProviderKind,
     SerpResultData,
+    UrlKeywordData,
     code_for_provider_error,
     extract_domain,
 )
@@ -49,6 +53,10 @@ BACKLINKS_OVERVIEW_PATH = "/apis/v4/backlinks/v1/overview"
 BROAD_MATCH_PATH = "/apis/v4/keywords/v1/ideas/broad-match"
 RELATED_PATH = "/apis/v4/keywords/v1/ideas/related"
 CHECK_PATH = "/apis/v4/domain-analytics/v1/meta/countries"
+KEYWORD_GAP_PATH = "/apis/v4/domain-analytics/v1/keywords/gap/monthly"
+DOMAIN_PAGES_PATH = "/apis/v4/domain-analytics/v1/organic-search/pages/monthly"
+KEYWORD_CHANGES_PATH = "/apis/v4/domain-analytics/v1/organic-search/keywords/changes/monthly"
+PAGE_CHANGES_PATH = "/apis/v4/domain-analytics/v1/organic-search/pages/changes/monthly"
 DOMAIN_ORGANIC_FIELDS = (
     "keyword,position,position_previous,position_difference,volume,cpc,keyword_difficulty,"
     "competition_density,results,url,traffic,traffic_percent,trends,intents,keyword_serp_features"
@@ -67,6 +75,16 @@ DOMAIN_TREND_FIELDS = (
 )
 BACKLINKS_FIELDS = "score,backlinks_count,domains_count,follows_count,nofollows_count,new_count,lost_count"
 SERP_RESULT_FIELDS = "position,domain,url,traffic,keyword_serp_features,serp_feature"
+KEYWORD_GAP_FIELDS = (
+    "keyword,gap_type,competitor_position,own_position,competitor_url,own_url,volume,"
+    "keyword_difficulty,intents"
+)
+DOMAIN_PAGES_FIELDS = "url,organic_positions,organic_traffic,traffic_percent,intent_breakdown"
+URL_KEYWORD_FIELDS = "keyword,position,position_previous,volume,keyword_difficulty,intents,traffic,url"
+KEYWORD_CHANGES_FIELDS = "keyword,url,position,position_previous,change"
+PAGE_CHANGES_FIELDS = "url,position,position_previous,change"
+GAP_TYPES = frozenset({"missing", "weak", "strong", "common"})
+POSITION_CHANGES = frozenset({"new", "lost", "rise", "fall"})
 _PAA_MARKERS = frozenset({"paa", "people_also_ask", "people-also-ask"})
 _AI_OVERVIEW_MARKERS = frozenset({"ai_overview", "ai-overview"})
 _QUOTA_RE = re.compile(r"(quota|api units?|not enough units|units? (?:balance|limit)|limit exceeded)")
@@ -581,6 +599,246 @@ class SemRushV4Client:
             )
         return results
 
+    async def keyword_gap(
+        self,
+        competitor: str,
+        own_domain: str,
+        *,
+        database: str,
+        gap_type: str = "missing",
+        limit: int = 50,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[KeywordGapData]:
+        normalized_type = str(gap_type).strip().casefold()
+        if normalized_type not in GAP_TYPES:
+            raise ProviderError(
+                ProviderKind.BAD_REQUEST,
+                "Некорректный gap_type",
+                provider=NAME,
+            )
+        row_limit = _row_limit(limit)
+        params = {
+            "url": own_domain,
+            "competitor": competitor,
+            "scope": "ROOT_DOMAIN",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "position_type": "ORGANIC",
+            "gap_type": normalized_type.upper(),
+            "limit": row_limit,
+            "offset": max(int(offset), 0),
+            "fields": KEYWORD_GAP_FIELDS,
+        }
+        payload = await self._request(
+            KEYWORD_GAP_PATH,
+            params=params,
+            operation="v4_keyword_gap",
+            fixed=False,
+            limit=row_limit,
+        )
+        rows: list[KeywordGapData] = []
+        for row in _data_rows(payload):
+            keyword = _as_str(row.get("keyword"))
+            kind = _gap_type(row.get("gap_type"))
+            if not keyword or kind is None:
+                continue
+            rows.append(
+                KeywordGapData(
+                    keyword=keyword,
+                    gap_type=kind,
+                    competitor_position=_as_int(row.get("competitor_position", row.get("position"))),
+                    own_position=_as_int(row.get("own_position", row.get("target_position"))),
+                    competitor_url=_as_str(row.get("competitor_url")),
+                    own_url=_as_str(row.get("own_url")),
+                    volume=_as_int(row.get("volume")),
+                    keyword_difficulty=_as_int(row.get("keyword_difficulty")),
+                    intents=_normalize_markers(row.get("intents")),
+                )
+            )
+        if not rows:
+            logger.info(
+                "semrush: keyword_gap returned no rows for %r (nothing_found=True)",
+                competitor,
+            )
+        return rows
+
+    async def domain_pages(
+        self,
+        domain: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[DomainPageData]:
+        row_limit = _row_limit(limit)
+        params = {
+            "url": domain,
+            "scope": "ROOT_DOMAIN",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "position_type": "ORGANIC",
+            "limit": row_limit,
+            "offset": max(int(offset), 0),
+            "fields": DOMAIN_PAGES_FIELDS,
+        }
+        payload = await self._request(
+            DOMAIN_PAGES_PATH,
+            params=params,
+            operation="v4_domain_pages",
+            fixed=False,
+            limit=row_limit,
+        )
+        rows: list[DomainPageData] = []
+        for row in _data_rows(payload):
+            url = _as_str(row.get("url"))
+            if not url:
+                continue
+            rows.append(
+                DomainPageData(
+                    url=url,
+                    organic_positions=_as_int(row.get("organic_positions")),
+                    organic_traffic=_as_int(row.get("organic_traffic")),
+                    traffic_percent=_as_float(row.get("traffic_percent")),
+                    intent_breakdown=_intent_breakdown(row.get("intent_breakdown", row.get("intents"))),
+                )
+            )
+        if not rows:
+            logger.info(
+                "semrush: domain_pages returned no rows for %r (nothing_found=True)",
+                domain,
+            )
+        return rows
+
+    async def url_keywords(
+        self,
+        url: str,
+        *,
+        database: str,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[UrlKeywordData]:
+        row_limit = _row_limit(limit)
+        params = {
+            "url": url,
+            "scope": "PAGE",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "position_type": "ORGANIC",
+            "limit": row_limit,
+            "offset": max(int(offset), 0),
+            "fields": URL_KEYWORD_FIELDS,
+        }
+        payload = await self._request(
+            DOMAIN_ORGANIC_PATH,
+            params=params,
+            operation="v4_domain_keywords",
+            fixed=False,
+            limit=row_limit,
+        )
+        rows: list[UrlKeywordData] = []
+        for row in _data_rows(payload):
+            keyword = _as_str(row.get("keyword"))
+            if not keyword:
+                continue
+            rows.append(
+                UrlKeywordData(
+                    keyword=keyword,
+                    position=_as_int(row.get("position")),
+                    position_previous=_as_int(row.get("position_previous")),
+                    volume=_as_int(row.get("volume")),
+                    keyword_difficulty=_as_int(row.get("keyword_difficulty")),
+                    intents=_normalize_markers(row.get("intents")),
+                    traffic=_as_int(row.get("traffic")),
+                    url=_as_str(row.get("url")),
+                )
+            )
+        if not rows:
+            logger.info(
+                "semrush: url_keywords returned no rows for %r (nothing_found=True)",
+                url,
+            )
+        return rows
+
+    async def position_changes(
+        self,
+        kind: str,
+        domain: str,
+        *,
+        database: str,
+        change: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        month: str | None = None,
+        device: str = "desktop",
+    ) -> list[PositionChangeData]:
+        normalized_kind = str(kind).strip().casefold()
+        if normalized_kind not in {"keywords", "pages"}:
+            raise ProviderError(
+                ProviderKind.BAD_REQUEST,
+                "Некорректный kind для изменений позиций",
+                provider=NAME,
+            )
+        normalized_change = str(change).strip().casefold() if change is not None else None
+        if normalized_change is not None and normalized_change not in POSITION_CHANGES:
+            raise ProviderError(
+                ProviderKind.BAD_REQUEST,
+                "Некорректный фильтр change",
+                provider=NAME,
+            )
+        is_pages = normalized_kind == "pages"
+        row_limit = _row_limit(limit)
+        params: dict[str, Any] = {
+            "url": domain,
+            "scope": "ROOT_DOMAIN",
+            "country": country_from_database(database),
+            "device_type": _device_type(device),
+            "month": _month_param(month),
+            "position_type": "ORGANIC",
+            "limit": row_limit,
+            "offset": max(int(offset), 0),
+            "fields": PAGE_CHANGES_FIELDS if is_pages else KEYWORD_CHANGES_FIELDS,
+        }
+        if normalized_change is not None:
+            params["change_type"] = normalized_change.upper()
+        payload = await self._request(
+            PAGE_CHANGES_PATH if is_pages else KEYWORD_CHANGES_PATH,
+            params=params,
+            operation="v4_page_changes" if is_pages else "v4_keyword_changes",
+            fixed=False,
+            limit=row_limit,
+        )
+        rows: list[PositionChangeData] = []
+        for row in _data_rows(payload):
+            position = _as_int(row.get("position"))
+            previous = _as_int(row.get("position_previous"))
+            change_value = _change_type(row.get("change", row.get("change_type")), position, previous)
+            if change_value is None:
+                continue
+            rows.append(
+                PositionChangeData(
+                    change=change_value,
+                    keyword=_as_str(row.get("keyword")),
+                    url=_as_str(row.get("url")),
+                    position=position,
+                    position_previous=previous,
+                )
+            )
+        if not rows:
+            logger.info(
+                "semrush: position_changes returned no rows for %r (nothing_found=True)",
+                domain,
+            )
+        return rows
+
     async def check_connection(self) -> CheckResult:
         try:
             response = await self._transport.get(
@@ -1075,6 +1333,45 @@ def _normalize_markers(value: Any) -> list[str]:
         normalized = text.casefold()
         if normalized and normalized not in result:
             result.append(normalized)
+    return result
+
+
+def _gap_type(value: Any) -> str | None:
+    text = _as_str(value)
+    if text is None:
+        return None
+    normalized = text.casefold()
+    return normalized if normalized in GAP_TYPES else None
+
+
+def _change_type(value: Any, position: int | None, previous: int | None) -> str | None:
+    text = _as_str(value)
+    if text is not None:
+        normalized = text.casefold()
+        if normalized in POSITION_CHANGES:
+            return normalized
+    if position is not None and previous is None:
+        return "new"
+    if position is None and previous is not None:
+        return "lost"
+    if position is not None and previous is not None:
+        if position < previous:
+            return "rise"
+        if position > previous:
+            return "fall"
+    return None
+
+
+def _intent_breakdown(value: Any) -> dict[str, int]:
+    if not isinstance(value, Mapping):
+        return {}
+    result: dict[str, int] = {}
+    for key, raw in value.items():
+        name = _as_str(key)
+        count = _as_int(raw)
+        if name is None or count is None:
+            continue
+        result[name.casefold()] = count
     return result
 
 

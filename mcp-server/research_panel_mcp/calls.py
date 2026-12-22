@@ -44,6 +44,8 @@ SAFE_VALUE_ARGUMENTS = frozenset(
         "module_id",
         "retention_days",
         "clear_api_key",
+        "clear_api_key_v4",
+        "api_version",
         "reset_base_url",
         "reset_model",
         "clear_proxy_url",
@@ -64,6 +66,11 @@ SAFE_VALUE_ARGUMENTS = frozenset(
         "competitor_min_sources",
         "competitor_portal_pagesinindex",
         "competitor_portal_vis",
+        "offset",
+        "refresh",
+        "dry_run",
+        "months",
+        "change",
     }
 )
 CALL_ID_LENGTH = 8

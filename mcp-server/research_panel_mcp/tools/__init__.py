@@ -25,6 +25,7 @@ from research_panel_mcp.tools import (
     reports,
     research,
     runs,
+    semrush,
     settings,
     spend,
 )
@@ -45,6 +46,7 @@ REGISTRARS: tuple[Registrar, ...] = (
     recommendations.register,
     reports.register,
     regions.register,
+    semrush.register,
     settings.register,
     spend.register,
 )

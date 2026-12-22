@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
-from pydantic import Field
+from pydantic import Field, ValidationError
 from research_panel.models.enums import Actor
 from research_panel.schemas.analysis import PageType
 from research_panel.schemas.brief import BriefPayload, ContentBriefCreate, ContentBriefRead
 
 from research_panel_mcp.runtime import ToolRuntime
-from research_panel_mcp.tools.common import domain_errors
+from research_panel_mcp.tools.common import domain_errors, validation_error
 from research_panel_mcp.tools.waiting import wait_for_brief
 
 BRIEF_POLL_SECONDS = 2.0
@@ -48,6 +48,14 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
             str | None,
             Field(max_length=120, description="Модель LLM. Без значения берётся модель настроек."),
         ] = None,
+        target_url: Annotated[
+            str | None,
+            Field(
+                max_length=2000,
+                description="Адрес существующей страницы проекта для контекста и ключей URL; "
+                "без значения блок ключей URL не добавляется.",
+            ),
+        ] = None,
         wait: Annotated[
             bool,
             Field(description="Ждать готовности брифа вместо возврата pending."),
@@ -62,16 +70,22 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         Бриф собирает LLM из анализа запуска: структура страницы, объём, FAQ,
         разбор конкурентов, внутренние ссылки и чек-лист. Без cluster_id берётся
         первый кластер; keyword задаёт отдельный ключ, page_type переопределяет
-        тип страницы. С wait=true инструмент ждёт финального статуса и отдаёт
-        готовый бриф, иначе возвращает pending с id для get_content_brief.
+        тип страницы. target_url добавляет в промпт сохранённые ключи URL и не
+        меняет структуру записи брифа. С wait=true инструмент ждёт финального
+        статуса и отдаёт готовый бриф, иначе возвращает pending с id для
+        get_content_brief.
         Вызывай после wait_run, когда нужен бриф для копирайтера.
         """
-        request = ContentBriefCreate(
-            cluster_id=cluster_id,
-            keyword=keyword,
-            page_type=page_type,
-            model=model,
-        )
+        try:
+            request = ContentBriefCreate(
+                cluster_id=cluster_id,
+                keyword=keyword,
+                page_type=page_type,
+                model=model,
+                target_url=target_url,
+            )
+        except ValidationError as error:
+            raise validation_error(str(error)) from error
         with domain_errors():
             async with runtime.services() as services:
                 created = await services.briefs.start(run_id, request, actor=Actor.MCP)

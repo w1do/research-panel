@@ -239,7 +239,9 @@ class SemrushInsightRepository(BaseRepository):
         ).returning(SemrushInsight)
         result = await self._session.execute(statement)
         await self._session.flush()
-        return result.scalar_one()
+        saved = result.scalar_one()
+        await self._session.refresh(saved)
+        return saved
 
     async def list_by_kind(
         self,

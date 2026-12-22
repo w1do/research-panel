@@ -58,6 +58,9 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         service: ServiceName,
         api_key: str | None = None,
         clear_api_key: bool = False,
+        api_key_v4: str | None = None,
+        clear_api_key_v4: bool = False,
+        api_version: str | None = None,
         base_url: str | None = None,
         reset_base_url: bool = False,
         model: str | None = None,
@@ -72,6 +75,8 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         clear_api_key удаляет его; base_url и model — значения, reset_base_url
         и reset_model сбрасывают на дефолт; proxy_url задаёт прокси,
         clear_proxy_url удаляет; enabled включает и выключает сервис.
+        Для semrush доступны api_key_v4 (новый ключ v4), clear_api_key_v4 и
+        api_version (auto, v4, v3). Секреты write-only и возвращаются маской.
         proxy_url и model доступны не всем сервисам: model — только LLM.
         Значение и флаг для одного поля одновременно передавать нельзя.
         В ответе маски, сырые секреты не возвращаются.
@@ -79,6 +84,9 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         values = _service_update_values(
             api_key=api_key,
             clear_api_key=clear_api_key,
+            api_key_v4=api_key_v4,
+            clear_api_key_v4=clear_api_key_v4,
+            api_version=api_version,
             base_url=base_url,
             reset_base_url=reset_base_url,
             model=model,
@@ -98,6 +106,8 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
     async def test_service_connection(
         service: ServiceName,
         api_key: str | None = None,
+        api_key_v4: str | None = None,
+        api_version: str | None = None,
         base_url: str | None = None,
         model: str | None = None,
         proxy_url: str | None = None,
@@ -111,7 +121,9 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         invalid_response, forbidden. Вызывай после добавления ключа, чтобы
         убедиться, что источник отвечает.
         """
-        overrides = ServiceCheckRequest(**_check_values(api_key, base_url, model, proxy_url))
+        overrides = ServiceCheckRequest(
+            **_check_values(api_key, api_key_v4, api_version, base_url, model, proxy_url)
+        )
         with domain_errors():
             async with runtime.services() as services:
                 check = await services.settings.test_service(service, overrides, actor=Actor.MCP)
@@ -242,6 +254,9 @@ def _service_update_values(
     *,
     api_key: str | None,
     clear_api_key: bool,
+    api_key_v4: str | None,
+    clear_api_key_v4: bool,
+    api_version: str | None,
     base_url: str | None,
     reset_base_url: bool,
     model: str | None,
@@ -251,6 +266,7 @@ def _service_update_values(
     enabled: bool | None,
 ) -> dict[str, Any]:
     _reject_conflict("api_key", api_key, "clear_api_key", clear_api_key)
+    _reject_conflict("api_key_v4", api_key_v4, "clear_api_key_v4", clear_api_key_v4)
     _reject_conflict("base_url", base_url, "reset_base_url", reset_base_url)
     _reject_conflict("model", model, "reset_model", reset_model)
     _reject_conflict("proxy_url", proxy_url, "clear_proxy_url", clear_proxy_url)
@@ -259,6 +275,12 @@ def _service_update_values(
         values["api_key"] = api_key
     if clear_api_key:
         values["clear_api_key"] = True
+    if api_key_v4 is not None:
+        values["api_key_v4"] = api_key_v4
+    if clear_api_key_v4:
+        values["api_key_v4"] = None
+    if api_version is not None:
+        values["api_version"] = api_version
     if base_url is not None:
         values["base_url"] = base_url
     if reset_base_url:
@@ -278,6 +300,8 @@ def _service_update_values(
 
 def _check_values(
     api_key: str | None,
+    api_key_v4: str | None,
+    api_version: str | None,
     base_url: str | None,
     model: str | None,
     proxy_url: str | None,
@@ -285,6 +309,10 @@ def _check_values(
     values: dict[str, Any] = {}
     if api_key is not None:
         values["api_key"] = api_key
+    if api_key_v4 is not None:
+        values["api_key_v4"] = api_key_v4
+    if api_version is not None:
+        values["api_version"] = api_version
     if base_url is not None:
         values["base_url"] = base_url
     if model is not None:

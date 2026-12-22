@@ -42,6 +42,13 @@ from .selection import (
     _collect_rows,
     _select_rows,
 )
+from .semrush import (
+    SemrushInsights,
+    attach_cluster_pages,
+    build_quick_wins,
+    gap_keyword_rows,
+    merge_gap_insights,
+)
 from .snapshot import (
     _as_int,
     _as_str,
@@ -70,6 +77,7 @@ def build_analysis(
     *,
     keyword_metrics: Mapping[str, Mapping[str, Any]] | None = None,
     serp_insights: Sequence[Mapping[str, Any]] | None = None,
+    semrush: SemrushInsights | None = None,
 ) -> AnalysisResult:
     """Собрать анализ из данных снимка без обращения к базе и внешним сервисам."""
     query = _snapshot_query(data)
@@ -82,9 +90,20 @@ def build_analysis(
     context = _topic_context(data, query=query, own_domain=own_domain)
     rows = _apply_keyword_metrics(_select_rows(_collect_rows(data)), keyword_metrics)
     analysed = [_analyse_keyword(row, context=context, competitor_total=len(competitors)) for row in rows]
+    if semrush:
+        known = {keyword_norm(item.keyword) for item in analysed}
+        for row in gap_keyword_rows(semrush, known):
+            item = _analyse_keyword(row, context=context, competitor_total=len(competitors))
+            if item.topic_fit == "core":
+                analysed.append(item)
     patterns_data: Mapping[str, Any] = data
-    if serp_insights:
-        patterns_data = {**data, "serp_insights": list(serp_insights)}
+    combined_serp = list(serp_insights or [])
+    if semrush:
+        combined_serp.extend(
+            payload for payload in semrush.get("serp_results", []) if isinstance(payload, Mapping)
+        )
+    if combined_serp:
+        patterns_data = {**data, "serp_insights": combined_serp}
     relevant = sorted(
         (item for item in analysed if item.topic_fit == "core"),
         key=lambda item: (-item.priority_score, -_volume(item.volume), keyword_norm(item.keyword)),
@@ -99,7 +118,12 @@ def build_analysis(
     )
     excluded_sample, excluded_by_reason = _sample_excluded(excluded, context=context)
     gaps = build_gaps(relevant)
+    if semrush:
+        gaps = merge_gap_insights(gaps, relevant, semrush)
     clusters = build_clusters(relevant)
+    if semrush:
+        clusters = attach_cluster_pages(clusters, semrush, own_domain)
+    quick_wins = build_quick_wins(semrush, relevant, keyword_metrics)
     opportunities = _build_opportunities(relevant, data=data)
     return AnalysisResult(
         query=query,
@@ -127,6 +151,7 @@ def build_analysis(
             brands=brands,
         ),
         degradation=parse_degradation(data.get("degradation")),
+        quick_wins=quick_wins,
     )
 
 

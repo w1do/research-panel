@@ -599,8 +599,166 @@ def test_v4_fixtures_are_valid_json() -> None:
         "semrush_v4_related.json",
         "semrush_v4_meta_countries.json",
         "semrush_v4_empty.json",
+        "semrush_v4_gap.json",
+        "semrush_v4_pages.json",
+        "semrush_v4_url_keywords.json",
+        "semrush_v4_changes_keywords.json",
+        "semrush_v4_changes_pages.json",
     ):
         assert isinstance(json.loads(fixture_text(name)), dict)
+
+
+async def test_v4_keyword_gap_parses_and_filters_type() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_gap.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        rows = await provider.keyword_gap(
+            "competitor.ru",
+            "own.ru",
+            database="ru",
+            gap_type="missing",
+            limit=50,
+            offset=10,
+            month="2026-12",
+        )
+
+    assert [row.keyword for row in rows] == ["монтаж пластиковых окон", "пластиковые окна цена"]
+    first = rows[0]
+    assert first.gap_type == "missing"
+    assert first.competitor_position == 3
+    assert first.own_position is None
+    assert first.competitor_url == "https://competitor.ru/okna"
+    assert first.volume == 3200
+    assert first.keyword_difficulty == 47
+    assert first.intents == ["commercial", "informational"]
+    assert rows[1].gap_type == "strong"
+    request = captured[0]
+    params = request.url.params
+    assert request.url.path == "/apis/v4/domain-analytics/v1/keywords/gap/monthly"
+    assert params["url"] == "own.ru"
+    assert params["competitor"] == "competitor.ru"
+    assert params["gap_type"] == "MISSING"
+    assert params["limit"] == "50"
+    assert params["offset"] == "10"
+    assert params["month"] == "2026-12"
+    assert "gap_type" in params["fields"]
+
+
+async def test_v4_domain_pages_parses_and_maps_scope() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_pages.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        rows = await provider.domain_pages(
+            "example.ru",
+            database="ru",
+            limit=100,
+            offset=20,
+            month="2026-12",
+        )
+
+    assert len(rows) == 2
+    first = rows[0]
+    assert first.url == "https://example.ru/okna"
+    assert first.organic_positions == 120
+    assert first.organic_traffic == 2500
+    assert first.traffic_percent == 12.5
+    assert first.intent_breakdown == {"commercial": 4, "informational": 1}
+    request = captured[0]
+    params = request.url.params
+    assert request.url.path == "/apis/v4/domain-analytics/v1/organic-search/pages/monthly"
+    assert params["url"] == "example.ru"
+    assert params["scope"] == "ROOT_DOMAIN"
+    assert params["limit"] == "100"
+    assert params["offset"] == "20"
+    assert params["month"] == "2026-12"
+
+
+async def test_v4_url_keywords_uses_page_scope_and_parses_rows() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return text_response(fixture_text("semrush_v4_url_keywords.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        rows = await provider.url_keywords(
+            "https://example.ru/okna",
+            database="ru",
+            limit=100,
+            offset=0,
+            month="2026-12",
+        )
+
+    assert [row.keyword for row in rows] == ["пластиковые окна", "окна пвх"]
+    first = rows[0]
+    assert first.position == 3
+    assert first.position_previous == 5
+    assert first.volume == 12000
+    assert first.keyword_difficulty == 47
+    assert first.intents == ["commercial"]
+    assert first.traffic == 450
+    assert first.url == "https://example.ru/okna"
+    request = captured[0]
+    params = request.url.params
+    assert request.url.path == "/apis/v4/domain-analytics/v1/organic-search/keywords/monthly"
+    assert params["url"] == "https://example.ru/okna"
+    assert params["scope"] == "PAGE"
+    assert params["limit"] == "100"
+    assert params["offset"] == "0"
+
+
+async def test_v4_position_changes_maps_kind_change_and_path() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if request.url.path.endswith("/pages/changes/monthly"):
+            return text_response(fixture_text("semrush_v4_changes_pages.json"))
+        return text_response(fixture_text("semrush_v4_changes_keywords.json"))
+
+    async with mock_client(handler) as client:
+        provider = SemRushProvider("", api_key_v4=V4_KEY, client=client)
+        keyword_rows = await provider.position_changes(
+            "keywords",
+            "example.ru",
+            database="ru",
+            change="rise",
+            limit=100,
+            offset=0,
+            month="2026-12",
+        )
+        page_rows = await provider.position_changes(
+            "pages",
+            "example.ru",
+            database="ru",
+            limit=50,
+            offset=0,
+            month="2026-12",
+        )
+
+    assert [row.change for row in keyword_rows] == ["rise", "new", "lost"]
+    assert keyword_rows[0].keyword == "монтаж пластиковых окон"
+    assert keyword_rows[0].position == 12
+    assert keyword_rows[0].position_previous == 18
+    assert [row.change for row in page_rows] == ["rise", "new"]
+    assert page_rows[0].url == "https://example.ru/okna"
+    keyword_request = captured[0]
+    assert keyword_request.url.path == "/apis/v4/domain-analytics/v1/organic-search/keywords/changes/monthly"
+    assert keyword_request.url.params["change_type"] == "RISE"
+    page_request = captured[1]
+    assert page_request.url.path == "/apis/v4/domain-analytics/v1/organic-search/pages/changes/monthly"
+    assert "change_type" not in page_request.url.params
 
 
 async def test_v4_keyword_metrics_batch_parses_and_bills_one_request() -> None:
