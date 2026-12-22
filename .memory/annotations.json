@@ -400,6 +400,38 @@
     "updatedAt": "2026-12-03T07:53:48.660Z"
   },
   {
+    "relativePath": "openspec/changes/api-spend-limits-18/design.md",
+    "summary": "Дизайн учёта расхода: таблица provider_spend, обёртка MeteredProvider над ProviderSet, SpendGuard, ставки и лимиты в AppSettings, открытые вопросы.",
+    "role": "doc",
+    "contentHash": "67042ffc3bcc9c753c62fccf7a061194060ba9433f547f3bcfba41f25b96e91d",
+    "author": "agent",
+    "updatedAt": "2026-12-05T11:58:36.391Z"
+  },
+  {
+    "relativePath": "openspec/changes/api-spend-limits-18/proposal.md",
+    "summary": "Предложение: учёт расхода API (SerpAPI, Keys.so, SemRush, LLM), месячные лимити с порогами 80% и 100%. Статус: не реализовано.",
+    "role": "doc",
+    "contentHash": "a4d6c4cef548ed499eded0d617ad1cb30460456833ab3b3593228156b475db0c",
+    "author": "agent",
+    "updatedAt": "2026-12-05T11:58:36.381Z"
+  },
+  {
+    "relativePath": "openspec/changes/api-spend-limits-18/specs/api-spend/spec.md",
+    "summary": "Спецификация расхода API: счётчик по провайдеру/проекту/периоду, кэш не учитывается, пороги 80%/100%, ошибка spend_limit_exceeded, GET /api/spend, MCP get_spend_summary.",
+    "role": "doc",
+    "contentHash": "39a67f45ac214586268d483d7a7bcfd097f0fb15138bf7abcae8cab3bf42fe51",
+    "author": "agent",
+    "updatedAt": "2026-12-05T11:58:36.414Z"
+  },
+  {
+    "relativePath": "openspec/changes/api-spend-limits-18/tasks.md",
+    "summary": "Задачи change api-spend-limits-18 по разделам: бэкенд, API, MCP, фронтенд, тесты, документация.",
+    "role": "doc",
+    "contentHash": "6ff6ac3a05174fa831aacc0db46fd7f8ac20096b31e0fdcd239c73f59ad39caa",
+    "author": "agent",
+    "updatedAt": "2026-12-05T11:58:36.403Z"
+  },
+  {
     "relativePath": "openspec/changes/site-data-growth-webmaster-metrika-gsc-11/design.md",
     "summary": "План проекта 11 (не реализовано): интеграции Вебмастер/Метрика/GSC, данные по страницам, ROI, оценка черновика, измерение брифа, нейросети; API, MCP, UI, алгоритмы, риски.",
     "role": "doc",
