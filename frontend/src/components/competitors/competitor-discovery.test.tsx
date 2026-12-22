@@ -115,13 +115,23 @@ const project: Project = {
   warnings: [],
 };
 
+function projectWithQueries(texts: string[]): Project {
+  const queries = texts.map((text, index) => ({
+    id: 201 + index,
+    text,
+    position: index,
+    is_main: index === 0,
+  }));
+  return { ...project, main_query_id: queries[0]?.id ?? null, queries };
+}
+
 interface StubOptions {
   latest?: CompetitorDiscoveryDetail | null;
   start?: () => Response;
   accept?: (body: unknown) => Response;
   recalibrate?: () => Response;
   modules?: Module[];
-  projects?: Project[];
+  projects?: Project[] | (() => Project[]);
 }
 
 function stubDiscovery(options: StubOptions = {}) {
@@ -143,7 +153,11 @@ function stubDiscovery(options: StubOptions = {}) {
         return jsonResponse({ items: options.modules ?? defaultModules });
       }
       if (url.endsWith("/projects")) {
-        return jsonResponse(options.projects ?? [project]);
+        const projects =
+          typeof options.projects === "function"
+            ? options.projects()
+            : options.projects ?? [project];
+        return jsonResponse(projects);
       }
       if (url.endsWith("/competitors/discoveries/latest")) {
         return latest ? jsonResponse(latest) : jsonResponse({ error: { code: "not_found", message: "Нет", details: null } }, 404);
@@ -315,6 +329,7 @@ describe("CompetitorDiscoveryPanel", () => {
 
   it("показывает добавленные ключевые слова и остаток лимита", async () => {
     stubDiscovery({
+      projects: [projectWithQueries(["главный запрос", "ключ первый", "ключ второй"])],
       latest: {
         ...discovery,
         stats: {
@@ -344,6 +359,119 @@ describe("CompetitorDiscoveryPanel", () => {
     expect(screen.getByText("Некорректных: 1")).toBeInTheDocument();
     expect(screen.getByText("ключ первый")).toBeInTheDocument();
     expect(screen.getByText("ключ второй")).toBeInTheDocument();
+  });
+
+  it("скрывает удалённые из проекта ключи и пересчитывает счётчики", async () => {
+    stubDiscovery({
+      projects: [
+        projectWithQueries([
+          "главный запрос",
+          "ключ первый",
+          "  КЛЮЧ   ВТОРОЙ ",
+          "третий запрос",
+          "четвёртый запрос",
+        ]),
+      ],
+      latest: {
+        ...discovery,
+        stats: {
+          ...discovery.stats,
+          keywords: {
+            status: "success",
+            added: 3,
+            duplicates: 7,
+            skipped_limit: 2,
+            remaining: 0,
+            added_items: ["ключ первый", "ключ второй", "удалённый ключ"],
+          },
+        },
+      },
+    });
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    expect(await screen.findByText("Добавленные ключевые слова")).toBeInTheDocument();
+    expect(screen.getByText("ключ первый")).toBeInTheDocument();
+    expect(screen.getByText("ключ второй")).toBeInTheDocument();
+    expect(screen.queryByText("удалённый ключ")).not.toBeInTheDocument();
+    expect(screen.getByText("Добавлено: 2")).toBeInTheDocument();
+    expect(screen.getByText("из 3 добавленных")).toBeInTheDocument();
+    expect(screen.getByText("Осталось до лимита 200: 195")).toBeInTheDocument();
+    expect(screen.queryByText(/Лимит запросов проекта 200 достигнут/)).not.toBeInTheDocument();
+  });
+
+  it("показывает состояние, если все ключи запуска удалены из проекта", async () => {
+    stubDiscovery({
+      projects: [
+        projectWithQueries(["запрос 1", "запрос 2", "запрос 3", "запрос 4"]),
+      ],
+      latest: {
+        ...discovery,
+        stats: {
+          ...discovery.stats,
+          keywords: {
+            status: "success",
+            added: 196,
+            duplicates: 4,
+            remaining: 0,
+            added_items: ["старый ключ", "ещё один ключ"],
+          },
+        },
+      },
+    });
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />);
+
+    expect(
+      await screen.findByText("Ключи этого запуска удалены из проекта."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("старый ключ")).not.toBeInTheDocument();
+    expect(screen.queryByText("ещё один ключ")).not.toBeInTheDocument();
+    expect(screen.queryByText("Новых ключей нет.")).not.toBeInTheDocument();
+    expect(screen.getByText("Добавлено: 0")).toBeInTheDocument();
+    expect(screen.getByText("из 196 добавленных")).toBeInTheDocument();
+    expect(screen.getByText("Осталось до лимита 200: 196")).toBeInTheDocument();
+  });
+
+  it("пересчитывает блок ключей после обновления запросов проекта", async () => {
+    let current = projectWithQueries(["главный запрос", "ключ первый", "ключ второй"]);
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: Number.POSITIVE_INFINITY },
+        mutations: { retry: false },
+      },
+    });
+    stubDiscovery({
+      projects: () => [current],
+      latest: {
+        ...discovery,
+        stats: {
+          ...discovery.stats,
+          keywords: {
+            status: "success",
+            added: 2,
+            remaining: 197,
+            added_items: ["ключ первый", "ключ второй"],
+          },
+        },
+      },
+    });
+    renderWithProviders(<CompetitorDiscoveryPanel projectId={1} currentCount={3} />, {
+      queryClient,
+    });
+
+    expect(await screen.findByText("ключ первый")).toBeInTheDocument();
+    expect(screen.getByText("Добавлено: 2")).toBeInTheDocument();
+    current = projectWithQueries(["главный запрос"]);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.projects });
+
+    await waitFor(() => {
+      expect(screen.queryByText("ключ первый")).not.toBeInTheDocument();
+    });
+    expect(
+      await screen.findByText("Ключи этого запуска удалены из проекта."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Добавлено: 0")).toBeInTheDocument();
+    expect(screen.getByText("из 2 добавленных")).toBeInTheDocument();
+    expect(screen.getByText("Осталось до лимита 200: 199")).toBeInTheDocument();
   });
 
   it("предупреждает, если SemRush выключен", async () => {

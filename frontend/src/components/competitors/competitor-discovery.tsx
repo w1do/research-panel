@@ -41,6 +41,7 @@ import type {
   DiscoveryKeywordStats,
   DiscoveryMode,
   DiscoverySourceStatus,
+  KeyQuery,
 } from "@/api/types";
 import {
   getDiscoveryInProgressId,
@@ -103,6 +104,10 @@ function scoreLabel(score: number | null): string {
   return score === null ? "—" : `${Math.round(score * 100)}%`;
 }
 
+function keywordKey(value: string): string {
+  return value.trim().split(/\s+/).join(" ").toLowerCase();
+}
+
 function DiscoverySourceStatusRow({
   name,
   status,
@@ -133,12 +138,25 @@ function DiscoverySourceStatusRow({
   );
 }
 
-function KeywordStatsBlock({ stats }: { stats: DiscoveryKeywordStats }) {
-  const addedItems = stats.added_items ?? [];
-  const added = typeof stats.added === "number" ? stats.added : addedItems.length;
+function KeywordStatsBlock({
+  stats,
+  queries,
+}: {
+  stats: DiscoveryKeywordStats;
+  queries: KeyQuery[];
+}) {
+  const storedItems = stats.added_items ?? [];
+  const currentKeys = new Set(queries.map((query) => keywordKey(query.text)));
+  const addedItems = storedItems.filter((item) => currentKeys.has(keywordKey(item)));
+  const historicalAdded =
+    typeof stats.added === "number" ? stats.added : storedItems.length;
+  const added = storedItems.length > 0 ? addedItems.length : historicalAdded;
+  const remaining = Math.max(0, QUERY_LIMITS.max - queries.length);
   const status = stats.status ?? "";
   const label = status === "disabled" ? "Не запрашивались" : SOURCE_STATUS_LABELS[status] ?? status;
   const disabled = status === "disabled";
+  const allRemoved =
+    storedItems.length > 0 && historicalAdded > 0 && addedItems.length === 0;
   return (
     <div className="rounded-xl border border-border bg-surface-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -154,14 +172,15 @@ function KeywordStatsBlock({ stats }: { stats: DiscoveryKeywordStats }) {
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
         <span>Добавлено: {formatNumber(added)}</span>
+        {historicalAdded > added ? (
+          <span>из {formatNumber(historicalAdded)} добавленных</span>
+        ) : null}
         {typeof stats.duplicates === "number" ? (
           <span>Дубли: {formatNumber(stats.duplicates)}</span>
         ) : null}
-        {typeof stats.remaining === "number" ? (
-          <span>
-            Осталось до лимита {QUERY_LIMITS.max}: {formatNumber(stats.remaining)}
-          </span>
-        ) : null}
+        <span>
+          Осталось до лимита {QUERY_LIMITS.max}: {formatNumber(remaining)}
+        </span>
         {typeof stats.skipped_limit === "number" && stats.skipped_limit > 0 ? (
           <span>Пропущено по лимиту: {formatNumber(stats.skipped_limit)}</span>
         ) : null}
@@ -174,7 +193,7 @@ function KeywordStatsBlock({ stats }: { stats: DiscoveryKeywordStats }) {
           Ключи не добавлялись: переключатель был выключен.
         </p>
       ) : null}
-      {stats.reason === "limit_reached" ? (
+      {remaining === 0 ? (
         <p className="mt-2 text-[11px] text-warning">
           Лимит запросов проекта {QUERY_LIMITS.max} достигнут.
         </p>
@@ -193,6 +212,10 @@ function KeywordStatsBlock({ stats }: { stats: DiscoveryKeywordStats }) {
             ))}
           </ul>
         </div>
+      ) : allRemoved ? (
+        <p className="mt-2 rounded-lg border border-border bg-control px-2.5 py-2 text-[11px] text-muted-foreground">
+          Ключи этого запуска удалены из проекта.
+        </p>
       ) : !disabled && added === 0 ? (
         <p className="mt-2 text-[11px] text-muted-foreground">Новых ключей нет.</p>
       ) : null}
@@ -706,7 +729,9 @@ export function CompetitorDiscoveryPanel({
             </div>
           ) : null}
 
-          {discovery.stats.keywords ? <KeywordStatsBlock stats={discovery.stats.keywords} /> : null}
+          {discovery.stats.keywords ? (
+            <KeywordStatsBlock stats={discovery.stats.keywords} queries={projectQueries} />
+          ) : null}
 
           {!running ? (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2 text-[11px] text-muted-foreground">
