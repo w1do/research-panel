@@ -126,7 +126,7 @@ run_in_progress: По запросу уже идёт прогон | details: {"r
 | `snapshot_not_found` | У прогона нет снимка данных (для анализа и брифов). |
 | `validation_failed` | Ошибка входных данных (в том числе конфликтующие флаги). |
 | `limit_exceeded` | Превышен лимит (например, конкурентов больше 30, запросов больше 200). |
-| `confirmation_required` | `delete_project` вызван без `confirm=true`. |
+| `confirmation_required` | `delete_project` или `prune_irrelevant_queries` с `dry_run=false` вызван без `confirm=true`. |
 | `provider_error` | Сбой внешнего сервиса (например, `list_llm_models`). |
 | `spend_limit_exceeded` | Исчерпан месячный лимит расходов провайдера или проекта (HTTP 429). Внешний вызов не выполняется. Подробности — `docs/operations.md`, раздел «Расходы провайдеров и лимиты». |
 | `not_configured` | `test_service_connection` без ключа (статус `warning`, сетевого вызова нет). |
@@ -155,6 +155,7 @@ create_project(name="Кофе Москва", queries=["купить кофе", "
 
 - `list_queries(project_id)` — запросы по порядку.
 - `add_queries(project_id, queries)` — пакетное добавление; дубли без учёта регистра возвращаются в `duplicates`. Лимит — 200 запросов на проект.
+- `prune_irrelevant_queries(project_id, query=None, dry_run=True, confirm=False)` — находит запросы, нерелевантные главному или указанному `query` (см. `docs/providers.md`, раздел про авто-ключи). При `dry_run=true` только возвращает кандидатов (`queries`, `checked`, `irrelevant`, `removed=0`); удаление — при `dry_run=false` и `confirm=true`, иначе `confirmation_required`. Главный запрос не удаляется, удаление пишется в `audit_log` как `query.prune` с `actor=mcp`.
 - `update_query(project_id, query_id, text=None, is_main=None)` — переименование или назначение главным. Без полей — `validation_failed`.
 - `delete_query(project_id, query_id)` — если удалён главный, главным становится следующий по порядку.
 

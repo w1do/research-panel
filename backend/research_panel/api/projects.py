@@ -18,7 +18,14 @@ from research_panel.schemas.competitor_discovery import (
     CompetitorDiscoveryStart,
 )
 from research_panel.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate
-from research_panel.schemas.query import QueryBulkCreate, QueryBulkResult, QueryRead, QueryUpdate
+from research_panel.schemas.query import (
+    QueryBulkCreate,
+    QueryBulkResult,
+    QueryPruneRequest,
+    QueryPruneResult,
+    QueryRead,
+    QueryUpdate,
+)
 from research_panel.services.competitor import CompetitorService
 from research_panel.services.factory import build_services
 from research_panel.services.project import ProjectService
@@ -164,6 +171,32 @@ async def add_queries(
     пишется в журнал аудита. Требует авторизации администратора.
     """
     return await QueryService(session).add_queries(project_id, payload.queries, actor=_ACTOR)
+
+
+@router.post(
+    "/{project_id}/queries/prune-irrelevant",
+    response_model=QueryPruneResult,
+    summary="Очистка нерелевантных ключевых запросов",
+    response_description="Кандидаты на удаление или удалённые запросы.",
+    responses={401: UNAUTHORIZED_RESPONSE, 404: NOT_FOUND_RESPONSE, 422: VALIDATION_RESPONSE},
+)
+async def prune_irrelevant_queries(
+    project_id: ProjectId,
+    session: SessionDep,
+    payload: Annotated[QueryPruneRequest | None, Body()] = None,
+) -> QueryPruneResult:
+    """Находит запросы, нерелевантные главному или указанному запросу.
+
+    По умолчанию работает в режиме dry_run и только возвращает список кандидатов.
+    Для удаления нужно передать dry_run=false и confirm=true; иначе вернётся
+    confirmation_required. Главный запрос не удаляется, операция пишется в аудит.
+    Требует авторизации администратора.
+    """
+    return await QueryService(session).prune_irrelevant(
+        project_id,
+        payload or QueryPruneRequest(),
+        actor=_ACTOR,
+    )
 
 
 @router.patch(

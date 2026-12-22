@@ -6,7 +6,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from research_panel.models.enums import Actor
-from research_panel.schemas.query import QueryUpdate
+from research_panel.schemas.query import QueryPruneRequest, QueryUpdate
 from research_panel.services.query import QueryService
 
 from research_panel_mcp.runtime import ToolRuntime
@@ -40,6 +40,30 @@ def register(mcp: FastMCP, runtime: ToolRuntime) -> None:
         with domain_errors():
             async with runtime.database.session() as session:
                 result = await QueryService(session).add_queries(project_id, queries, actor=Actor.MCP)
+        return result.model_dump(mode="json")
+
+    @mcp.tool()
+    async def prune_irrelevant_queries(
+        project_id: int,
+        query: str | None = None,
+        dry_run: bool = True,
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        """Найти и удалить ключевые запросы, нерелевантные главному или заданному запросу.
+
+        По умолчанию dry_run=true: возвращает кандидатов и ничего не удаляет.
+        Для удаления передай dry_run=false и confirm=true; без confirm вернётся
+        confirmation_required. Главный запрос не удаляется, изменение пишется
+        в audit_log с actor=mcp.
+        """
+        payload = QueryPruneRequest(query=query, dry_run=dry_run, confirm=confirm)
+        with domain_errors():
+            async with runtime.database.session() as session:
+                result = await QueryService(session).prune_irrelevant(
+                    project_id,
+                    payload,
+                    actor=Actor.MCP,
+                )
         return result.model_dump(mode="json")
 
     @mcp.tool()

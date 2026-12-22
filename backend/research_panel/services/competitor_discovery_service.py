@@ -70,10 +70,13 @@ from research_panel.services.competitor_calibration import (
 )
 from research_panel.services.competitor_discovery import (
     Candidate,
+    QueryRelevanceProfile,
     SerpHit,
     build_candidates,
+    build_query_profile,
     limit_query_hits,
     normalize_domain,
+    relevance_score,
 )
 from research_panel.services.dispatch_protocol import RunDispatcher
 from research_panel.services.query import QueryService
@@ -441,11 +444,13 @@ class CompetitorDiscoveryService:
                 mode=mode,
             )
             if include_keywords:
+                relevance_query = requested_query or _main_query_text(project) or phrase_queries[0]
                 keywords_stats, keywords_status = await self._run_keywords(
                     project,
                     providers,
                     region,
                     actor=actor,
+                    query=relevance_query,
                 )
             else:
                 remaining = max(0, MAX_QUERIES_PER_PROJECT - len(queries))
@@ -818,6 +823,7 @@ class CompetitorDiscoveryService:
         region: Region,
         *,
         actor: Actor,
+        query: str,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         current_total = await self._queries.count_by_project(project.id)
         remaining_now = max(0, MAX_QUERIES_PER_PROJECT - current_total)
@@ -863,12 +869,20 @@ class CompetitorDiscoveryService:
         current_queries = await self._queries.list_by_project(project.id)
         remaining = max(0, MAX_QUERIES_PER_PROJECT - len(current_queries))
         existing_keys = {_keyword_key(query.text) for query in current_queries}
-        aggregate, duplicates, skipped_invalid = _aggregate_keywords(raw_rows, existing_keys)
+        profile = build_query_profile(query)
+        aggregate, duplicates, skipped_invalid, skipped_irrelevant = _aggregate_keywords(
+            raw_rows,
+            existing_keys,
+            profile=profile,
+        )
         ranked = sorted(
             aggregate.values(),
             key=lambda item: (
+                -float(item["relevance"]),
                 -int(item["volume"]),
                 -len(item["domains"]),
+                item["best_position"] is None,
+                item["best_position"] or 0,
                 str(item["text"]).casefold(),
                 str(item["text"]),
             ),
@@ -887,6 +901,7 @@ class CompetitorDiscoveryService:
                     [str(item["text"]) for item in chosen],
                     actor=actor,
                     split=False,
+                    source="competitor_discovery",
                 )
             except DomainError as error:
                 errors.append(f"queries: {error.message}")
@@ -913,6 +928,7 @@ class CompetitorDiscoveryService:
             duplicates=duplicates,
             skipped_limit=skipped_limit,
             skipped_invalid=skipped_invalid,
+            skipped_irrelevant=skipped_irrelevant,
             added_items=added_items,
             error=error_text,
             reason="limit_reached" if remaining == 0 else None,
@@ -1299,15 +1315,22 @@ def _keyword_key(value: str) -> str:
 def _aggregate_keywords(
     rows: list[tuple[str, DomainKeyword]],
     existing_keys: set[str],
-) -> tuple[dict[str, dict[str, Any]], int, int]:
+    *,
+    profile: QueryRelevanceProfile,
+) -> tuple[dict[str, dict[str, Any]], int, int, int]:
     aggregate: dict[str, dict[str, Any]] = {}
     seen_new: set[str] = set()
     duplicates = 0
     invalid = 0
+    irrelevant = 0
     for domain, row in rows:
         normalized = " ".join(str(row.keyword).split())
         if not normalized or len(normalized) > MAX_QUERY_LENGTH:
             invalid += 1
+            continue
+        score = relevance_score(normalized, "", profile=profile)
+        if score <= 0.0:
+            irrelevant += 1
             continue
         key = normalized.casefold()
         if key in existing_keys:
@@ -1319,15 +1342,27 @@ def _aggregate_keywords(
             seen_new.add(key)
         entry = aggregate.get(key)
         if entry is None:
-            entry = {"text": normalized, "volume": 0, "domains": set()}
+            entry = {
+                "text": normalized,
+                "volume": 0,
+                "domains": set(),
+                "relevance": 0.0,
+                "best_position": None,
+            }
             aggregate[key] = entry
+        entry["relevance"] = max(float(entry["relevance"]), score)
         volume = row.volume or 0
         if volume > 0:
             entry["volume"] = int(entry["volume"]) + volume
+        position = row.position if row.position and row.position > 0 else None
+        if position is not None:
+            current = entry["best_position"]
+            if current is None or position < int(current):
+                entry["best_position"] = position
         domains = entry["domains"]
         if isinstance(domains, set):
             domains.add(domain)
-    return aggregate, duplicates, invalid
+    return aggregate, duplicates, invalid, irrelevant
 
 
 def _keyword_stats(
@@ -1341,6 +1376,7 @@ def _keyword_stats(
     duplicates: int = 0,
     skipped_limit: int = 0,
     skipped_invalid: int = 0,
+    skipped_irrelevant: int = 0,
     added_items: list[str] | None = None,
     reason: str | None = None,
     error: str | None = None,
@@ -1354,6 +1390,7 @@ def _keyword_stats(
         "duplicates": duplicates,
         "skipped_limit": skipped_limit,
         "skipped_invalid": skipped_invalid,
+        "skipped_irrelevant": skipped_irrelevant,
         "remaining": remaining,
         "added_items": added_items or [],
     }

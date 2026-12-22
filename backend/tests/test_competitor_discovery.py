@@ -8,6 +8,7 @@ from research_panel.services.competitor_discovery import (
     build_candidates,
     domain_is_excluded,
     normalize_domain,
+    relevance_score,
     score_candidate,
 )
 
@@ -92,3 +93,57 @@ def test_limit_query_hits_keeps_best_domains_and_top10() -> None:
     ]
     limited = limit_query_hits(hits, limit=2)
     assert {item.domain for item in limited} == {"top.ru", "first.ru"}
+
+
+def test_relevance_score_filters_gbo_garbage() -> None:
+    query = "Установка ГБО!"
+    for candidate in (
+        "дом ростов",
+        "дом ру",
+        "машина",
+        "мерседес",
+        "kia k5",
+        "lenkino",
+        "проверка авто",
+        "авто ру",
+        "дром",
+    ):
+        assert relevance_score(candidate, query) == 0.0, candidate
+    for candidate in (
+        "установка гбо цена",
+        "гбо 4 поколение",
+        "установка газобаллонного оборудования",
+        "установка газового оборудования",
+        "гбо на авто",
+    ):
+        assert relevance_score(candidate, query) > 0.0, candidate
+    assert relevance_score("установка гбо цена", query) > relevance_score("гбо 4 поколение", query)
+
+
+def test_relevance_score_synonyms_and_common_terms() -> None:
+    query = "разработка ии агентов"
+    for candidate in (
+        "создание ии агентов",
+        "разработка ai агентов",
+        "нейросети для агентов",
+        "разработка искусственного интеллекта",
+    ):
+        assert relevance_score(candidate, query) > 0.0, candidate
+    for candidate in ("уборка квартир", "чат бот для сайта", "мерседес", "seo услуги москва"):
+        assert relevance_score(candidate, query) == 0.0, candidate
+    assert relevance_score("разработка ии агентов", query) > relevance_score("создание ии агентов", query)
+
+
+def test_relevance_score_generic_only_query_fallback() -> None:
+    query = "установка цена"
+    assert relevance_score("установка", query) > 0.0
+    assert relevance_score("цена под ключ", query) > 0.0
+    assert relevance_score("установка цена", query) > relevance_score("установка", query)
+    assert relevance_score("ремонт", query) == 0.0
+    assert relevance_score("гбо 4 поколение", query) == 0.0
+
+
+def test_relevance_score_normalizes_yo_punctuation_and_case() -> None:
+    assert relevance_score("ГБО-4 поколение", "установка гбо") > 0.0
+    assert relevance_score("нейросеть", "разработка ИИ") > 0.0
+    assert relevance_score("установка газового оборудования", "установка гбо") > 0.0

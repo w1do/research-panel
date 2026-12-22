@@ -261,7 +261,9 @@ async def test_semrush_auto_keywords_dedupe_sort_and_repeat(
                 _domain_keyword("seo услуги москва", 1000),
                 _domain_keyword("разработка ии агентов цена", 1200),
                 _domain_keyword("ии агенты для бизнеса", 3000),
+                _domain_keyword("создание ии агентов", 3000),
                 _domain_keyword("чат бот для сайта", 3000),
+                _domain_keyword("дом ростов", 9999),
                 _domain_keyword("x" * 301, 100),
                 _domain_keyword("   ", 100),
             ]
@@ -281,14 +283,15 @@ async def test_semrush_auto_keywords_dedupe_sort_and_repeat(
     assert keywords["status"] == "success"
     assert keywords["added"] == 3
     assert keywords["candidates"] == 3
-    assert keywords["duplicates"] == 2
+    assert keywords["duplicates"] == 1
     assert keywords["skipped_invalid"] == 2
+    assert keywords["skipped_irrelevant"] == 3
     assert keywords["skipped_limit"] == 0
     assert keywords["remaining"] == 195
     assert keywords["added_items"] == [
-        "ии агенты для бизнеса",
-        "чат бот для сайта",
         "разработка ии агентов цена",
+        "ии агенты для бизнеса",
+        "создание ии агентов",
     ]
     assert body["source_statuses"]["keywords"] == {"status": "success", "items": 3}
 
@@ -296,9 +299,9 @@ async def test_semrush_auto_keywords_dedupe_sort_and_repeat(
     assert [item["text"] for item in queries] == [
         "Разработка ИИ агентов",
         "SEO услуги Москва",
-        "ии агенты для бизнеса",
-        "чат бот для сайта",
         "разработка ии агентов цена",
+        "ии агенты для бизнеса",
+        "создание ии агентов",
     ]
     main = next(item for item in queries if item["is_main"])
     assert main["id"] == main_query_id
@@ -310,6 +313,7 @@ async def test_semrush_auto_keywords_dedupe_sort_and_repeat(
     assert len(audits) == 1
     assert audits[0].actor.value == "ui"
     assert audits[0].payload["added"] == 3
+    assert audits[0].payload["source"] == "competitor_discovery"
 
     repeated = await auth_client.post(
         f"/api/projects/{project['id']}/competitors/discover",
@@ -322,8 +326,9 @@ async def test_semrush_auto_keywords_dedupe_sort_and_repeat(
     assert second["stats"]["auto_added"] == 0
     second_keywords = second["stats"]["keywords"]
     assert second_keywords["added"] == 0
-    assert second_keywords["duplicates"] == 5
+    assert second_keywords["duplicates"] == 4
     assert second_keywords["skipped_invalid"] == 2
+    assert second_keywords["skipped_irrelevant"] == 3
     assert second_keywords["added_items"] == []
     queries_after = (await auth_client.get(f"/api/projects/{project['id']}/queries")).json()
     assert len(queries_after) == 5
@@ -345,16 +350,16 @@ async def test_auto_keywords_stop_at_two_hundred_queries(
         auth_client,
         queries=[f"запрос {index}" for index in range(190)],
     )
-    keywords = [_domain_keyword(f"ключ {index}", 1000 - index) for index in range(1, 51)]
-    keywords.append(_domain_keyword("y" * 301, 9999))
+    keywords = [_domain_keyword(f"разработка ии агентов {index}", 1000 - index) for index in range(1, 51)]
+    keywords.append(_domain_keyword("разработка ии агентов " + "y" * 301, 9999))
     semrush = FakeSemrush(
-        phrase_results={"seed": [_phrase("big.ru", 1)]},
+        phrase_results={"разработка ии агентов": [_phrase("big.ru", 1)]},
         domain={"big.ru": keywords},
     )
 
     started = await auth_client.post(
         f"/api/projects/{project['id']}/competitors/discover",
-        json={"mode": "semrush", "query": "seed"},
+        json={"mode": "semrush", "query": "разработка ии агентов"},
     )
     assert started.status_code == 202, started.text
     await _run(started.json()["id"], settings=settings, provider_set=ProviderSet(semrush=semrush))
@@ -367,7 +372,7 @@ async def test_auto_keywords_stop_at_two_hundred_queries(
     assert stats["skipped_limit"] == 40
     assert stats["skipped_invalid"] == 1
     assert stats["remaining"] == 0
-    assert stats["added_items"] == [f"ключ {index}" for index in range(1, 11)]
+    assert stats["added_items"] == [f"разработка ии агентов {index}" for index in range(1, 11)]
     queries = (await auth_client.get(f"/api/projects/{project['id']}/queries")).json()
     assert len(queries) == 200
     assert queries[0]["text"] == "запрос 0"
@@ -459,7 +464,12 @@ async def test_combined_discovery_with_disabled_semrush_uses_serp_and_keysso(
     )
     keys = FakeKeys(
         competitors=[CompetitorDomain(domain="strong.ru", source="keysso", theme=40.0, common_keywords=10)],
-        organic={"strong.ru": [DomainKeyword("новый ключ", 1, 500, "wordstat", "/", None, None, "keysso")]},
+        organic={
+            "strong.ru": [
+                DomainKeyword("seo продвижение", 1, 500, "wordstat", "/", None, None, "keysso"),
+                DomainKeyword("уборка квартир", 2, 900, "wordstat", "/", None, None, "keysso"),
+            ]
+        },
     )
     semrush = FakeSemrush(
         phrase_results={"seo": [_phrase("blocked.ru", 1)]},
@@ -488,8 +498,69 @@ async def test_combined_discovery_with_disabled_semrush_uses_serp_and_keysso(
     assert candidates["strong.ru"]["status"] == "auto_added"
     assert candidates["strong.ru"]["sources"] == ["serp", "keysso"]
     assert body["stats"]["keywords"]["added"] == 1
-    assert body["stats"]["keywords"]["added_items"] == ["новый ключ"]
+    assert body["stats"]["keywords"]["skipped_irrelevant"] == 1
+    assert body["stats"]["keywords"]["added_items"] == ["seo продвижение"]
     assert keys.calls == 1
+
+
+async def test_auto_keywords_filter_gbo_garbage_and_rank_by_relevance(
+    auth_client: AsyncClient,
+    database: Database,
+    settings: Settings,
+    discovery_dispatcher: RecordingDispatcher,
+) -> None:
+    await _enable_semrush(database, settings)
+    project = await create_project(auth_client, queries=["установка гбо"])
+    semrush = FakeSemrush(
+        phrase_results={"установка гбо": [_phrase("gbo-comp.ru", 1)]},
+        domain={
+            "gbo-comp.ru": [
+                _domain_keyword("дом ростов", 99999),
+                _domain_keyword("дом ру", 90000),
+                _domain_keyword("машина", 80000),
+                _domain_keyword("мерседес", 70000),
+                _domain_keyword("kia k5", 60000),
+                _domain_keyword("lenkino", 50000),
+                _domain_keyword("проверка авто", 40000),
+                _domain_keyword("авто ру", 30000),
+                _domain_keyword("дром", 20000),
+                _domain_keyword("установка гбо цена", 5000),
+                _domain_keyword("гбо 4 поколение", 3000),
+                _domain_keyword("установка газобаллонного оборудования", 2000),
+                _domain_keyword("гбо на авто", 1000),
+            ]
+        },
+    )
+
+    started = await auth_client.post(
+        f"/api/projects/{project['id']}/competitors/discover",
+        json={"mode": "semrush", "query": "установка гбо"},
+    )
+    assert started.status_code == 202, started.text
+    await _run(started.json()["id"], settings=settings, provider_set=ProviderSet(semrush=semrush))
+
+    body = (await auth_client.get(f"/api/projects/{project['id']}/competitors/discoveries/latest")).json()
+    assert body["status"] == "success"
+    keywords = body["stats"]["keywords"]
+    assert keywords["added"] == 4
+    assert keywords["skipped_irrelevant"] == 9
+    assert keywords["skipped_invalid"] == 0
+    assert keywords["added_items"] == [
+        "установка гбо цена",
+        "установка газобаллонного оборудования",
+        "гбо 4 поколение",
+        "гбо на авто",
+    ]
+    queries = (await auth_client.get(f"/api/projects/{project['id']}/queries")).json()
+    assert [item["text"] for item in queries] == [
+        "установка гбо",
+        "установка гбо цена",
+        "установка газобаллонного оборудования",
+        "гбо 4 поколение",
+        "гбо на авто",
+    ]
+    for garbage in ("дом ростов", "дом ру", "машина", "мерседес", "kia k5", "lenkino", "дром"):
+        assert garbage not in [item["text"] for item in queries]
 
 
 async def test_semrush_cooldown_keeps_other_candidates_partial(

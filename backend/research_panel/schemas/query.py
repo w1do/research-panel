@@ -57,6 +57,52 @@ class QueryBulkResult(BaseModel):
     )
 
 
+class QueryPruneRequest(BaseModel):
+    """Параметры очистки нерелевантных ключевых запросов."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Целевой запрос для проверки релевантности; null — главный запрос проекта.",
+        examples=["установка гбо"],
+    )
+    dry_run: bool = Field(
+        default=True,
+        description="true — только показать кандидатов на удаление; false — удалить после confirm=true.",
+        examples=[True],
+    )
+    confirm: bool = Field(
+        default=False,
+        description="Подтверждение удаления при dry_run=false; иначе confirmation_required.",
+        examples=[False],
+    )
+
+    @field_validator("query")
+    @classmethod
+    def _normalize_query(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = " ".join(value.split())
+        return normalized or None
+
+
+class QueryPruneResult(BaseModel):
+    """Итог очистки нерелевантных ключевых запросов."""
+
+    dry_run: bool = Field(description="Был ли запуск примерочным.", examples=[True])
+    query: str = Field(description="Запрос, относительно которого проверена релевантность.")
+    total_before: int = Field(description="Сколько запросов было до очистки.")
+    total_after: int = Field(description="Сколько запросов осталось после операции.")
+    checked: int = Field(description="Сколько запросов проверено, кроме главного.")
+    irrelevant: int = Field(description="Сколько нерелевантных запросов найдено.")
+    removed: int = Field(description="Сколько запросов удалено; при dry_run — 0.")
+    queries: list[QueryRead] = Field(
+        description="Кандидаты на удаление при dry_run или удалённые запросы после confirm."
+    )
+
+
 class QueryUpdate(BaseModel):
     """Частичное обновление ключевого запроса."""
 

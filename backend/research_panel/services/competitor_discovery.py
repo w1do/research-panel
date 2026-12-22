@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +35,221 @@ class Candidate:
     sources: list[str]
     signals: dict[str, Any]
     reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class QueryRelevanceProfile:
+    anchors: tuple[tuple[frozenset[str], ...], ...]
+    generic: tuple[frozenset[str], ...]
+
+
+_WORD_RE = re.compile(r"[a-zа-я0-9]+")
+_SHORT_TERMS = frozenset({"ии", "ai", "gpt", "llm"})
+_IGNORED_WORDS = (
+    "без",
+    "бы",
+    "был",
+    "была",
+    "были",
+    "было",
+    "быть",
+    "вам",
+    "вас",
+    "все",
+    "где",
+    "да",
+    "для",
+    "до",
+    "его",
+    "ее",
+    "если",
+    "есть",
+    "еще",
+    "же",
+    "за",
+    "из",
+    "или",
+    "им",
+    "их",
+    "к",
+    "как",
+    "когда",
+    "кто",
+    "ли",
+    "между",
+    "на",
+    "над",
+    "нам",
+    "нас",
+    "не",
+    "нет",
+    "ни",
+    "но",
+    "о",
+    "об",
+    "от",
+    "она",
+    "они",
+    "оно",
+    "перед",
+    "по",
+    "под",
+    "после",
+    "при",
+    "про",
+    "сам",
+    "сама",
+    "сами",
+    "само",
+    "самые",
+    "с",
+    "так",
+    "там",
+    "те",
+    "то",
+    "только",
+    "туда",
+    "тут",
+    "у",
+    "уже",
+    "через",
+    "чем",
+    "что",
+    "это",
+)
+_GENERIC_WORDS = (
+    "авто",
+    "адрес",
+    "акция",
+    "аренда",
+    "бесплатно",
+    "гарантия",
+    "город",
+    "доставка",
+    "заказ",
+    "заказать",
+    "качественно",
+    "компания",
+    "куплю",
+    "купить",
+    "лучшие",
+    "лучший",
+    "магазин",
+    "машина",
+    "монтаж",
+    "москва",
+    "настройка",
+    "недорого",
+    "обслуживание",
+    "онлайн",
+    "официальный",
+    "отзыв",
+    "отзывы",
+    "подбор",
+    "продажа",
+    "производство",
+    "проектирование",
+    "профессионально",
+    "петербург",
+    "работа",
+    "работы",
+    "разработка",
+    "ремонт",
+    "рядом",
+    "сайт",
+    "создание",
+    "спб",
+    "срочно",
+    "сервис",
+    "скидка",
+    "стоимость",
+    "стоимости",
+    "телефон",
+    "услуга",
+    "услуги",
+    "установить",
+    "установка",
+    "установке",
+    "фирма",
+    "центр",
+    "цена",
+    "цены",
+)
+_RAW_SYNONYM_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("гбо", "газобаллонное", "газобаллонный", "газовое оборудование"),
+        ("гбо", "газобаллонное", "газобаллонный", "газовое оборудование"),
+    ),
+    (
+        ("ии", "нейросеть", "нейросети", "искусственный интеллект", "ai", "gpt", "llm"),
+        ("ии", "нейросеть", "нейросети", "искусственный интеллект", "ai", "gpt", "llm"),
+    ),
+    (
+        ("дизайн", "верстка", "интерфейс"),
+        ("дизайн", "веб дизайн", "верстка", "интерфейс"),
+    ),
+)
+_RU_SUFFIXES = (
+    "иями",
+    "ями",
+    "ами",
+    "ого",
+    "его",
+    "ому",
+    "ему",
+    "ыми",
+    "ими",
+    "иях",
+    "ить",
+    "еть",
+    "ать",
+    "ять",
+    "ться",
+    "ится",
+    "ется",
+    "ия",
+    "оя",
+    "ей",
+    "ой",
+    "ий",
+    "ый",
+    "ая",
+    "яя",
+    "ое",
+    "ее",
+    "ые",
+    "ие",
+    "ую",
+    "юю",
+    "ов",
+    "ев",
+    "ам",
+    "ям",
+    "ах",
+    "ях",
+    "ом",
+    "ем",
+    "им",
+    "их",
+    "ых",
+    "лю",
+    "ет",
+    "ут",
+    "ют",
+    "ит",
+    "ат",
+    "ят",
+    "а",
+    "я",
+    "ы",
+    "и",
+    "у",
+    "ю",
+    "е",
+    "о",
+    "ь",
+    "й",
+)
 
 
 def normalize_domain(value: str) -> str:
@@ -271,3 +487,108 @@ def _reason(
     if not parts:
         return "Найден по данным провайдеров, но сигналы слабые."
     return f"Источники: {', '.join(sources)}. " + "; ".join(parts) + "."
+
+
+def _tokenize(text: str) -> list[str]:
+    normalized = text.casefold().replace("ё", "е")
+    return _WORD_RE.findall(normalized)
+
+
+def _accepted_token(token: str) -> bool:
+    return len(token) >= 3 or token in _SHORT_TERMS
+
+
+def _stem(token: str) -> str:
+    word = token
+    for suffix in _RU_SUFFIXES:
+        if len(word) - len(suffix) >= 3 and word.endswith(suffix):
+            word = word[: -len(suffix)]
+            break
+    return word[:5]
+
+
+def _phrase_stems(phrase: str) -> frozenset[str]:
+    return frozenset(_stem(token) for token in _tokenize(phrase) if _accepted_token(token))
+
+
+_IGNORED_STEMS = frozenset(_stem(word) for word in _IGNORED_WORDS)
+_GENERIC_STEMS = frozenset(_stem(word) for word in _GENERIC_WORDS)
+_SYNONYM_GROUPS = tuple(
+    (
+        tuple(stems for trigger in triggers if (stems := _phrase_stems(trigger))),
+        tuple(stems for phrase in phrases if (stems := _phrase_stems(phrase))),
+    )
+    for triggers, phrases in _RAW_SYNONYM_GROUPS
+)
+
+
+def build_query_profile(query: str) -> QueryRelevanceProfile:
+    tokens = [token for token in _tokenize(query) if _accepted_token(token)]
+    token_stems = [_stem(token) for token in tokens]
+    stem_set = set(token_stems)
+    anchors: list[tuple[frozenset[str], ...]] = []
+    generic: list[frozenset[str]] = []
+    consumed: set[str] = set()
+    for triggers, phrases in _SYNONYM_GROUPS:
+        if not any(trigger and trigger <= stem_set for trigger in triggers):
+            continue
+        group_stems = set().union(*phrases) if phrases else set()
+        if not group_stems.intersection(stem_set):
+            continue
+        consumed.update(group_stems)
+        if phrases not in anchors:
+            anchors.append(phrases)
+    seen_generic: set[str] = set()
+    seen_anchor: set[frozenset[str]] = set()
+    for stem in token_stems:
+        if stem in consumed or stem in _IGNORED_STEMS:
+            continue
+        if stem in _GENERIC_STEMS:
+            if stem not in seen_generic:
+                generic.append(frozenset({stem}))
+                seen_generic.add(stem)
+            continue
+        concept = frozenset({stem})
+        if concept not in seen_anchor:
+            anchors.append((concept,))
+            seen_anchor.add(concept)
+    return QueryRelevanceProfile(anchors=tuple(anchors), generic=tuple(generic))
+
+
+def _candidate_stems(candidate: str) -> set[str]:
+    return {_stem(token) for token in _tokenize(candidate) if _accepted_token(token)}
+
+
+def _concept_matches(stems: set[str], concept: tuple[frozenset[str], ...]) -> bool:
+    return any(required <= stems for required in concept)
+
+
+def relevance_score(
+    candidate: str,
+    query: str,
+    *,
+    profile: QueryRelevanceProfile | None = None,
+) -> float:
+    if not candidate.strip() or (profile is None and not query.strip()):
+        return 0.0
+    resolved = profile or build_query_profile(query)
+    stems = _candidate_stems(candidate)
+    if not stems:
+        return 0.0
+    if resolved.anchors:
+        matched_anchors = sum(1 for concept in resolved.anchors if _concept_matches(stems, concept))
+        if matched_anchors == 0:
+            return 0.0
+        anchor_ratio = matched_anchors / len(resolved.anchors)
+        if resolved.generic:
+            matched_generic = sum(1 for concept in resolved.generic if stems & concept)
+            generic_ratio = matched_generic / len(resolved.generic)
+        else:
+            generic_ratio = 0.0
+        return round(0.8 * anchor_ratio + 0.2 * generic_ratio, 4)
+    if not resolved.generic:
+        return 0.0
+    matched = sum(1 for concept in resolved.generic if stems & concept)
+    if matched == 0:
+        return 0.0
+    return round(matched / len(resolved.generic), 4)

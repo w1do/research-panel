@@ -12,8 +12,15 @@ from research_panel.models.project import Project
 from research_panel.models.query import KeyQuery
 from research_panel.repositories.project import ProjectRepository
 from research_panel.repositories.query import QueryRepository
-from research_panel.schemas.query import QueryBulkResult, QueryRead, QueryUpdate
+from research_panel.schemas.query import (
+    QueryBulkResult,
+    QueryPruneRequest,
+    QueryPruneResult,
+    QueryRead,
+    QueryUpdate,
+)
 from research_panel.services.audit import AuditService
+from research_panel.services.competitor_discovery import build_query_profile, relevance_score
 from research_panel.services.rules import (
     MAX_QUERIES_PER_PROJECT,
     MAX_QUERY_LENGTH,
@@ -45,6 +52,7 @@ class QueryService:
         *,
         actor: Actor,
         split: bool = True,
+        source: str | None = None,
     ) -> QueryBulkResult:
         """Add queries in bulk, skipping case-insensitive duplicates."""
         project = await self._projects.get_for_update(project_id)
@@ -88,18 +96,92 @@ class QueryService:
             main_query.is_main = True
             project.main_query_id = main_query.id
             await self._session.flush()
+        audit_payload: dict[str, object] = {"added": len(created), "duplicates": len(duplicates)}
+        if source is not None:
+            audit_payload["source"] = source
         await self._audit.record(
             actor=actor,
             action="query.add",
             entity="project",
             entity_id=project_id,
-            payload={"added": len(created), "duplicates": len(duplicates)},
+            payload=audit_payload,
         )
         await self._session.commit()
         return QueryBulkResult(
             added=[QueryRead.model_validate(query) for query in created],
             duplicates=duplicates,
             total=len(existing) + len(created),
+        )
+
+    async def prune_irrelevant(
+        self,
+        project_id: int,
+        payload: QueryPruneRequest | None,
+        *,
+        actor: Actor,
+    ) -> QueryPruneResult:
+        options = payload or QueryPruneRequest()
+        project = await self._projects.get_for_update(project_id)
+        if project is None:
+            message = "Проект не найден"
+            raise NotFound(message)
+        queries = list(await self._queries.list_by_project(project_id))
+        main_query = next((item for item in queries if item.id == project.main_query_id), None)
+        if main_query is None:
+            main_query = next((item for item in queries if item.is_main), None)
+        target = options.query or (main_query.text if main_query is not None else None)
+        if not target:
+            message = "Не задан главный запрос проекта и не передан query"
+            raise ValidationFailed(message)
+        profile = build_query_profile(target)
+        checked = 0
+        candidates: list[KeyQuery] = []
+        for item in queries:
+            if main_query is not None and item.id == main_query.id:
+                continue
+            checked += 1
+            if relevance_score(item.text, target, profile=profile) <= 0.0:
+                candidates.append(item)
+        if options.dry_run:
+            await self._session.commit()
+            return QueryPruneResult(
+                dry_run=True,
+                query=target,
+                total_before=len(queries),
+                total_after=len(queries),
+                checked=checked,
+                irrelevant=len(candidates),
+                removed=0,
+                queries=[QueryRead.model_validate(item) for item in candidates],
+            )
+        if not options.confirm:
+            message = "Удаление не выполнено: передайте confirm=true вместе с dry_run=false"
+            raise ValidationFailed(message, code="confirmation_required")
+        result_items = [QueryRead.model_validate(item) for item in candidates]
+        for item in candidates:
+            await self._queries.delete(item)
+        if candidates:
+            await self._audit.record(
+                actor=actor,
+                action="query.prune",
+                entity="project",
+                entity_id=project_id,
+                payload={
+                    "query": target,
+                    "removed": len(candidates),
+                    "ids": [item.id for item in candidates],
+                },
+            )
+        await self._session.commit()
+        return QueryPruneResult(
+            dry_run=False,
+            query=target,
+            total_before=len(queries),
+            total_after=len(queries) - len(candidates),
+            checked=checked,
+            irrelevant=len(candidates),
+            removed=len(candidates),
+            queries=result_items,
         )
 
     async def update_query(

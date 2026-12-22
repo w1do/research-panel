@@ -22,6 +22,7 @@ EXPECTED_TOOLS = {
     "delete_project",
     "list_queries",
     "add_queries",
+    "prune_irrelevant_queries",
     "update_query",
     "delete_query",
     "list_competitors",

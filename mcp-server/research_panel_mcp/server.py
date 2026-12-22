@@ -42,7 +42,9 @@ MCP-сервер SEO-панели research-panel: проекты, ресерч, 
 1. list_projects — найди нужный проект; если его нет, вызови create_project(name, queries).
    queries — ключевые фразы проекта, первая из них становится главной; site_url —
    адрес своего сайта для позиций и мониторинга.
-2. add_queries — дополни семантику, add_competitors — добавь до 30 ссылок
+2. add_queries — дополни семантику, prune_irrelevant_queries — найди нерелевантные
+   главному/указанному запросу ключи (по умолчанию dry_run=true, удаление только
+   с dry_run=false и confirm=true), add_competitors — добавь до 30 ссылок
    конкурентов. Ресерч не блокируется числом конкурентов: домены берутся из топ-10
    выдачи и реестра, а меньше 10 валидных даёт competitors_ready=false и
    предупреждение в warnings. Больше 30 — add_competitors вернёт limit_exceeded.
